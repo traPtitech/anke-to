@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import type { ResponseFormQuestionnaireFormSettings } from '~/components/new-response-form/questionnaire-settings';
+import type { ResponseFormQuestionnaireFormSettings } from '~/components/based-response-form/questionnaire-settings';
 
 const formSettings: ResponseFormQuestionnaireFormSettings = {
   title: 'アンケートのタイトル',
@@ -62,10 +62,11 @@ const formSettings: ResponseFormQuestionnaireFormSettings = {
     },
   ],
 };
+const sending = '送信';
 </script>
 
 <template>
-  <NewResponseForm :form-settings="formSettings" />
+  <BasedResponseForm :form-settings="formSettings" :send-sentence="sending" />
 </template>
 
 <style lang="scss" scoped></style>
