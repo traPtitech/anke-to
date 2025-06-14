@@ -3,18 +3,12 @@ defineProps<{
   users: string[];
 }>();
 
-const { state } = useTraqAuthStore();
-const myID = ref(null);
-
-// こうしないとサーバー側でプリレンダリングしたものがそのままつかわれちゃう
-onMounted(() => {
-  myID.value = state.me?.name;
-});
+const me = await useMe();
 </script>
 
 <template>
   <span v-for="user in users" :key="user" class="user-element">
-    <span :class="{ highlighted: myID === user }">
+    <span :class="{ highlighted: me?.name === user }">
       {{ '@' + user }}
     </span>
     {{ ' ' }}
