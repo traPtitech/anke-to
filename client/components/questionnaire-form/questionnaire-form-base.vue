@@ -24,7 +24,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
 </script>
 
 <template>
-  <form class="questionnaire-form-container">
+  <form class="questionnaire-form-container" @submit.prevent>
     <QuestionnaireMetadataInput v-model="state" :disable-anonymous-option="props.disableAnonymousOption" />
     <Container
       class="questions-container"
