@@ -18,7 +18,7 @@ const dueDateString = computed(() => {
 </script>
 
 <template>
-  <form class="response-form-container">
+  <form class="response-form-container" @submit.prevent>
     <div class="response-form-nav">
       <ButtonLink variant="secondary" :to="`/questionnaires/${props.questionnaire.questionnaire_id}`">
         <Icon name="mdi:chevron-left" size="24px" />
