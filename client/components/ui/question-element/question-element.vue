@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
 import { useQuestionValidity, type QuestionElement, type QuestionElementMode } from './composables';
+import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionElementMultipleChoice from './question-element-multiple-choice.vue';
 import QuestionElementNumber from './question-element-number.vue';
 import QuestionElementScale from './question-element-scale.vue';
@@ -24,10 +25,29 @@ const questionTypeLabelMap = {
 } satisfies Record<QuestionElement['question_type'], string>;
 
 const questionTypeLabel = computed(() => questionTypeLabelMap[question.value.question_type]);
+
+// ラジオボタンと星は、一度選ぶと操作だけでは未回答に戻しにくい
+const clearable = computed(
+  () =>
+    props.mode === 'edit' &&
+    !question.value.is_required &&
+    (question.value.question_type === 'SingleChoice' || question.value.question_type === 'Scale'),
+);
+
+const container = useTemplateRef<HTMLElement>('container');
+const clearAnswer = () => {
+  if (question.value.question_type !== 'SingleChoice' && question.value.question_type !== 'Scale') return;
+  question.value.answer = undefined;
+  // 解除ボタンが消えてフォーカスを失わないよう、選択肢に戻す。
+  // Rating はフォーカスした星を選択中とみなし、次のクリックが解除になるため戻さない
+  if (question.value.question_type === 'SingleChoice') {
+    container.value?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+  }
+};
 </script>
 
 <template>
-  <div class="question-element-container">
+  <div ref="container" class="question-element-container">
     <div class="question-element-header">
       <p class="question-element-title">
         <span class="question-element-title-main">
@@ -37,6 +57,7 @@ const questionTypeLabel = computed(() => questionTypeLabelMap[question.value.que
         <span v-else class="question-element-non-required-chip">任意</span>
         <span class="question-element-type-chip">{{ questionTypeLabel }}</span>
       </p>
+      <QuestionAnswerClearButton v-if="clearable" :visible="question.answer !== undefined" @click="clearAnswer" />
     </div>
     <MarkdownBlock class="question-element-description" :content="question.description" />
 

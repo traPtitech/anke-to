@@ -122,6 +122,17 @@
   border-color: var(--app-secondary-border-hover);
 }
 
+.p-button.p-button-text.p-button-secondary {
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--p-text-muted-color);
+}
+
+.p-button.p-button-text.p-button-secondary:hover:not(:disabled) {
+  background-color: var(--p-surface-100);
+  border-color: transparent;
+}
+
 .p-button.p-button-text.p-button-primary:hover:not(:disabled) {
   background-color: color-mix(in srgb, var(--app-primary-500) 8%, white);
 }

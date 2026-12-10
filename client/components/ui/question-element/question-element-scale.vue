@@ -11,6 +11,14 @@ const props = defineProps<{
 const question = defineModel<QuestionElementScale>({ required: true });
 const { valid } = useQuestionValidity(question.value);
 
+// Rating は選択中の星をもう一度押すと null を返すので、未回答を表す undefined に揃える
+const answerModel = computed({
+  get: () => question.value.answer,
+  set: (value: number | null | undefined) => {
+    question.value.answer = value ?? undefined;
+  },
+});
+
 const name = `scale-input-${useId()}`;
 </script>
 
@@ -29,7 +37,7 @@ const name = `scale-input-${useId()}`;
     <span class="scale-edge-label">{{ question.min_label }}</span>
     <div class="rating-wrapper">
       <Rating
-        v-model="question.answer"
+        v-model="answerModel"
         :name="name"
         :aria-required="question.is_required"
         :pt="{ hiddenOptionInput: { required: question.is_required } }"
