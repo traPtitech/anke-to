@@ -9,7 +9,7 @@ defineEmits<{
 </script>
 
 <template>
-  <!-- 選択した瞬間に下の設問がずれないよう、非表示のときも領域は確保しておく -->
+  <!-- 選択した瞬間に設問名の折り返しが変わらないよう、非表示のときも領域は確保しておく -->
   <Button
     class="question-answer-clear-button"
     :class="{ 'question-answer-clear-button-hidden': !props.visible }"
@@ -27,6 +27,14 @@ defineEmits<{
 <style lang="scss" scoped>
 .question-answer-clear-button {
   flex-shrink: 0;
+  gap: 4px;
+
+  // 設問名の行からはみ出す分を打ち消し、ボタンの有無で設問の高さが変わらないようにする
+  margin: -2px -8px -2px 0;
+  padding: 4px 8px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
   white-space: nowrap;
 }
 
