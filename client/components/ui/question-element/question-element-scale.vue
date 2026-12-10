@@ -1,6 +1,5 @@
 <script lang="ts" setup>
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementScale } from './composables';
-import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
 import QuestionAnswerView from './question-answer-view.vue';
@@ -51,11 +50,6 @@ const name = `scale-input-${useId()}`;
       </div>
     </div>
     <span class="scale-edge-label">{{ question.max_label }}</span>
-    <QuestionAnswerClearButton
-      v-if="!question.is_required"
-      :visible="question.answer !== undefined"
-      @click="answerModel = undefined"
-    />
   </div>
 </template>
 

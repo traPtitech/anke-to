@@ -1,7 +1,6 @@
 <script lang="ts" setup>
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementSingleChoice } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
-import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerView from './question-answer-view.vue';
 
@@ -15,10 +14,23 @@ const { valid } = useQuestionValidity(question.value);
 const name = `question-element-single-choice-${useId()}`;
 const optionIds = question.value.options.map(() => useId());
 
-const clearAnswer = () => {
+// 任意の設問では、選択中の選択肢をもう一度押すと解除する。
+const canClear = (option: string) => !question.value.is_required && question.value.answer === option;
+
+// click は change より先に発火するので、この時点の answer は押す前の値になっている
+const handleClick = (option: string) => {
+  if (!canClear(option)) return;
+  // click の処理中に checked を外すとブラウザが change を発火して選択し直すので、終わってから解除する
+  setTimeout(() => {
+    question.value.answer = undefined;
+  });
+};
+
+// 選択済みのラジオボタンでは Space を押しても click が発火しないブラウザがあるので、個別に扱う
+const handleSpaceKeyup = (event: KeyboardEvent, option: string) => {
+  if (!canClear(option)) return;
+  event.preventDefault();
   question.value.answer = undefined;
-  // 解除ボタンが消えてフォーカスを失わないよう、選択肢に戻す
-  document.getElementById(optionIds[0] ?? '')?.focus();
 };
 </script>
 
@@ -40,17 +52,13 @@ const clearAnswer = () => {
         :input-props="{ required: question.is_required }"
         :pt="{ hiddenInput: { required: question.is_required } }"
         :class="{ 'p-invalid': !valid }"
+        @click="handleClick(option)"
+        @keyup.space="handleSpaceKeyup($event, option)"
       />
       <label :for="optionIds[i]" class="question-element-single-choice-label">
         {{ option }}
       </label>
     </div>
-    <QuestionAnswerClearButton
-      v-if="!question.is_required"
-      class="question-element-single-choice-clear"
-      :visible="question.answer !== undefined"
-      @click="clearAnswer"
-    />
   </div>
 </template>
 
@@ -69,10 +77,5 @@ const clearAnswer = () => {
 
 .question-element-single-choice-label {
   padding-left: 8px;
-}
-
-.question-element-single-choice-clear {
-  align-self: flex-end;
-  margin-top: -8px;
 }
 </style>
