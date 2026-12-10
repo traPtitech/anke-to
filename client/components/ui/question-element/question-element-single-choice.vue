@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementSingleChoice } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
+import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerView from './question-answer-view.vue';
 
@@ -13,6 +14,12 @@ const { valid } = useQuestionValidity(question.value);
 
 const name = `question-element-single-choice-${useId()}`;
 const optionIds = question.value.options.map(() => useId());
+
+const clearAnswer = () => {
+  question.value.answer = undefined;
+  // 解除ボタンが消えてフォーカスを失わないよう、選択肢に戻す
+  document.getElementById(optionIds[0] ?? '')?.focus();
+};
 </script>
 
 <template>
@@ -38,6 +45,12 @@ const optionIds = question.value.options.map(() => useId());
         {{ option }}
       </label>
     </div>
+    <QuestionAnswerClearButton
+      v-if="!question.is_required"
+      class="question-element-single-choice-clear"
+      :visible="question.answer !== undefined"
+      @click="clearAnswer"
+    />
   </div>
 </template>
 
@@ -56,5 +69,10 @@ const optionIds = question.value.options.map(() => useId());
 
 .question-element-single-choice-label {
   padding-left: 8px;
+}
+
+.question-element-single-choice-clear {
+  align-self: flex-end;
+  margin-top: -8px;
 }
 </style>
