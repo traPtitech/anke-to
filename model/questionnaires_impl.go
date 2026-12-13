@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Questionnaire QuestionnaireRepositoryの実装
@@ -159,6 +160,27 @@ func (*Questionnaire) UpdateQuestionnaire(ctx context.Context, title string, des
 	}
 
 	return nil
+}
+
+func (*Questionnaire) LockQuestionnaireForUpdate(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
+	db, err := getTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx: %w", err)
+	}
+
+	var questionnaire Questionnaires
+	err = db.
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("id = ?", questionnaireID).
+		First(&questionnaire).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrRecordNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock questionnaire: %w", err)
+	}
+
+	return &questionnaire, nil
 }
 
 // UpdateQuestionnaireLimit アンケートの回答期限の更新

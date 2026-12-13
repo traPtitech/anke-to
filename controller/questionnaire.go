@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,7 @@ type Questionnaire struct {
 	model.ITransaction
 	model.IRespondent
 	traq.IWebhook
+	TraqClient *traq.APIClient
 	*Response
 	*Reminder
 }
@@ -53,6 +55,7 @@ func NewQuestionnaire(
 	transaction model.ITransaction,
 	respondent model.IRespondent,
 	webhook traq.IWebhook,
+	traqClient *traq.APIClient,
 	response *Response,
 	reminder *Reminder,
 ) *Questionnaire {
@@ -71,6 +74,7 @@ func NewQuestionnaire(
 		ITransaction:        transaction,
 		IRespondent:         respondent,
 		IWebhook:            webhook,
+		TraqClient:          traqClient,
 		Response:            response,
 		Reminder:            reminder,
 	}
@@ -231,21 +235,40 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "invalid title")
 	}
 
+	reqCtx := c.Request().Context()
+	allTargetUsers, err := rollOutUsersAndGroups(reqCtx, q.TraqClient, params.Target.Users, params.Target.Groups)
+	if err != nil {
+		c.Logger().Errorf("failed to roll out users and groups: %+v", err)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
+	}
+	allAdminUsers, err := rollOutUsersAndGroups(traq.WithBypassCache(reqCtx), q.TraqClient, params.Admin.Users, params.Admin.Groups)
+	if err != nil {
+		c.Logger().Errorf("failed to roll out administrators: %+v", err)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
+	}
+	if len(allAdminUsers) == 0 {
+		c.Logger().Errorf("no administrators")
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "no administrators")
+	}
+	var targetGroupNames, adminGroupNames []string
+	if params.IsPublished {
+		targetGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, params.Target.Groups)
+		if err != nil {
+			c.Logger().Errorf("failed to get group names: %+v", err)
+			return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
+		}
+		adminGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, params.Admin.Groups)
+		if err != nil {
+			c.Logger().Errorf("failed to get group names: %+v", err)
+			return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
+		}
+	}
+
 	var notificationMessages []string
 	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
 		questionnaireID, err = q.InsertQuestionnaire(ctx, params.Title, params.Description, responseDueDateTime, convertResponseViewableBy(params.ResponseViewableBy), params.IsPublished, params.IsAnonymous, params.IsDuplicateAnswerAllowed)
 		if err != nil {
 			c.Logger().Errorf("failed to insert questionnaire: %+v", err)
-			return err
-		}
-		allTargetUsers, err := rollOutUsersAndGroups(params.Target.Users, params.Target.Groups)
-		if err != nil {
-			c.Logger().Errorf("failed to roll out users and groups: %+v", err)
-			return err
-		}
-		targetGroupNames, err := uuid2GroupNames(params.Target.Groups)
-		if err != nil {
-			c.Logger().Errorf("failed to get group names: %+v", err)
 			return err
 		}
 		err = q.InsertTargets(ctx, questionnaireID, allTargetUsers)
@@ -261,20 +284,6 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		err = q.InsertTargetGroups(ctx, questionnaireID, params.Target.Groups)
 		if err != nil {
 			c.Logger().Errorf("failed to insert target groups: %+v", err)
-			return err
-		}
-		allAdminUsers, err := rollOutUsersAndGroups(params.Admin.Users, params.Admin.Groups)
-		if err != nil {
-			c.Logger().Errorf("failed to roll out administrators: %+v", err)
-			return err
-		}
-		if len(allAdminUsers) == 0 {
-			c.Logger().Errorf("no administrators")
-			return errors.New("no administrators")
-		}
-		adminGroupNames, err := uuid2GroupNames(params.Admin.Groups)
-		if err != nil {
-			c.Logger().Errorf("failed to get group names: %+v", err)
 			return err
 		}
 		err = q.InsertAdministrators(ctx, questionnaireID, allAdminUsers)
@@ -461,9 +470,9 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 				questionnaireID,
 				params.Title,
 				params.Description,
-				append(allAdminUsers, adminGroupNames...),
+				slices.Concat(allAdminUsers, adminGroupNames),
 				responseDueDateTime,
-				append(allTargetUsers, targetGroupNames...),
+				slices.Concat(allTargetUsers, targetGroupNames),
 			)
 		}
 
@@ -557,12 +566,63 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid title")
 	}
 
-	var notificationMessages []string
+	reqCtx := c.Request().Context()
+	allTargetUsers := targetsBeforeEdit
+	targetGroupIDs := targetGroupsBeforeEdit
+	allAdminUsers := adminsBeforeEdit
+	adminGroupIDs := adminGroupsBeforeEdit
+
+	if params.Target != nil {
+		allTargetUsers, err = rollOutUsersAndGroups(reqCtx, q.TraqClient, params.Target.Users, params.Target.Groups)
+		if err != nil {
+			c.Logger().Errorf("failed to roll out users and groups: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
+		}
+		targetGroupIDs = params.Target.Groups
+	}
+	if params.Admin != nil {
+		allAdminUsers, err = rollOutUsersAndGroups(traq.WithBypassCache(reqCtx), q.TraqClient, params.Admin.Users, params.Admin.Groups)
+		if err != nil {
+			c.Logger().Errorf("failed to roll out administrators: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
+		}
+		if len(allAdminUsers) == 0 {
+			c.Logger().Errorf("no administrators")
+			return echo.NewHTTPError(http.StatusBadRequest, "no administrators")
+		}
+		adminGroupIDs = params.Admin.Groups
+	}
+
+	var targetGroupNames, adminGroupNames []string
+	var groupNamesResolved bool
+	if !questionnaireBeforeEdit.IsPublished && params.IsPublished {
+		targetGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, targetGroupIDs)
+		if err != nil {
+			c.Logger().Errorf("failed to get target group names: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get target group names")
+		}
+		adminGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, adminGroupIDs)
+		if err != nil {
+			c.Logger().Errorf("failed to get admin group names: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get admin group names")
+		}
+		groupNamesResolved = true
+	}
+
+	var shouldNotifyPublish bool
 	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
-		allTargetUsers := targetsBeforeEdit
-		targetGroupIDs := targetGroupsBeforeEdit
-		allAdminUsers := adminsBeforeEdit
-		adminGroupIDs := adminGroupsBeforeEdit
+		lockedQuestionnaire, err := q.LockQuestionnaireForUpdate(ctx, questionnaireID)
+		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				return echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
+			}
+			c.Logger().Errorf("failed to lock questionnaire: %+v", err)
+			return err
+		}
+		if lockedQuestionnaire.IsAnonymous && !params.IsAnonymous {
+			c.Logger().Info("unable to change the questionnaire from anonymous to non-anonymous")
+			return echo.NewHTTPError(http.StatusMethodNotAllowed, "unable to change the questionnaire from anonymous to non-anonymous")
+		}
 
 		err = q.UpdateQuestionnaire(ctx, params.Title, params.Description, responseDueDateTime, convertResponseViewableBy(params.ResponseViewableBy), questionnaireID, params.IsPublished, params.IsAnonymous, params.IsDuplicateAnswerAllowed)
 		if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
@@ -585,12 +645,6 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 				c.Logger().Errorf("failed to delete target groups: %+v", err)
 				return err
 			}
-			allTargetUsers, err = rollOutUsersAndGroups((*params.Target).Users, params.Target.Groups)
-			if err != nil {
-				c.Logger().Errorf("failed to roll out users and groups: %+v", err)
-				return err
-			}
-			targetGroupIDs = params.Target.Groups
 			err = q.InsertTargets(ctx, questionnaireID, allTargetUsers)
 			if err != nil {
 				c.Logger().Errorf("failed to insert targets: %+v", err)
@@ -623,16 +677,6 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 				c.Logger().Errorf("failed to delete administrator groups: %+v", err)
 				return err
 			}
-			allAdminUsers, err = rollOutUsersAndGroups(params.Admin.Users, params.Admin.Groups)
-			if err != nil {
-				c.Logger().Errorf("failed to roll out administrators: %+v", err)
-				return err
-			}
-			if len(allAdminUsers) == 0 {
-				c.Logger().Errorf("no administrators")
-				return errors.New("no administrators")
-			}
-			adminGroupIDs = params.Admin.Groups
 			err = q.InsertAdministrators(ctx, questionnaireID, allAdminUsers)
 			if err != nil {
 				c.Logger().Errorf("failed to insert administrators: %+v", err)
@@ -991,26 +1035,7 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			}
 		}
 
-		if !questionnaireBeforeEdit.IsPublished && params.IsPublished {
-			targetGroupNames, err := uuid2GroupNames(targetGroupIDs)
-			if err != nil {
-				c.Logger().Errorf("failed to get target group names: %+v", err)
-				return err
-			}
-			adminGroupNames, err := uuid2GroupNames(adminGroupIDs)
-			if err != nil {
-				c.Logger().Errorf("failed to get admin group names: %+v", err)
-				return err
-			}
-			notificationMessages = createQuestionnaireMessage(
-				questionnaireID,
-				params.Title,
-				params.Description,
-				append(allAdminUsers, adminGroupNames...),
-				responseDueDateTime,
-				append(allTargetUsers, targetGroupNames...),
-			)
-		}
+		shouldNotifyPublish = !lockedQuestionnaire.IsPublished && params.IsPublished
 
 		return nil
 	})
@@ -1023,9 +1048,31 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update a questionnaire")
 	}
 
-	for _, message := range notificationMessages {
-		if err := q.PostMessage(message); err != nil {
-			c.Logger().Errorf("failed to post questionnaire publication message (questionnaireID: %d): %+v", questionnaireID, err)
+	if shouldNotifyPublish {
+		if !groupNamesResolved {
+			if names, err := uuid2GroupNames(reqCtx, q.TraqClient, targetGroupIDs); err != nil {
+				c.Logger().Errorf("failed to get target group names: %+v", err)
+			} else {
+				targetGroupNames = names
+			}
+			if names, err := uuid2GroupNames(reqCtx, q.TraqClient, adminGroupIDs); err != nil {
+				c.Logger().Errorf("failed to get admin group names: %+v", err)
+			} else {
+				adminGroupNames = names
+			}
+		}
+		notificationMessages := createQuestionnaireMessage(
+			questionnaireID,
+			params.Title,
+			params.Description,
+			slices.Concat(allAdminUsers, adminGroupNames),
+			responseDueDateTime,
+			slices.Concat(allTargetUsers, targetGroupNames),
+		)
+		for _, message := range notificationMessages {
+			if err := q.PostMessage(message); err != nil {
+				c.Logger().Errorf("failed to post questionnaire publication message (questionnaireID: %d): %+v", questionnaireID, err)
+			}
 		}
 	}
 

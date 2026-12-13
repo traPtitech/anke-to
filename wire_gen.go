@@ -35,12 +35,12 @@ func InjectAPIServer() *handler.Handler {
 	transaction := model.NewTransaction()
 	respondent := model.NewRespondent()
 	webhook := traq.NewWebhook()
+	apiClient := traq.NewTraqAPIClient()
 	response := model.NewResponse()
 	controllerResponse := controller.NewResponse(questionnaire, respondent, response, target, question, option, validation, scaleLabel, transaction)
 	reminder := controller.NewReminder()
-	controllerQuestionnaire := controller.NewQuestionnaire(questionnaire, target, targetGroup, targetUser, administrator, administratorGroup, administratorUser, question, option, scaleLabel, validation, transaction, respondent, webhook, controllerResponse, reminder)
+	controllerQuestionnaire := controller.NewQuestionnaire(questionnaire, target, targetGroup, targetUser, administrator, administratorGroup, administratorUser, question, option, scaleLabel, validation, transaction, respondent, webhook, apiClient, controllerResponse, reminder)
 	middleware := controller.NewMiddleware(administrator, respondent, question, questionnaire)
-	apiClient := traq.NewTraqAPIClient()
 	handlerHandler := handler.NewHandler(controllerQuestionnaire, controllerResponse, reminder, middleware, apiClient)
 	return handlerHandler
 }
