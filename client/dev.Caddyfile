@@ -5,7 +5,7 @@
 :9000 {
 	encode zstd gzip
 
-	handle_path /api/* {
+	handle /api/* {
 		reverse_proxy http://localhost:1323 {
 			header_up Host {upstream_hostport}
 			header_up X-Forwarded-User cp20
