@@ -1407,3 +1407,86 @@ func TestTestCheckRespondent(t *testing.T) {
 		assertion.Equal(testCase.expect.isRespondent, isRespondent, testCase.description, "isRespondent")
 	}
 }
+
+func TestGetNotAllRespondedQuestionnaireIDs(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	emptyRes, err := respondentImpl.GetNotAllRespondedQuestionnaireIDs(ctx, []int{})
+	require.NoError(t, err)
+	assert.Empty(t, emptyRes)
+
+	qNoTargets, err := questionnaireImpl.InsertQuestionnaire(ctx, "no targets", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+
+	qAllSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "all submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qAllSubmitted, []string{userOne, userTwo}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qAllSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qAllSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qDraftOnly, err := questionnaireImpl.InsertQuestionnaire(ctx, "draft only", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qDraftOnly, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qDraftOnly, null.Time{})
+	require.NoError(t, err)
+
+	qDeletedResponse, err := questionnaireImpl.InsertQuestionnaire(ctx, "deleted response", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qDeletedResponse, []string{userOne}))
+	deletedRespID, err := respondentImpl.InsertRespondent(ctx, userOne, qDeletedResponse, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	require.NoError(t, respondentImpl.DeleteRespondent(ctx, deletedRespID))
+
+	qPartial, err := questionnaireImpl.InsertQuestionnaire(ctx, "partial", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qPartial, []string{userOne, userTwo}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qPartial, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qMultiSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "multi submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMultiSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMultiSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMultiSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qMixedDraftAndSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "mixed draft and submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMixedDraftAndSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMixedDraftAndSubmitted, null.Time{})
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMixedDraftAndSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qNonTargetSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "non-target submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qNonTargetSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qNonTargetSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	notAll, err := respondentImpl.GetNotAllRespondedQuestionnaireIDs(ctx, []int{
+		qNoTargets,
+		qAllSubmitted,
+		qDraftOnly,
+		qDeletedResponse,
+		qPartial,
+		qMultiSubmitted,
+		qMixedDraftAndSubmitted,
+		qNonTargetSubmitted,
+	})
+	require.NoError(t, err)
+
+	assert.False(t, notAll[qNoTargets])
+	assert.False(t, notAll[qAllSubmitted])
+	assert.True(t, notAll[qDraftOnly])
+	assert.True(t, notAll[qDeletedResponse])
+	assert.True(t, notAll[qPartial])
+	assert.False(t, notAll[qMultiSubmitted])
+	assert.False(t, notAll[qMixedDraftAndSubmitted])
+	assert.True(t, notAll[qNonTargetSubmitted])
+}

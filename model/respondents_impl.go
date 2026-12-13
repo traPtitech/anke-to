@@ -657,6 +657,43 @@ func (*Respondent) GetRespondentsUserIDs(ctx context.Context, questionnaireIDs [
 	return respondents, nil
 }
 
+func (*Respondent) GetNotAllRespondedQuestionnaireIDs(ctx context.Context, questionnaireIDs []int) (map[int]bool, error) {
+	if len(questionnaireIDs) == 0 {
+		return map[int]bool{}, nil
+	}
+
+	db, err := getTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx: %w", err)
+	}
+
+	var notAllIDs []int
+	err = db.Raw(
+		"SELECT DISTINCT t.questionnaire_id "+
+			"FROM targets t "+
+			"WHERE t.questionnaire_id IN (?) "+
+			"AND NOT EXISTS ("+
+			"SELECT 1 "+
+			"FROM respondents r "+
+			"WHERE r.questionnaire_id = t.questionnaire_id "+
+			"AND r.user_traqid = t.user_traqid "+
+			"AND r.deleted_at IS NULL "+
+			"AND r.submitted_at IS NOT NULL"+
+			")",
+		questionnaireIDs,
+	).Scan(&notAllIDs).Error
+	if err != nil {
+		return nil, fmt.Errorf("failed to get not all responded questionnaire ids: %w", err)
+	}
+
+	result := make(map[int]bool, len(notAllIDs))
+	for _, id := range notAllIDs {
+		result[id] = true
+	}
+
+	return result, nil
+}
+
 // GetMyResponses 自分のすべての回答を取得
 func (*Respondent) GetMyResponseIDs(ctx context.Context, sort string, userID string, questionnaireIDs []int, isDraft *bool) ([]int, error) {
 	db, err := getTx(ctx)

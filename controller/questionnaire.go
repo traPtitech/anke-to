@@ -168,11 +168,7 @@ func (q *Questionnaire) GetQuestionnaires(ctx echo.Context, userID string, param
 		questionnaireIDs = append(questionnaireIDs, questionnaire.ID)
 	}
 
-	targets, err := q.ITarget.GetTargets(ctx.Request().Context(), questionnaireIDs)
-	if err != nil {
-		return res, err
-	}
-	respondents, err := q.IRespondent.GetRespondentsUserIDs(ctx.Request().Context(), questionnaireIDs)
+	notAllResponded, err := q.IRespondent.GetNotAllRespondedQuestionnaireIDs(ctx.Request().Context(), questionnaireIDs)
 	if err != nil {
 		return res, err
 	}
@@ -181,21 +177,13 @@ func (q *Questionnaire) GetQuestionnaires(ctx echo.Context, userID string, param
 		return res, err
 	}
 
-	targetsByQuestionnaireID := make(map[int][]model.Targets, len(questionnaireList))
-	for _, target := range targets {
-		targetsByQuestionnaireID[target.QuestionnaireID] = append(targetsByQuestionnaireID[target.QuestionnaireID], target)
-	}
-	respondentsByQuestionnaireID := make(map[int][]model.Respondents, len(questionnaireList))
-	for _, respondent := range respondents {
-		respondentsByQuestionnaireID[respondent.QuestionnaireID] = append(respondentsByQuestionnaireID[respondent.QuestionnaireID], respondent)
-	}
 	myRespondentsByQuestionnaireID := make(map[int][]model.RespondentInfo, len(questionnaireList))
 	for _, respondent := range myRespondents {
 		myRespondentsByQuestionnaireID[respondent.QuestionnaireID] = append(myRespondentsByQuestionnaireID[respondent.QuestionnaireID], respondent)
 	}
 
 	for _, questionnaire := range questionnaireList {
-		allRespondend := len(targetsByQuestionnaireID[questionnaire.ID]) == 0 || isAllTargetsReponded(targetsByQuestionnaireID[questionnaire.ID], respondentsByQuestionnaireID[questionnaire.ID])
+		allRespondend := !notAllResponded[questionnaire.ID]
 		hasMyDraftForQuestionnaire := false
 		hasMyResponseForQuestionnaire := false
 		respondendDateTimeByMe := null.Time{}
