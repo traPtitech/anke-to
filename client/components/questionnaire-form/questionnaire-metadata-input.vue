@@ -46,10 +46,12 @@ const isAnonymousId = useId();
         @focus="isTitleFocused = true"
         @blur="isTitleFocused = false"
       />
-      <small v-if="showTitleRequiredErrorAfterBlur" class="invalid-message">
-        <Icon name="mdi:alert-circle" size="20px" />
-        <span>タイトルを入力してください</span>
-      </small>
+      <div class="invalid-message-slot">
+        <small v-if="showTitleRequiredErrorAfterBlur" class="invalid-message" role="alert">
+          <Icon name="mdi:alert-circle" size="20px" />
+          <span>タイトルを入力してください</span>
+        </small>
+      </div>
     </div>
     <Textarea v-model="state.description" placeholder="説明" auto-resize />
     <div class="form-elements">
@@ -82,10 +84,12 @@ const isAnonymousId = useId();
         <p class="form-label">管理者</p>
         <small>管理者はアンケートを編集できます</small>
         <UserSpecifierInput v-model="state.admin" />
-        <small v-if="showAdminRequiredError" class="invalid-message">
-          <Icon name="mdi:alert-circle" size="18px" />
-          <span>アンケートの管理者を設定してください</span>
-        </small>
+        <div class="invalid-message-slot">
+          <small v-if="showAdminRequiredError" class="invalid-message" role="alert">
+            <Icon name="mdi:alert-circle" size="20px" />
+            <span>アンケートの管理者を設定してください</span>
+          </small>
+        </div>
       </div>
       <div class="form-element">
         <label class="form-bottom-switch" :for="allowDuplicateId">
@@ -181,10 +185,17 @@ const isAnonymousId = useId();
   gap: 8px;
 }
 
+.invalid-message-slot {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+}
+
 .invalid-message {
   display: flex;
   align-items: center;
   gap: 2px;
+  line-height: 20px;
   color: var(--p-red-500);
 }
 </style>

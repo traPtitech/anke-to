@@ -16,7 +16,7 @@ const question = defineModel<QuestionSettings>({ required: true });
 const formControlContainer = ref<HTMLElement>();
 const hasFocusedInsideCard = ref(false);
 const hasQuestionCardBeenBlurred = ref(false);
-const isQuestionTitleFocused = ref(false);
+const isQuestionTitleFocused = ref(Boolean(props.autoFocusTitle));
 
 const showQuestionTitleRequiredErrorAfterBlur = computed(
   () => !isQuestionTitleFocused.value && question.value.title.trim() === '',
@@ -80,10 +80,12 @@ watch(
       @focus="isQuestionTitleFocused = true"
       @blur="isQuestionTitleFocused = false"
     />
-    <small v-if="showQuestionTitleRequiredErrorAfterBlur" class="invalid-message">
-      <Icon name="mdi:alert-circle" size="20px" />
-      <span>質問のタイトルを入力してください</span>
-    </small>
+    <div class="invalid-message-slot">
+      <small v-if="showQuestionTitleRequiredErrorAfterBlur" class="invalid-message" role="alert">
+        <Icon name="mdi:alert-circle" size="20px" />
+        <span>質問のタイトルを入力してください</span>
+      </small>
+    </div>
     <Textarea
       v-model="question.description"
       placeholder="詳細な説明 (任意)"
@@ -133,10 +135,17 @@ watch(
   font-size: 14px;
 }
 
+.invalid-message-slot {
+  display: flex;
+  align-items: center;
+  min-height: 20px;
+}
+
 .invalid-message {
   display: flex;
   align-items: center;
   gap: 4px;
+  line-height: 20px;
   color: var(--p-red-500);
 }
 
