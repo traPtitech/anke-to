@@ -1,7 +1,10 @@
 import createClient from 'openapi-fetch';
 import type { paths } from './openapi';
 
-const client = createClient<paths>({ baseUrl: '/api' });
+const client = createClient<paths>({
+  baseUrl: '/api',
+  fetch: (request: Request) => globalThis.fetch(request),
+});
 
 const hashOption = (option: object | undefined) => {
   if (!option) return '';
@@ -105,6 +108,8 @@ export const deleteQuestionnaireById = async (questionnaireID: number) => {
 export type PatchQuestionnaireBody =
   paths['/questionnaires/{questionnaireID}']['patch']['requestBody']['content']['application/json'];
 export const patchQuestionnaireById = async (questionnaireID: number, body: PatchQuestionnaireBody) => {
+  // await 後は Nuxt のコンテキストが失われうるため、最初の await より前に取得する
+  const nuxtApp = useNuxtApp();
   const res = await client.PATCH('/questionnaires/{questionnaireID}', {
     params: { path: { questionnaireID } },
     body,
@@ -115,7 +120,24 @@ export const patchQuestionnaireById = async (questionnaireID: number, body: Patc
   }
 
   await refreshGetQuestionnaires();
-  await refreshNuxtData(`/questionnaires/${questionnaireID}`);
+  try {
+    const refreshed = await fetchQuestionnaire(questionnaireID);
+    const detailKey = `/questionnaires/${questionnaireID}`;
+    // await 後は Vue の effect scope 外となり useNuxtData() が _deps をリークさせるため、既存キャッシュを直接更新する
+    const entry = nuxtApp._asyncData[detailKey];
+    if (entry !== undefined) {
+      if (entry.data.value !== undefined) {
+        entry.data.value = refreshed;
+      }
+    } else if (nuxtApp.payload.data[detailKey] !== undefined) {
+      nuxtApp.payload.data[detailKey] = refreshed;
+    }
+    return refreshed;
+  } catch (err) {
+    // PATCH 自体は成功しているため、再取得失敗で編集画面のエラー境界をトリガーせず呼び出し元へ通知を委ねる
+    console.error(err);
+    return undefined;
+  }
 };
 
 type GetQuestionnaireResponsesParams =

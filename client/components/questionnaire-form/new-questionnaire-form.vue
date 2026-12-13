@@ -9,18 +9,21 @@ const toast = useToast();
 
 const newQuestionnaireFormStore = useStoreNewQuestionnaireForm();
 const { state, isDirty } = storeToRefs(newQuestionnaireFormStore);
-const { reset } = newQuestionnaireFormStore;
+const { reset, ensureDefaultAdminUser } = newQuestionnaireFormStore;
 const isValidQuestionnaire = computed(() => checkValidity(state.value).ok);
 const { data: me } = useMe();
 const saveLoading = ref(false);
 const sendLoading = ref(false);
 const isSubmitting = computed(() => saveLoading.value || sendLoading.value);
 
-onMounted(() => {
-  if (me.value === undefined) return;
-  if (state.value.admin.users.length > 0) return;
-  state.value.admin.users = [me.value.name];
-});
+watch(
+  me,
+  (meValue) => {
+    if (meValue === undefined) return;
+    ensureDefaultAdminUser(meValue.name);
+  },
+  { immediate: true },
+);
 
 const handleReset = () => {
   if (confirm('この操作は取り消せません。本当に入力内容をリセットしますか？')) {
@@ -100,7 +103,7 @@ const handleSend = async () => {
 </script>
 
 <template>
-  <QuestionnaireFormBase v-model="state">
+  <QuestionnaireFormBase v-model="state" :disabled="isSubmitting">
     <template #buttons>
       <IconButton
         variant="secondary"

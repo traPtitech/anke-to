@@ -4,12 +4,14 @@ import {
   closeQuestionnaire,
   deleteQuestionnaireById,
   patchMyRemindStatus,
+  useMe,
   type PatchMyRemindStatusBody,
 } from '~/composables/type-fetch/anke-to/client';
 import type { QuestionnaireDetail } from './type';
 
 export const useQuestionnaireActions = () => {
   const toast = useToast();
+  const { data: me } = useMe();
 
   const actionRespondLater = async (questionnaireId: number) => {
     const body: PatchMyRemindStatusBody = {
@@ -100,19 +102,8 @@ export const useQuestionnaireActions = () => {
   };
 
   const actionDuplicate = async (detail: QuestionnaireDetail) => {
-    const { state } = useStoreNewQuestionnaireForm();
-    state.title = detail.title;
-    state.description = detail.description;
-    state.response_due_date_time = detail.response_due_date_time;
-    state.admin = detail.admin;
-    state.questions = detail.questions.map((q) => ({
-      ...q,
-      question_id: createId(),
-    }));
-    state.target = detail.target;
-    state.is_anonymous = detail.is_anonymous;
-    state.is_duplicate_answer_allowed = detail.is_duplicate_answer_allowed;
-    state.response_viewable_by = detail.response_viewable_by;
+    const { duplicateFromQuestionnaire } = useStoreNewQuestionnaireForm();
+    duplicateFromQuestionnaire(detail, me.value?.name);
 
     await navigateTo('/questionnaires/new');
 

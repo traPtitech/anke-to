@@ -10,9 +10,11 @@ const state = defineModel<QuestionnaireFormSettings>({ required: true });
 const props = withDefaults(
   defineProps<{
     disableAnonymousOption?: boolean;
+    disabled?: boolean;
   }>(),
   {
     disableAnonymousOption: false,
+    disabled: false,
   },
 );
 const validationErrors = computed(() => getValidationErrors(state.value));
@@ -25,47 +27,49 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
 
 <template>
   <form class="questionnaire-form-container" @submit.prevent>
-    <QuestionnaireMetadataInput v-model="state" :disable-anonymous-option="props.disableAnonymousOption" />
-    <Container
-      class="questions-container"
-      drag-handle-selector=".drag-handle"
-      lock-axis="y"
-      @drop="state.questions = moveInArray(state.questions, $event.removedIndex, $event.addedIndex)"
-    >
-      <Draggable v-for="(question, i) in state.questions" :key="question.question_id" class="question-container">
-        <div class="question-card">
-          <div class="question-card-number">{{ i + 1 }} 問目</div>
-          <div class="question-card-required-switch">
-            <label>必須</label>
-            <ToggleSwitch v-model="question.is_required" />
-          </div>
-          <div class="question-card-body">
-            <div class="question-side-buttons">
-              <div class="drag-handle">
-                <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
-              </div>
-              <Button
-                text
-                class="p-button-icon-only question-add-button"
-                title="質問を追加"
-                @click="handleAddQuestion(question.question_type, i)"
-              >
-                <Icon size="24px" name="mdi:plus-circle-outline" />
-              </Button>
+    <fieldset :disabled="props.disabled" class="questionnaire-form-fieldset">
+      <QuestionnaireMetadataInput v-model="state" :disable-anonymous-option="props.disableAnonymousOption" />
+      <Container
+        class="questions-container"
+        drag-handle-selector=".drag-handle"
+        lock-axis="y"
+        @drop="state.questions = moveInArray(state.questions, $event.removedIndex, $event.addedIndex)"
+      >
+        <Draggable v-for="(question, i) in state.questions" :key="question.question_id" class="question-container">
+          <div class="question-card">
+            <div class="question-card-number">{{ i + 1 }} 問目</div>
+            <div class="question-card-required-switch">
+              <label>必須</label>
+              <ToggleSwitch v-model="question.is_required" />
             </div>
-            <FormControl
-              class="question-control"
-              :model-value="question"
-              :auto-focus-title="focusedQuestionId === question.question_id"
-              @update:model-value="Object.assign(state.questions[i], $event)"
-              @copy="copyQuestion(state, question.question_id, i)"
-              @delete="removeQuestion(state, question.question_id)"
-            />
+            <div class="question-card-body">
+              <div class="question-side-buttons">
+                <div class="drag-handle">
+                  <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
+                </div>
+                <Button
+                  text
+                  class="p-button-icon-only question-add-button"
+                  title="質問を追加"
+                  @click="handleAddQuestion(question.question_type, i)"
+                >
+                  <Icon size="24px" name="mdi:plus-circle-outline" />
+                </Button>
+              </div>
+              <FormControl
+                class="question-control"
+                :model-value="question"
+                :auto-focus-title="focusedQuestionId === question.question_id"
+                @update:model-value="Object.assign(state.questions[i], $event)"
+                @copy="copyQuestion(state, question.question_id, i)"
+                @delete="removeQuestion(state, question.question_id)"
+              />
+            </div>
           </div>
-        </div>
-      </Draggable>
-    </Container>
-    <AddQuestionButtons @add-question="handleAddQuestion" />
+        </Draggable>
+      </Container>
+      <AddQuestionButtons @add-question="handleAddQuestion" />
+    </fieldset>
     <div class="form-action-buttons-container">
       <div class="form-action-buttons">
         <slot name="buttons" />
@@ -93,6 +97,16 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
   margin: 0 auto;
   padding-right: 176px;
   box-sizing: content-box;
+}
+
+.questionnaire-form-fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .questions-container {
