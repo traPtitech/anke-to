@@ -1,11 +1,12 @@
 <script lang="ts" setup>
-import { convertToBody } from '~/components/questionnaire-form/converter';
+import { convertToBody, normalizeQuestionnaireTargetsForForm } from '~/components/questionnaire-form/converter';
 import ButtonLink from '~/components/ui/button-link.vue';
 import IconButton from '~/components/ui/icon-button.vue';
 import { patchQuestionnaireById } from '~/composables/type-fetch/anke-to/client';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import QuestionnaireFormBase from './questionnaire-form-base.vue';
 import { checkValidity } from './store';
+import type { QuestionSettings } from './type';
 
 const toast = useToast();
 
@@ -13,13 +14,29 @@ const props = defineProps<{
   questionnaire: GatewayQuestionnaire;
 }>();
 
-const createEditableState = () => ({
-  ...props.questionnaire,
-  questions: props.questionnaire.questions.map((q) => ({
+const cloneQuestionForForm = (q: GatewayQuestionnaire['questions'][number]): QuestionSettings => {
+  if (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') {
+    return {
+      ...q,
+      options: [...(q.options ?? [])],
+      question_id: q.question_id!,
+    };
+  }
+  return {
     ...q,
     // 既にある質問なので question_id は必ず存在する
     question_id: q.question_id!,
-  })),
+  };
+};
+
+const createEditableState = () => ({
+  ...props.questionnaire,
+  target: normalizeQuestionnaireTargetsForForm(props.questionnaire.target),
+  admin: {
+    users: [...props.questionnaire.admin.users],
+    groups: [...props.questionnaire.admin.groups],
+  },
+  questions: props.questionnaire.questions.map(cloneQuestionForForm),
 });
 
 const state = reactive(createEditableState());
@@ -71,17 +88,29 @@ const handleSave = async () => {
   saveLoading.value = true;
   try {
     const wasEditingDraft = isEditingDraft.value;
-    await patchQuestionnaireById(props.questionnaire.questionnaire_id, {
+    const updated = await patchQuestionnaireById(props.questionnaire.questionnaire_id, {
       ...convertToBody({ ...state, is_published: false }),
       questionnaire_id: props.questionnaire.questionnaire_id,
     });
-    state.is_published = false;
-    toast.add({
-      summary: wasEditingDraft ? 'アンケートを一時保存しました' : 'アンケートを下書きに戻しました',
-      severity: 'success',
-      life: 3000,
-    });
-    savedSnapshot.value = JSON.stringify(state);
+    if (updated) {
+      state.is_published = updated.is_published;
+      state.questions = updated.questions.map(cloneQuestionForForm);
+      savedSnapshot.value = JSON.stringify(state);
+      toast.add({
+        summary: wasEditingDraft ? 'アンケートを一時保存しました' : 'アンケートを下書きに戻しました',
+        severity: 'success',
+        life: 3000,
+      });
+    } else {
+      state.is_published = false;
+      savedSnapshot.value = JSON.stringify(state);
+      toast.add({
+        summary: '保存しましたが最新の設問情報の再取得に失敗しました',
+        detail: '画面を再読み込みして最新の状態を確認してください。',
+        severity: 'warn',
+        life: 5000,
+      });
+    }
   } catch (err) {
     console.error(err);
     toast.add({
@@ -137,7 +166,7 @@ const handleSend = async () => {
       </div>
     </div>
 
-    <QuestionnaireFormBase v-model="state" :disable-anonymous-option="disableAnonymousOption">
+    <QuestionnaireFormBase v-model="state" :disable-anonymous-option="disableAnonymousOption" :disabled="isSubmitting">
       <template #buttons>
         <IconButton
           variant="secondary"

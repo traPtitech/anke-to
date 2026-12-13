@@ -1,3 +1,5 @@
+import type { GatewayQuestionnaire } from '~/models/questionnaire';
+import { normalizeQuestionnaireTargetsForForm } from './converter';
 import type {
   QuestionnaireFormSettings,
   QuestionSettings,
@@ -80,23 +82,78 @@ export const useStoreNewQuestionnaireForm = defineStore(
     const state = ref<QuestionnaireFormSettings>(getDefaultQuestionnaireFormSettings());
     const getStateSnapshot = (value: QuestionnaireFormSettings) => JSON.stringify(value);
     const cleanSnapshot = ref(getStateSnapshot(state.value));
+    const hasAutoPopulatedAdmin = ref(false);
     const isDirty = ref(false);
+    const syncDirty = () => {
+      isDirty.value = getStateSnapshot(state.value) !== cleanSnapshot.value;
+    };
     const reset = (adminUser?: string) => {
       const nextState = getDefaultQuestionnaireFormSettings(adminUser);
       cleanSnapshot.value = getStateSnapshot(nextState);
       state.value = nextState;
+      hasAutoPopulatedAdmin.value = Boolean(adminUser);
+      syncDirty();
+    };
+    const ensureDefaultAdminUser = (adminUser: string) => {
+      if (hasAutoPopulatedAdmin.value) return;
+      if (state.value.admin.users.length > 0 || state.value.admin.groups.length > 0) {
+        hasAutoPopulatedAdmin.value = true;
+        return;
+      }
+      hasAutoPopulatedAdmin.value = true;
+      const wasDirty = isDirty.value;
+      state.value.admin.users = [adminUser];
+      if (!wasDirty) {
+        cleanSnapshot.value = getStateSnapshot(state.value);
+      }
+      syncDirty();
+    };
+    const duplicateFromQuestionnaire = (detail: GatewayQuestionnaire, adminUser?: string) => {
+      const nextState: QuestionnaireFormSettings = {
+        title: detail.title,
+        description: detail.description,
+        response_due_date_time: detail.response_due_date_time,
+        response_viewable_by: detail.response_viewable_by,
+        is_anonymous: detail.is_anonymous,
+        is_duplicate_answer_allowed: detail.is_duplicate_answer_allowed,
+        target: normalizeQuestionnaireTargetsForForm(detail.target),
+        admin: {
+          users: adminUser ? [adminUser] : [],
+          groups: [],
+        },
+        questions: detail.questions.map((q) =>
+          q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice'
+            ? {
+                ...q,
+                options: [...(q.options ?? [])],
+                question_id: createId(),
+              }
+            : {
+                ...q,
+                question_id: createId(),
+              },
+        ),
+        is_published: false,
+      };
+      state.value = nextState;
+      cleanSnapshot.value = getStateSnapshot(nextState);
+      hasAutoPopulatedAdmin.value = Boolean(adminUser);
+      syncDirty();
     };
 
-    watch(
+    watch(state, syncDirty, { deep: true, immediate: true, flush: 'sync' });
+    return {
       state,
-      () => {
-        isDirty.value = getStateSnapshot(state.value) !== cleanSnapshot.value;
-      },
-      { deep: true, immediate: true },
-    );
-    return { state, isDirty, reset };
+      cleanSnapshot,
+      hasAutoPopulatedAdmin,
+      isDirty,
+      reset,
+      ensureDefaultAdminUser,
+      duplicateFromQuestionnaire,
+    };
   },
-  { persist: true },
+  // cleanSnapshot まで永続化すると Cookie 4KiB 上限を超えやすくなるため、復元に必要な項目だけを保存する
+  { persist: { pick: ['state', 'hasAutoPopulatedAdmin'] } },
 );
 
 export const addQuestion = (
@@ -122,10 +179,17 @@ export const copyQuestion = (state: QuestionnaireFormSettings, id: number, index
   const question = state.questions.find((q) => q.question_id === id);
   if (question === undefined) return false;
 
-  const newQuestion = {
-    ...question,
-    question_id: createId(),
-  };
+  const newQuestion: QuestionSettings =
+    'options' in question
+      ? {
+          ...question,
+          options: [...question.options],
+          question_id: createId(),
+        }
+      : {
+          ...question,
+          question_id: createId(),
+        };
 
   if (index === undefined) {
     state.questions.push(newQuestion);
