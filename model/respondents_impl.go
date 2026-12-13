@@ -560,8 +560,12 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 		return groups, pageMax, nil
 	}
 
+	type responseDetailPos struct {
+		groupIdx int
+		respIdx  int
+	}
 	responseIDs := make([]int, 0, len(respondents))
-	respondentDetailMap := make(map[int]*RespondentDetail, len(respondents))
+	respondentPosMap := make(map[int]responseDetailPos, len(respondents))
 	responseIDsByQuestionnaireID := make(map[int][]int, len(groupRows))
 	for _, respondent := range respondents {
 		groupIdx := groupIndexByQuestionnaireID[respondent.QuestionnaireID]
@@ -574,7 +578,10 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 			Responses:       []ResponseBody{},
 		})
 		lastIdx := len(groups[groupIdx].Responses) - 1
-		respondentDetailMap[respondent.ResponseID] = &groups[groupIdx].Responses[lastIdx]
+		respondentPosMap[respondent.ResponseID] = responseDetailPos{
+			groupIdx: groupIdx,
+			respIdx:  lastIdx,
+		}
 		responseIDs = append(responseIDs, respondent.ResponseID)
 		responseIDsByQuestionnaireID[respondent.QuestionnaireID] = append(responseIDsByQuestionnaireID[respondent.QuestionnaireID], respondent.ResponseID)
 	}
@@ -604,10 +611,11 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 		}
 
 		for _, responseID := range responseIDsByQuestionnaireID[question.QuestionnaireID] {
-			respondentDetail := respondentDetailMap[responseID]
-			if respondentDetail == nil {
+			pos, ok := respondentPosMap[responseID]
+			if !ok {
 				continue
 			}
+			respondentDetail := &groups[pos.groupIdx].Responses[pos.respIdx]
 
 			responseBodies := responseBodyMap[responseID]
 			responseBody := ResponseBody{
