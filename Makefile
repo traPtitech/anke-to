@@ -63,3 +63,7 @@ spec-traces:
 	$(QUINT) run --main=state_machine --invariant=AllInvariants --seed=115 --max-samples=10000 --n-traces=1 --max-steps=25 --observation='lastEvent.operation == SendReminder and lastEvent.notified and lastEvent.allMentionTarget' --out-itf='spec/traces/obs_all_mention_reminder_{seq}.itf.json' spec/state_machine.qnt
 	$(QUINT) run --main=state_machine --invariant=AllInvariants --seed=116 --max-samples=10000 --n-traces=1 --max-steps=25 --observation='lastEvent.operation == CreateQuestionnaire and lastEvent.decision == InvalidAdministrator' --out-itf='spec/traces/obs_invalid_admin_all_mention_{seq}.itf.json' spec/state_machine.qnt
 	$(QUINT) run --main=state_machine --invariant=AllInvariants --seed=117 --max-samples=10000 --n-traces=1 --max-steps=25 --observation='lastEvent.operation == ReadRemindStatus and lastEvent.decision == Allowed and lastEvent.expectedRemindEnabled and lastEvent.allMentionTarget' --out-itf='spec/traces/obs_read_remind_all_mention_{seq}.itf.json' spec/state_machine.qnt
+
+.PHONY: e2e
+e2e:
+	pnpm --dir e2e test

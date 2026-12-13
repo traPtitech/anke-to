@@ -1,0 +1,184 @@
+import { test, expect } from '../fixtures/test';
+import { uniqueTag, waitForWebhooksMatching } from '../helpers/api';
+import type { Locator, Page } from '@playwright/test';
+
+const selectMultiOption = async (page: Page, trigger: Locator, optionText: string) => {
+  await trigger.click();
+  const overlay = page.locator('.p-multiselect-overlay').last();
+  await expect(overlay).toBeVisible();
+  const filterInput = overlay.locator('input.p-multiselect-filter');
+  await filterInput.fill(optionText);
+  const option = overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionText}\\s*$`) }).first();
+  await option.click();
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+};
+
+const selectPrimeOption = async (page: Page, trigger: Locator, optionLabel: string) => {
+  await trigger.click();
+  const overlay = page.locator('.p-select-overlay').last();
+  await expect(overlay).toBeVisible();
+  await overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionLabel}\\s*$`) }).first().click();
+  await expect(overlay).toBeHidden();
+};
+
+test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('alice creates and publishes a questionnaire with all 6 question types, validation checks, and webhook notification', async ({
+    asUser,
+  }) => {
+    const alice = await asUser('alice');
+    const { page } = alice;
+
+    await page.goto('/questionnaires/new');
+    await expect(page.getByPlaceholder('タイトル (必須)')).toBeVisible();
+
+    const adminSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^管理者$/ }) });
+    const targetSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^対象者$/ }) });
+    const resetButton = page.getByRole('button', { name: 'リセット' });
+    const draftSaveButton = page.getByRole('button', { name: '一時保存' });
+    const submitButton = page.getByRole('button', { name: '送信' });
+
+    await expect(adminSection).toContainText('alice');
+    await expect(resetButton).toBeDisabled();
+
+    await page.getByPlaceholder('タイトル (必須)').fill('一時入力タイトル');
+    await expect(resetButton).toBeEnabled();
+    page.once('dialog', (dialog) => dialog.accept());
+    await resetButton.click();
+    await expect(page.getByPlaceholder('タイトル (必須)')).toHaveValue('');
+    await expect(adminSection).toContainText('alice');
+
+    const titleInput = page.getByPlaceholder('タイトル (必須)');
+    await titleInput.focus();
+    await titleInput.blur();
+    await expect(page.locator('.invalid-message')).toContainText('タイトルを入力してください');
+    await expect(submitButton).toBeDisabled();
+
+    const title = uniqueTag('CUJ01 公開アンケート');
+    await titleInput.fill(title);
+    await page.getByPlaceholder('説明').fill('**重要**: [traP](https://trap.jp)\n- 確認項目');
+
+    await selectMultiOption(page, targetSection.locator('.p-multiselect').nth(1), 'SysAd');
+    await selectMultiOption(page, targetSection.locator('.p-multiselect').nth(0), 'carol');
+
+    const dueSwitch = page.getByRole('switch', { name: '設定する' });
+    if (await dueSwitch.isChecked()) {
+      await dueSwitch.click();
+    }
+    await expect(page.locator('.invalid-message')).toContainText('対象者を設定する場合「期限なし」にすることはできません');
+    await expect(page.locator('.form-validation-error-messages')).toContainText('対象者が設定されている場合、回答期限は設定必須です');
+    await expect(submitButton).toBeDisabled();
+
+    await dueSwitch.click();
+    await page.getByRole('button', { name: '3日後' }).click();
+
+    await page.locator('#response-viewable-by-respondents').click();
+
+    await page.getByRole('button', { name: '1行テキスト' }).click();
+    await page.getByRole('button', { name: '長文テキスト' }).click();
+    await page.getByRole('button', { name: '数値' }).click();
+    await page.getByRole('button', { name: 'ラジオボタン' }).click();
+    await page.getByRole('button', { name: 'チェックボックス' }).click();
+    await page.getByRole('button', { name: '目盛り' }).click();
+
+    const cards = page.locator('.question-card');
+    await expect(cards).toHaveCount(6);
+
+    const q1 = cards.nth(0);
+    await q1.getByPlaceholder('質問 (必須)').fill('Q1 短文質問');
+    await q1.getByPlaceholder('詳細な説明 (任意)').fill('1500文字まで');
+    const q1Max = q1.getByPlaceholder('最大文字数 (任意)');
+    await q1Max.fill('0');
+    await q1Max.blur();
+    const q1MaxVal = await q1Max.inputValue();
+    expect(Number(q1MaxVal)).toBeGreaterThanOrEqual(1);
+    await q1Max.fill('1500');
+    await q1Max.blur();
+
+    const q2 = cards.nth(1);
+    await q2.getByPlaceholder('質問 (必須)').fill('Q2 長文質問');
+    await q2.getByPlaceholder('最大文字数 (任意)').fill('1200');
+    await q2.getByPlaceholder('最大文字数 (任意)').blur();
+
+    const q3 = cards.nth(2);
+    await q3.getByPlaceholder('質問 (必須)').fill('Q3 数値質問');
+    await q3.getByPlaceholder('最小値 (任意)').fill('10');
+    await q3.getByPlaceholder('最小値 (任意)').blur();
+    await q3.getByPlaceholder('最大値 (任意)').fill('5');
+    await q3.getByPlaceholder('最大値 (任意)').blur();
+
+    const q4 = cards.nth(3);
+    await q4.getByPlaceholder('質問 (必須)').fill('Q4 単一選択');
+    await q4.getByPlaceholder('選択肢を追加').fill('選択肢Alpha');
+    await q4.getByPlaceholder('選択肢を追加').fill('選択肢Beta');
+    const q4RequiredSwitch = q4.locator('.question-card-required-switch input[type="checkbox"]');
+    await expect(q4RequiredSwitch).not.toBeChecked();
+    await q4.locator('.question-card-required-switch .p-toggleswitch').click();
+    await expect(q4RequiredSwitch).toBeChecked();
+    await q4.locator('.question-card-required-switch .p-toggleswitch').click();
+    await expect(q4RequiredSwitch).not.toBeChecked();
+
+    const q5 = cards.nth(4);
+    await q5.getByPlaceholder('質問 (必須)').fill('Q5 複数選択');
+    await q5.getByPlaceholder('選択肢を追加').fill('項目One');
+    await q5.getByPlaceholder('選択肢を追加').fill('項目Two');
+
+    const q6 = cards.nth(5);
+    await q6.getByPlaceholder('質問 (必須)').fill('Q6 目盛り評価');
+    await selectPrimeOption(page, q6.locator('.p-select').nth(0), '0');
+    await selectPrimeOption(page, q6.locator('.p-select').nth(1), '5');
+    await q6.getByPlaceholder('最小値のラベル (任意)').fill('最小');
+    await q6.getByPlaceholder('最大値のラベル (任意)').fill('最大');
+
+    await expect(page.locator('.form-validation-error-messages')).toContainText('数値の最小値は最大値以下を指定してください');
+    await expect(submitButton).toBeDisabled();
+    await expect(page).toHaveURL(/\/questionnaires\/new$/);
+
+    await q3.getByPlaceholder('最小値 (任意)').fill('-1.5');
+    await q3.getByPlaceholder('最小値 (任意)').blur();
+    await q3.getByPlaceholder('最大値 (任意)').fill('99.5');
+    await q3.getByPlaceholder('最大値 (任意)').blur();
+
+    await q4.getByTitle('質問を複製').click();
+    await expect(cards).toHaveCount(7);
+    const q4Copy = cards.nth(4);
+    await expect(q4Copy.getByPlaceholder('質問 (必須)')).toHaveValue('Q4 単一選択');
+    await q4Copy.getByPlaceholder('選択肢 1').fill('複製側変更');
+    await expect(q4.getByPlaceholder('選択肢 1')).toHaveValue('選択肢Alpha');
+    await q4Copy.getByTitle('質問を削除').click();
+    await expect(cards).toHaveCount(6);
+
+    await expect(draftSaveButton).toBeEnabled();
+    await submitButton.click();
+
+    await expect(page).toHaveURL(/\/questionnaires\/\d+$/);
+    const createdId = Number(new URL(page.url()).pathname.split('/').pop());
+    expect(createdId).toBeGreaterThan(0);
+
+    await expect(page.locator('h1')).toHaveText(title);
+    await expect(page.locator('main strong')).toHaveText('重要');
+    await expect(page.locator('.sidebar-section', { hasText: '設定' })).toContainText('回答者のみ公開');
+    await expect(page.locator('.sidebar-section', { hasText: 'ユーザー' })).toContainText('@SysAd');
+    await expect(page.locator('.sidebar-section', { hasText: 'ユーザー' })).toContainText('@carol');
+    await expect(page.locator('.sidebar-section', { hasText: '情報' })).toContainText('@alice');
+
+    await page.getByRole('link', { name: '質問一覧を見る' }).click();
+    await expect(page).toHaveURL(new RegExp(`/questionnaires/${createdId}/questions$`));
+    await expect(page.locator('.question-item')).toHaveCount(6);
+    await expect(page.locator('.question-list')).toContainText('Q1 短文質問');
+    await expect(page.locator('.question-list')).toContainText('1500');
+    await expect(page.locator('.question-list')).toContainText('1200');
+    await expect(page.locator('.question-list')).toContainText('-1.5');
+    await expect(page.locator('.question-list')).toContainText('99.5');
+    await expect(page.locator('.question-list')).toContainText('選択肢Alpha');
+    await expect(page.locator('.question-list')).toContainText('項目One');
+    await expect(page.locator('.question-list')).toContainText('最小');
+
+    const hooks = await waitForWebhooksMatching((w) => w.message.includes(title), 1);
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]?.validSignature).toBe(true);
+    expect(hooks[0]?.message).toContain(title);
+    expect(hooks[0]?.message).toContain('@alice');
+    expect(hooks[0]?.message).toContain(`/questionnaires/${createdId}`);
+  });
+});

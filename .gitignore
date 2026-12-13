@@ -34,3 +34,9 @@ mock_*
 .vscode/settings.json
 spec/node_modules/
 _apalache-out/
+
+### E2E ###
+e2e/node_modules/
+e2e/.tmp/
+e2e/playwright-report/
+e2e/test-results/
