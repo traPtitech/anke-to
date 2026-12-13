@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementScale>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 
 // Rating は 1..stars の 1-based 値を使うため、min_value..max_value と相互変換する
 const answerModel = computed({
@@ -44,7 +44,7 @@ const name = `scale-input-${useId()}`;
         :aria-required="question.is_required"
         :pt="{ hiddenOptionInput: { required: question.is_required } }"
         :stars="Math.max(0, question.max_value - question.min_value + 1)"
-        :invalid="!valid"
+        :invalid="showError"
       />
       <div class="rating-labels">
         <span class="rating-label">{{ question.min_value }}</span>

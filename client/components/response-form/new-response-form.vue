@@ -63,7 +63,8 @@ const handleSend = async () => {
 
   if (!valid.value) {
     toast.add({
-      summary: '必須項目を回答していません',
+      summary: '入力内容に不備があります',
+      detail: '必須項目および入力制約（文字数・数値範囲）を確認してください',
       severity: 'error',
       life: 3000,
     });
@@ -128,7 +129,11 @@ const handleSend = async () => {
         :disabled="!valid || !atLeastOneFilled || isSubmitting"
         :loading="sendLoading"
         :title="
-          !atLeastOneFilled ? '少なくとも1つの質問に回答してください' : !valid ? '必須項目を回答してください' : ''
+          !atLeastOneFilled
+            ? '少なくとも1つの質問に回答してください'
+            : !valid
+              ? '必須項目および入力制約（文字数・数値範囲）を確認してください'
+              : ''
         "
         @click="handleSend"
       >

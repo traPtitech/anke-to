@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementText>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 </script>
 
 <template>
@@ -23,7 +23,7 @@ const { valid } = useQuestionValidity(question.value);
     class="question-element-text"
     placeholder="回答を入力"
     :required="question.is_required"
-    :class="{ 'p-invalid': !valid }"
+    :class="{ 'p-invalid': showError }"
   />
 </template>
 

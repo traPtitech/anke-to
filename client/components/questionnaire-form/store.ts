@@ -204,6 +204,33 @@ export const getValidationErrors = (state: QuestionnaireFormSettings): Error[] =
     errors.push({ message: '選択肢が重複している質問があります' });
   }
 
+  if (
+    state.questions.some(
+      (q) =>
+        (q.question_type === 'Text' || q.question_type === 'TextLong') &&
+        q.max_length !== undefined &&
+        q.max_length <= 0,
+    )
+  ) {
+    errors.push({ message: '最大文字数は1以上を指定してください' });
+  }
+
+  if (
+    state.questions.some(
+      (q) =>
+        q.question_type === 'Number' &&
+        q.min_value !== undefined &&
+        q.max_value !== undefined &&
+        q.min_value > q.max_value,
+    )
+  ) {
+    errors.push({ message: '数値の最小値は最大値以下を指定してください' });
+  }
+
+  if (state.questions.some((q) => q.question_type === 'Scale' && q.min_value > q.max_value)) {
+    errors.push({ message: '目盛りの最小値は最大値以下を指定してください' });
+  }
+
   return errors;
 };
 

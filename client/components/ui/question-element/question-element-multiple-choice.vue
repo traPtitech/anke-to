@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementMultipleChoice>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 
 const optionIds = question.value.options.map(() => useId());
 const name = `question-element-multiple-choice-${useId()}`;
@@ -36,7 +36,7 @@ const name = `question-element-multiple-choice-${useId()}`;
         :input-id="`${optionIds[i]}`"
         :name="name"
         :required="question.is_required"
-        :class="{ 'p-invalid': !valid }"
+        :class="{ 'p-invalid': showError }"
       />
       <label :for="`${optionIds[i]}`" class="question-element-multiple-choice-label">
         {{ option }}

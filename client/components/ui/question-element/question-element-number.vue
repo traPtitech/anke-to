@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementNumber>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 
 const answerModel = computed({
   get: () => question.value.answer,
@@ -28,13 +28,15 @@ const answerModel = computed({
     <QuestionAnswerText v-if="question.answer !== undefined" :value="question.answer" />
     <QuestionAnswerEmpty v-else />
   </QuestionAnswerView>
+  <!-- PrimeVue InputNumber は max-fraction-digits 未指定だと整数のみになるため、OpenAPI number (double) 向けに小数を許容する -->
   <InputNumber
     v-else
     v-model="answerModel"
     class="question-element-number"
     placeholder="回答を入力"
+    :max-fraction-digits="10"
     :input-props="{ required: question.is_required }"
-    :class="{ 'p-invalid': !valid }"
+    :class="{ 'p-invalid': showError }"
   />
 </template>
 
