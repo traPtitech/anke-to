@@ -1526,3 +1526,46 @@ func TestGetMyResponseGroupsTargetsAllMention(t *testing.T) {
 	assert.True(t, byQID[qAll].IsTargetingMe)
 	assert.False(t, byQID[qOther].IsTargetingMe)
 }
+
+func TestGetMyResponseGroupsMultipleResponsesPreserveBodies(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	qMulti, err := questionnaireImpl.InsertQuestionnaire(ctx, "multi response slice realloc", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qMulti, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMulti, []string{userTwo}))
+
+	questionTextID, err := questionImpl.InsertQuestion(ctx, qMulti, 1, 1, "Text", "Q1", "", true)
+	require.NoError(t, err)
+	questionCheckID, err := questionImpl.InsertQuestion(ctx, qMulti, 1, 2, "Checkbox", "Q2", "", false)
+	require.NoError(t, err)
+
+	expectedTexts := []string{"first", "second", "third", "fourth", "fifth"}
+	expectedRespIDs := make([]int, 0, len(expectedTexts))
+	for _, ans := range expectedTexts {
+		respID, err := respondentImpl.InsertRespondent(ctx, userTwo, qMulti, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		expectedRespIDs = append(expectedRespIDs, respID)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: questionTextID, Data: ans},
+			{QuestionID: questionCheckID, Data: "optA"},
+		}))
+	}
+
+	groups, pageMax, err := respondentImpl.GetMyResponseGroups(ctx, userTwo, []int{qMulti}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pageMax)
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Responses, len(expectedTexts))
+
+	for i, detail := range groups[0].Responses {
+		assert.Equal(t, expectedRespIDs[i], detail.ResponseID)
+		require.Len(t, detail.Responses, 2, "response %d lost bodies due to slice reallocation", detail.ResponseID)
+		assert.Equal(t, questionTextID, detail.Responses[0].QuestionID)
+		assert.Equal(t, expectedTexts[i], detail.Responses[0].Body.String)
+		assert.True(t, detail.Responses[0].Body.Valid)
+		assert.Equal(t, questionCheckID, detail.Responses[1].QuestionID)
+		assert.Equal(t, []string{"optA"}, detail.Responses[1].OptionResponse)
+	}
+}
