@@ -2,27 +2,11 @@ package controller
 
 import (
 	"context"
-	"slices"
 
 	mapset "github.com/deckarep/golang-set/v2"
 	"github.com/google/uuid"
-	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/traq"
 )
-
-func isAllTargetsReponded(targets []model.Targets, respondents []model.Respondents) bool {
-	respondentsString := []string{}
-	for _, respondent := range respondents {
-		respondentsString = append(respondentsString, respondent.UserTraqid)
-	}
-
-	for _, target := range targets {
-		if !slices.Contains(respondentsString, target.UserTraqid) {
-			return false
-		}
-	}
-	return true
-}
 
 func rollOutUsersAndGroups(users []string, groups []uuid.UUID) ([]string, error) {
 	ctx := context.Background()
