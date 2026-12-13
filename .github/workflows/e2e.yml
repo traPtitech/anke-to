@@ -1,0 +1,79 @@
+name: E2E
+
+on:
+  pull_request:
+    paths-ignore:
+      - "**/*.md"
+      - "!e2e/README.md"
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - "**/*.md"
+      - "!e2e/README.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-e2e-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  TZ: Asia/Tokyo
+
+jobs:
+  e2e:
+    name: Playwright E2E
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mariadb:12.1.2
+        ports:
+          - 3306:3306
+        env:
+          MYSQL_ROOT_PASSWORD: password
+          MYSQL_DATABASE: anke-to
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=5s --health-retries=12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: "go.mod"
+      - uses: pnpm/action-setup@0977fd99725f1db4007ccb2928dbb4e90d06cc86 # v6.0.10
+        with:
+          package_json_file: client/package.json
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            client/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+      - name: Install client dependencies
+        run: pnpm --dir client install --frozen-lockfile
+      - name: Install E2E dependencies
+        run: pnpm --dir e2e install --frozen-lockfile
+      - name: Install Playwright Chromium
+        run: pnpm --dir e2e exec playwright install --with-deps chromium
+      - name: Typecheck E2E suite
+        run: pnpm --dir e2e typecheck
+      - name: Run Playwright E2E suite
+        run: pnpm --dir e2e test
+        env:
+          E2E_USE_EXTERNAL_DB: "1"
+          MARIADB_HOSTNAME: 127.0.0.1
+          MARIADB_PORT: 3306
+          MARIADB_USERNAME: root
+          MARIADB_PASSWORD: password
+          MARIADB_DATABASE: anke-to
+      - name: Upload E2E report and artifacts
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: e2e-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7
