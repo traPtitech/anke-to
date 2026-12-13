@@ -188,6 +188,9 @@ func TestResponseReadAuthenticate(t *testing.T) {
 		userID                                        string
 		respondent                                    *model.Respondents
 		GetRespondentError                            error
+		ExecutesParentPrivilegeCheck                  bool
+		ParentPrivilegeInfo                           *model.ResponseReadPrivilegeInfo
+		GetParentPrivilegeError                       error
 		ExecutesResponseReadPrivilegeCheck            bool
 		haveReadPrivilege                             bool
 		GetResponseReadPrivilegeInfoByResponseIDError error
@@ -205,16 +208,78 @@ func TestResponseReadAuthenticate(t *testing.T) {
 
 	testCases := []test{
 		{
-			description: "この回答の回答者である場合通す",
+			description: "公開済みアンケートの回答者本人は閲覧できる",
 			args: args{
 				userID: "user1",
 				respondent: &model.Respondents{
-					UserTraqid: "user1",
+					QuestionnaireID: 1,
+					UserTraqid:      "user1",
+				},
+				ExecutesParentPrivilegeCheck: true,
+				ParentPrivilegeInfo: &model.ResponseReadPrivilegeInfo{
+					ResSharedTo: "administrators",
+					IsPublished: true,
 				},
 			},
 			expect: expect{
 				statusCode: http.StatusOK,
 				isCalled:   true,
+			},
+		},
+		{
+			description: "非公開アンケートの非管理者である回答者本人は403",
+			args: args{
+				userID: "user1",
+				respondent: &model.Respondents{
+					QuestionnaireID: 1,
+					UserTraqid:      "user1",
+				},
+				ExecutesParentPrivilegeCheck: true,
+				ParentPrivilegeInfo: &model.ResponseReadPrivilegeInfo{
+					ResSharedTo:     "administrators",
+					IsPublished:     false,
+					IsAdministrator: false,
+				},
+			},
+			expect: expect{
+				statusCode: http.StatusForbidden,
+				isCalled:   false,
+			},
+		},
+		{
+			description: "非公開アンケートの管理者である回答者本人は閲覧できる",
+			args: args{
+				userID: "user1",
+				respondent: &model.Respondents{
+					QuestionnaireID: 1,
+					UserTraqid:      "user1",
+				},
+				ExecutesParentPrivilegeCheck: true,
+				ParentPrivilegeInfo: &model.ResponseReadPrivilegeInfo{
+					ResSharedTo:     "administrators",
+					IsPublished:     false,
+					IsAdministrator: true,
+				},
+			},
+			expect: expect{
+				statusCode: http.StatusOK,
+				isCalled:   true,
+			},
+		},
+		{
+			description: "親アンケートが削除済みの回答者本人は404",
+			args: args{
+				userID: "user1",
+				respondent: &model.Respondents{
+					QuestionnaireID: 1,
+					UserTraqid:      "user1",
+				},
+				ExecutesParentPrivilegeCheck: true,
+				GetParentPrivilegeError:      model.ErrRecordNotFound,
+			},
+			expect: expect{
+				statusCode: http.StatusNotFound,
+				isCalled:   false,
 			},
 		},
 		{
@@ -296,7 +361,7 @@ func TestResponseReadAuthenticate(t *testing.T) {
 			},
 		},
 		{
-			description: "GetResponseReadPrivilegeInfoByResponseIDがErrRecordNotFoundの場合400",
+			description: "GetResponseReadPrivilegeInfoByResponseIDがErrRecordNotFoundの場合404",
 			args: args{
 				userID: "user1",
 				respondent: &model.Respondents{
@@ -308,7 +373,7 @@ func TestResponseReadAuthenticate(t *testing.T) {
 				GetResponseReadPrivilegeInfoByResponseIDError: model.ErrRecordNotFound,
 			},
 			expect: expect{
-				statusCode: http.StatusBadRequest,
+				statusCode: http.StatusNotFound,
 				isCalled:   false,
 			},
 		},
@@ -359,10 +424,12 @@ func TestResponseReadAuthenticate(t *testing.T) {
 		} else if testCase.args.haveReadPrivilege {
 			responseReadPrivilegeInfo = model.ResponseReadPrivilegeInfo{
 				ResSharedTo: "public",
+				IsPublished: true,
 			}
 		} else {
 			responseReadPrivilegeInfo = model.ResponseReadPrivilegeInfo{
 				ResSharedTo: "administrators",
+				IsPublished: true,
 			}
 		}
 
@@ -379,6 +446,12 @@ func TestResponseReadAuthenticate(t *testing.T) {
 			EXPECT().
 			GetRespondent(c.Request().Context(), responseID).
 			Return(testCase.args.respondent, testCase.args.GetRespondentError)
+		if testCase.args.ExecutesParentPrivilegeCheck {
+			mockQuestionnaire.
+				EXPECT().
+				GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), testCase.args.userID, testCase.args.respondent.QuestionnaireID).
+				Return(testCase.args.ParentPrivilegeInfo, testCase.args.GetParentPrivilegeError)
+		}
 		if testCase.args.ExecutesResponseReadPrivilegeCheck {
 			mockQuestionnaire.
 				EXPECT().
@@ -392,6 +465,120 @@ func TestResponseReadAuthenticate(t *testing.T) {
 
 		assertion.Equalf(testCase.expect.statusCode, rec.Code, testCase.description, "status code")
 		assertion.Equalf(testCase.expect.isCalled, callChecker.IsCalled, testCase.description, "isCalled")
+	}
+}
+
+func TestRespondentAuthenticate(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	defer ctrl.Finish()
+
+	mockRespondent := mock_model.NewMockIRespondent(ctrl)
+	mockAdministrator := mock_model.NewMockIAdministrator(ctrl)
+	mockQuestionnaire := mock_model.NewMockIQuestionnaire(ctrl)
+	mockQuestion := mock_model.NewMockIQuestion(ctrl)
+	middleware := NewMiddleware(mockAdministrator, mockRespondent, mockQuestion, mockQuestionnaire)
+
+	testCases := []struct {
+		description          string
+		userID               string
+		respondent           *model.Respondents
+		getRespondentErr     error
+		checkParent          bool
+		parentPrivilege      *model.ResponseReadPrivilegeInfo
+		getParentErr         error
+		expectedStatusCode   int
+		expectedCalledStatus bool
+	}{
+		{
+			description: "公開済みアンケートの回答者本人は通す",
+			userID:      "user1",
+			respondent:  &model.Respondents{QuestionnaireID: 1, UserTraqid: "user1"},
+			checkParent: true,
+			parentPrivilege: &model.ResponseReadPrivilegeInfo{
+				IsPublished:     true,
+				IsAdministrator: false,
+			},
+			expectedStatusCode:   http.StatusOK,
+			expectedCalledStatus: true,
+		},
+		{
+			description:          "存在しない回答は404",
+			userID:               "user1",
+			getRespondentErr:     model.ErrRecordNotFound,
+			expectedStatusCode:   http.StatusNotFound,
+			expectedCalledStatus: false,
+		},
+		{
+			description:          "親アンケート削除済みなら回答者本人でも404",
+			userID:               "user1",
+			respondent:           &model.Respondents{QuestionnaireID: 1, UserTraqid: "user1"},
+			checkParent:          true,
+			getParentErr:         model.ErrRecordNotFound,
+			expectedStatusCode:   http.StatusNotFound,
+			expectedCalledStatus: false,
+		},
+		{
+			description: "非公開アンケートの非管理者である回答者本人は403",
+			userID:      "user1",
+			respondent:  &model.Respondents{QuestionnaireID: 1, UserTraqid: "user1"},
+			checkParent: true,
+			parentPrivilege: &model.ResponseReadPrivilegeInfo{
+				IsPublished:     false,
+				IsAdministrator: false,
+			},
+			expectedStatusCode:   http.StatusForbidden,
+			expectedCalledStatus: false,
+		},
+		{
+			description: "非公開アンケートの管理者である回答者本人は405",
+			userID:      "user1",
+			respondent:  &model.Respondents{QuestionnaireID: 1, UserTraqid: "user1"},
+			checkParent: true,
+			parentPrivilege: &model.ResponseReadPrivilegeInfo{
+				IsPublished:     false,
+				IsAdministrator: true,
+			},
+			expectedStatusCode:   http.StatusMethodNotAllowed,
+			expectedCalledStatus: false,
+		},
+		{
+			description: "他人の回答の編集・削除は403",
+			userID:      "user1",
+			respondent:  &model.Respondents{QuestionnaireID: 1, UserTraqid: "user2"},
+			checkParent: true,
+			parentPrivilege: &model.ResponseReadPrivilegeInfo{
+				IsPublished:     true,
+				IsAdministrator: false,
+			},
+			expectedStatusCode:   http.StatusForbidden,
+			expectedCalledStatus: false,
+		},
+	}
+
+	for _, tc := range testCases {
+		e := echo.New()
+		req := httptest.NewRequest(http.MethodPatch, "/responses/1", nil)
+		rec := httptest.NewRecorder()
+		c := e.NewContext(req, rec)
+		c.SetParamNames("responseID")
+		c.SetParamValues("1")
+		c.Set(userIDKey, tc.userID)
+
+		mockRespondent.EXPECT().
+			GetRespondent(c.Request().Context(), 1).
+			Return(tc.respondent, tc.getRespondentErr)
+		if tc.checkParent {
+			mockQuestionnaire.EXPECT().
+				GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), tc.userID, tc.respondent.QuestionnaireID).
+				Return(tc.parentPrivilege, tc.getParentErr)
+		}
+
+		callChecker := CallChecker{}
+		e.HTTPErrorHandler(middleware.RespondentAuthenticate(callChecker.Handler)(c), c)
+		assert.Equal(t, tc.expectedStatusCode, rec.Code, tc.description)
+		assert.Equal(t, tc.expectedCalledStatus, callChecker.IsCalled, tc.description)
 	}
 }
 
@@ -447,13 +634,13 @@ func TestResultAuthenticate(t *testing.T) {
 			},
 		},
 		{
-			description: "GetResponseReadPrivilegeInfoByResponseIDがErrRecordNotFoundの場合400",
+			description: "GetResponseReadPrivilegeInfoByResponseIDがErrRecordNotFoundの場合404",
 			args: args{
 				haveReadPrivilege: false,
 				GetResponseReadPrivilegeInfoByResponseIDError: model.ErrRecordNotFound,
 			},
 			expect: expect{
-				statusCode: http.StatusBadRequest,
+				statusCode: http.StatusNotFound,
 				isCalled:   false,
 			},
 		},
@@ -492,10 +679,12 @@ func TestResultAuthenticate(t *testing.T) {
 		} else if testCase.args.haveReadPrivilege {
 			responseReadPrivilegeInfo = model.ResponseReadPrivilegeInfo{
 				ResSharedTo: "public",
+				IsPublished: true,
 			}
 		} else {
 			responseReadPrivilegeInfo = model.ResponseReadPrivilegeInfo{
 				ResSharedTo: "administrators",
+				IsPublished: true,
 			}
 		}
 
@@ -553,10 +742,37 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			},
 		},
 		{
-			description: "res_shared_toがpublicの場合true",
+			description: "res_shared_toがpublicかつ公開済みの場合true",
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo: "public",
+					IsPublished: true,
+				},
+			},
+			expect: expect{
+				haveReadPrivilege: true,
+			},
+		},
+		{
+			description: "res_shared_toがpublicでも未公開かつadministratorでない場合false",
+			args: args{
+				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
+					ResSharedTo:     "public",
+					IsPublished:     false,
+					IsAdministrator: false,
+				},
+			},
+			expect: expect{
+				haveReadPrivilege: false,
+			},
+		},
+		{
+			description: "未公開でもadministratorの場合true",
+			args: args{
+				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
+					ResSharedTo:     "public",
+					IsPublished:     false,
+					IsAdministrator: true,
 				},
 			},
 			expect: expect{
@@ -568,6 +784,7 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo:     "administrators",
+					IsPublished:     true,
 					IsAdministrator: true,
 				},
 			},
@@ -580,6 +797,7 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo:     "administrators",
+					IsPublished:     true,
 					IsAdministrator: false,
 				},
 			},
@@ -589,6 +807,7 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo:     "respondents",
+					IsPublished:     true,
 					IsAdministrator: true,
 				},
 			},
@@ -601,6 +820,7 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo:  "respondents",
+					IsPublished:  true,
 					IsRespondent: true,
 				},
 			},
@@ -613,6 +833,7 @@ func TestCheckResponseReadPrivilege(t *testing.T) {
 			args: args{
 				responseReadPrivilegeInfo: model.ResponseReadPrivilegeInfo{
 					ResSharedTo:     "respondents",
+					IsPublished:     true,
 					IsAdministrator: false,
 					IsRespondent:    false,
 				},
@@ -651,9 +872,10 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 	middleware := NewMiddleware(mockAdministrator, mockRespondent, mockQuestion, mockQuestionnaire)
 
 	type args struct {
-		query           string
-		isPublished     bool
-		resultPrivilege model.ResponseReadPrivilegeInfo
+		query               string
+		isPublished         bool
+		questionnaireNotFnd bool
+		resultPrivilege     model.ResponseReadPrivilegeInfo
 	}
 	type expect struct {
 		statusCode int
@@ -673,6 +895,7 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 				isPublished: true,
 				resultPrivilege: model.ResponseReadPrivilegeInfo{
 					ResSharedTo: "administrators",
+					IsPublished: true,
 				},
 			},
 			expect: expect{
@@ -687,6 +910,7 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 				isPublished: false,
 				resultPrivilege: model.ResponseReadPrivilegeInfo{
 					ResSharedTo: "public",
+					IsPublished: false,
 				},
 			},
 			expect: expect{
@@ -701,6 +925,7 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 				isPublished: true,
 				resultPrivilege: model.ResponseReadPrivilegeInfo{
 					ResSharedTo: "administrators",
+					IsPublished: true,
 				},
 			},
 			expect: expect{
@@ -714,11 +939,45 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 				isPublished: true,
 				resultPrivilege: model.ResponseReadPrivilegeInfo{
 					ResSharedTo: "public",
+					IsPublished: true,
 				},
 			},
 			expect: expect{
 				statusCode: http.StatusOK,
 				isCalled:   true,
+			},
+		},
+		{
+			description: "isDraft=true単独指定時は全体結果権限がなくても公開済みアンケートなら通す",
+			args: args{
+				query:       "?isDraft=true",
+				isPublished: true,
+			},
+			expect: expect{
+				statusCode: http.StatusOK,
+				isCalled:   true,
+			},
+		},
+		{
+			description: "isDraft=true単独指定時でも未公開アンケートなら403",
+			args: args{
+				query:       "?isDraft=true",
+				isPublished: false,
+			},
+			expect: expect{
+				statusCode: http.StatusForbidden,
+				isCalled:   false,
+			},
+		},
+		{
+			description: "onlyMyResponse=trueでも削除済みアンケートなら404",
+			args: args{
+				query:               "?onlyMyResponse=true",
+				questionnaireNotFnd: true,
+			},
+			expect: expect{
+				statusCode: http.StatusNotFound,
+				isCalled:   false,
 			},
 		},
 	}
@@ -736,15 +995,22 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 		c.SetParamValues(strconv.Itoa(questionnaireID))
 		c.Set(userIDKey, userID)
 
-		if testCase.args.query == "?onlyMyResponse=true" {
+		if testCase.args.query == "?onlyMyResponse=true" || testCase.args.query == "?isDraft=true" {
 			mockAdministrator.
 				EXPECT().
 				CheckQuestionnaireAdmin(c.Request().Context(), userID, questionnaireID).
 				Return(false, nil)
+			var info *model.Questionnaires
+			var infoErr error
+			if testCase.args.questionnaireNotFnd {
+				infoErr = model.ErrRecordNotFound
+			} else {
+				info = &model.Questionnaires{IsPublished: testCase.args.isPublished}
+			}
 			mockQuestionnaire.
 				EXPECT().
 				GetQuestionnaireInfo(c.Request().Context(), questionnaireID).
-				Return(&model.Questionnaires{IsPublished: testCase.args.isPublished}, nil, nil, nil, nil, nil, nil, nil, nil)
+				Return(info, nil, nil, nil, nil, nil, nil, nil, infoErr)
 		} else {
 			mockQuestionnaire.
 				EXPECT().
