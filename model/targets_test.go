@@ -376,6 +376,18 @@ func TestIsTargetingMe(t *testing.T) {
 
 		assertion.Equal(testCase.expect.isTargeted, isTargeted, testCase.description, "isTargeted")
 	}
+
+	allMentionQID, err := questionnaireImpl.InsertQuestionnaire(ctx, "all mention target check", "", null.NewTime(time.Now(), false), "private", true, false, true)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = targetImpl.DeleteTargets(context.Background(), allMentionQID)
+		_ = questionnaireImpl.DeleteQuestionnaire(context.Background(), allMentionQID)
+	})
+	require.NoError(t, targetImpl.InsertTargets(ctx, allMentionQID, []string{"traP"}))
+
+	targetedByAllMention, err := targetImpl.IsTargetingMe(ctx, allMentionQID, userTwo)
+	require.NoError(t, err)
+	assertion.True(targetedByAllMention, "@traP target should match any user")
 }
 
 func TestGetTargetsCancelStatus(t *testing.T) {

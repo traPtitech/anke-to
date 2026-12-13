@@ -92,7 +92,7 @@ func (*Target) IsTargetingMe(ctx context.Context, questionnairID int, userID str
 	var count int64
 	err = db.
 		Model(&Targets{}).
-		Where("questionnaire_id = ? AND user_traqid = ?", questionnairID, userID).
+		Where("questionnaire_id = ? AND (user_traqid = ? OR user_traqid = 'traP')", questionnairID, userID).
 		Count(&count).Error
 	if err != nil {
 		return false, fmt.Errorf("failed to get targets which are targeting me: %w", err)

@@ -498,7 +498,7 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 	groupQuery := buildMyResponseBaseQuery(db, userID, questionnaireIDs, isDraft).
 		Select(
 			"respondents.questionnaire_id, questionnaires.title, questionnaires.created_at, questionnaires.modified_at, questionnaires.res_time_limit, questionnaires.is_anonymous, "+
-				"EXISTS(SELECT 1 FROM targets WHERE targets.questionnaire_id = questionnaires.id AND targets.user_traqid = ?) AS is_targeting_me, "+
+				"EXISTS(SELECT 1 FROM targets WHERE targets.questionnaire_id = questionnaires.id AND (targets.user_traqid = ? OR targets.user_traqid = 'traP')) AS is_targeting_me, "+
 				"MIN(respondents.response_id) AS first_response_id",
 			userID,
 		).

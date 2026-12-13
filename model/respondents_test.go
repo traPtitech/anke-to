@@ -1490,3 +1490,39 @@ func TestGetNotAllRespondedQuestionnaireIDs(t *testing.T) {
 	assert.False(t, notAll[qMixedDraftAndSubmitted])
 	assert.True(t, notAll[qNonTargetSubmitted])
 }
+
+func TestGetMyResponseGroupsTargetsAllMention(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	qAll, err := questionnaireImpl.InsertQuestionnaire(ctx, "all mention target", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = targetImpl.DeleteTargets(context.Background(), qAll)
+		_ = questionnaireImpl.DeleteQuestionnaire(context.Background(), qAll)
+	})
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qAll, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qAll, []string{"traP"}))
+
+	qOther, err := questionnaireImpl.InsertQuestionnaire(ctx, "other target", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qOther, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qOther, []string{userThree}))
+
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qAll, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qOther, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	groups, pageMax, err := respondentImpl.GetMyResponseGroups(ctx, userTwo, []int{qAll, qOther}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pageMax)
+	require.Len(t, groups, 2)
+
+	byQID := make(map[int]MyResponseQuestionnaireInfo, len(groups))
+	for _, g := range groups {
+		byQID[g.QuestionnaireInfo.QuestionnaireID] = g.QuestionnaireInfo
+	}
+	assert.True(t, byQID[qAll].IsTargetingMe)
+	assert.False(t, byQID[qOther].IsTargetingMe)
+}
