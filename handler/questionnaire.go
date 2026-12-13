@@ -12,6 +12,15 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 )
 
+func unwrapHTTPError(ctx echo.Context, msg string, err error) error {
+	var httpErr *echo.HTTPError
+	if errors.As(err, &httpErr) {
+		return httpErr
+	}
+	ctx.Logger().Errorf("%s: %+v", msg, err)
+	return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("%s: %w", msg, err))
+}
+
 // (GET /questionnaires)
 func (h Handler) GetQuestionnaires(ctx echo.Context, params openapi.GetQuestionnairesParams) error {
 	userID, err := h.Middleware.GetUserID(ctx)
@@ -22,8 +31,13 @@ func (h Handler) GetQuestionnaires(ctx echo.Context, params openapi.GetQuestionn
 
 	res, err := h.Questionnaire.GetQuestionnaires(ctx, userID, params)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get questionnaires: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaires: %w", err))
+		if errors.Is(err, model.ErrInvalidRegex) || errors.Is(err, model.ErrTooLargePageNum) || errors.Is(err, model.ErrInvalidSortParam) {
+			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
+		}
+		if errors.Is(err, model.ErrDeadlineExceeded) {
+			return echo.NewHTTPError(http.StatusServiceUnavailable, err.Error())
+		}
+		return unwrapHTTPError(ctx, "failed to get questionnaires", err)
 	}
 
 	return ctx.JSON(200, res)
@@ -39,12 +53,7 @@ func (h Handler) PostQuestionnaire(ctx echo.Context) error {
 
 	res, err := h.Questionnaire.PostQuestionnaire(ctx, params)
 	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) {
-			return httpErr
-		}
-		ctx.Logger().Errorf("failed to post questionnaire: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to post questionnaire: %w", err))
+		return unwrapHTTPError(ctx, "failed to post questionnaire", err)
 	}
 
 	return ctx.JSON(201, res)
@@ -94,8 +103,7 @@ func (h Handler) CloseQuestionnaire(ctx echo.Context, questionnaireID openapi.Qu
 func (h Handler) DeleteQuestionnaire(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	err := h.Questionnaire.DeleteQuestionnaire(ctx, questionnaireID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to delete questionnaire: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete questionnaire: %w", err))
+		return unwrapHTTPError(ctx, "failed to delete questionnaire", err)
 	}
 
 	return ctx.NoContent(200)

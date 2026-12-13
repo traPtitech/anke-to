@@ -225,7 +225,7 @@ paths: # TODO 変数の命名を確認する
       operationId: postQuestionnaireResponse
       tags:
         - questionnaire
-      description: 新しい回答を作成します。アンケートが複数回答可能でない場合、過去の回答が削除されます。
+      description: 新しい回答を作成します。
       parameters:
         - $ref: "#/components/parameters/questionnaireIDInPath"
       requestBody:
@@ -245,10 +245,12 @@ paths: # TODO 変数の命名を確認する
           description: 与えられた情報の形式が異なります
         "404":
           description: アンケートが存在しません
+        "409":
+          description: 重複回答が許可されていないアンケートにすでに回答しています
         "413":
           description: リクエストボディのサイズが上限 (2MB) を超えています
         "422":
-          description: 回答期限が過ぎたため回答できません
+          description: アンケートが非公開、または回答期限が過ぎているため回答できません
         "500":
           description: 正常に回答が作成できませんでした
   /responses/{responseID}:
