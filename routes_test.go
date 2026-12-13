@@ -1,0 +1,72 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/labstack/echo/v4"
+	"github.com/stretchr/testify/assert"
+	"github.com/traPtitech/anke-to/controller"
+	"github.com/traPtitech/anke-to/model"
+	"github.com/traPtitech/anke-to/model/mock_model"
+	"go.uber.org/mock/gomock"
+)
+
+func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	mockAdmin := mock_model.NewMockIAdministrator(ctrl)
+	mockRespondent := mock_model.NewMockIRespondent(ctrl)
+	mockQuestion := mock_model.NewMockIQuestion(ctrl)
+	mockQuestionnaire := mock_model.NewMockIQuestionnaire(ctrl)
+
+	mw := controller.NewMiddleware(mockAdmin, mockRespondent, mockQuestion, mockQuestionnaire)
+	e := echo.New()
+	e.Use(mw.SetUserIDMiddleware)
+	e.Use(newMiddlewareSwitcher(mw).ApplyMiddlewares)
+
+	for _, method := range []string{http.MethodGet, http.MethodPatch} {
+		called := false
+		if method == http.MethodGet {
+			e.GET("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+				called = true
+				return c.NoContent(http.StatusOK)
+			})
+		} else {
+			e.PATCH("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+				called = true
+				return c.NoContent(http.StatusNoContent)
+			})
+		}
+
+		mockAdmin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "alice", 10).Return(false, nil)
+		mockQuestionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 10).Return(
+			&model.Questionnaires{ID: 10, IsPublished: false},
+			nil, nil, nil, nil, nil, nil, nil, nil,
+		)
+		req := httptest.NewRequest(method, "/api/questionnaires/10/myRemindStatus", nil)
+		req.Header.Set("X-Forwarded-User", "alice")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusForbidden, rec.Code)
+		assert.False(t, called)
+
+		mockAdmin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "alice", 11).Return(false, nil)
+		mockQuestionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 11).Return(
+			&model.Questionnaires{ID: 11, IsPublished: true},
+			nil, nil, nil, nil, nil, nil, nil, nil,
+		)
+		req = httptest.NewRequest(method, "/api/questionnaires/11/myRemindStatus", nil)
+		req.Header.Set("X-Forwarded-User", "alice")
+		rec = httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		if method == http.MethodGet {
+			assert.Equal(t, http.StatusOK, rec.Code)
+		} else {
+			assert.Equal(t, http.StatusNoContent, rec.Code)
+		}
+		assert.True(t, called)
+	}
+}

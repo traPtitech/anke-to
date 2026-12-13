@@ -84,6 +84,7 @@ type TargettedQuestionnaire struct {
 
 type ResponseReadPrivilegeInfo struct {
 	ResSharedTo     string
+	IsPublished     bool
 	IsAdministrator bool
 	IsRespondent    bool
 }
@@ -485,6 +486,8 @@ func (*Questionnaire) GetTargettedQuestionnaires(ctx context.Context, userID str
 
 	query := db.
 		Table("questionnaires").
+		Where("questionnaires.deleted_at IS NULL").
+		Where("questionnaires.is_published = true").
 		Where("questionnaires.res_time_limit > ? OR questionnaires.res_time_limit IS NULL", time.Now()).
 		Joins("INNER JOIN targets ON questionnaires.id = targets.questionnaire_id").
 		Where("targets.user_traqid = ? OR targets.user_traqid = 'traP'", userID).
@@ -595,11 +598,11 @@ func (*Questionnaire) GetResponseReadPrivilegeInfoByResponseID(ctx context.Conte
 	var responseReadPrivilegeInfo ResponseReadPrivilegeInfo
 	err = db.
 		Table("respondents").
-		Where("respondents.response_id = ? AND respondents.submitted_at IS NOT NULL", responseID).
+		Where("respondents.response_id = ? AND respondents.submitted_at IS NOT NULL AND respondents.deleted_at IS NULL AND questionnaires.deleted_at IS NULL", responseID).
 		Joins("INNER JOIN questionnaires ON questionnaires.id = respondents.questionnaire_id").
 		Joins("LEFT OUTER JOIN administrators ON questionnaires.id = administrators.questionnaire_id AND administrators.user_traqid = ?", userID).
-		Joins("LEFT OUTER JOIN respondents AS respondents2 ON questionnaires.id = respondents2.questionnaire_id AND respondents2.user_traqid = ? AND respondents2.submitted_at IS NOT NULL", userID).
-		Select("questionnaires.res_shared_to, administrators.questionnaire_id IS NOT NULL AS is_administrator, respondents2.response_id IS NOT NULL AS is_respondent").
+		Joins("LEFT OUTER JOIN respondents AS respondents2 ON questionnaires.id = respondents2.questionnaire_id AND respondents2.user_traqid = ? AND respondents2.submitted_at IS NOT NULL AND respondents2.deleted_at IS NULL", userID).
+		Select("questionnaires.res_shared_to, questionnaires.is_published, administrators.questionnaire_id IS NOT NULL AS is_administrator, respondents2.response_id IS NOT NULL AS is_respondent").
 		Take(&responseReadPrivilegeInfo).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrRecordNotFound
@@ -621,10 +624,10 @@ func (*Questionnaire) GetResponseReadPrivilegeInfoByQuestionnaireID(ctx context.
 	var responseReadPrivilegeInfo ResponseReadPrivilegeInfo
 	err = db.
 		Table("questionnaires").
-		Where("questionnaires.id = ?", questionnaireID).
+		Where("questionnaires.id = ? AND questionnaires.deleted_at IS NULL", questionnaireID).
 		Joins("LEFT OUTER JOIN administrators ON questionnaires.id = administrators.questionnaire_id AND administrators.user_traqid = ?", userID).
-		Joins("LEFT OUTER JOIN respondents ON questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NOT NULL", userID).
-		Select("questionnaires.res_shared_to, administrators.questionnaire_id IS NOT NULL AS is_administrator, respondents.response_id IS NOT NULL AS is_respondent").
+		Joins("LEFT OUTER JOIN respondents ON questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NOT NULL AND respondents.deleted_at IS NULL", userID).
+		Select("questionnaires.res_shared_to, questionnaires.is_published, administrators.questionnaire_id IS NOT NULL AS is_administrator, respondents.response_id IS NOT NULL AS is_respondent").
 		Take(&responseReadPrivilegeInfo).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return nil, ErrRecordNotFound
@@ -645,7 +648,7 @@ func (*Questionnaire) GetResponseIsAnonymousByQuestionnaireID(ctx context.Contex
 	var isAnonymous bool
 	err = db.
 		Table("questionnaires").
-		Where("questionnaires.id = ?", questionnaireID).
+		Where("questionnaires.id = ? AND questionnaires.deleted_at IS NULL", questionnaireID).
 		Select("questionnaires.is_anonymous").
 		Take(&isAnonymous).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

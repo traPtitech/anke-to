@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 )
@@ -2319,6 +2320,7 @@ func getResponseReadPrivilegeInfoByResponseIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[3].questionnaire.ResSharedTo,
+					IsPublished:     datas[3].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    false,
 				},
@@ -2333,6 +2335,7 @@ func getResponseReadPrivilegeInfoByResponseIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[3].questionnaire.ResSharedTo,
+					IsPublished:     datas[3].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    true,
 				},
@@ -2347,6 +2350,7 @@ func getResponseReadPrivilegeInfoByResponseIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[28].questionnaire.ResSharedTo,
+					IsPublished:     datas[28].questionnaire.IsPublished,
 					IsAdministrator: true,
 					IsRespondent:    false,
 				},
@@ -2361,6 +2365,7 @@ func getResponseReadPrivilegeInfoByResponseIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[28].questionnaire.ResSharedTo,
+					IsPublished:     datas[28].questionnaire.IsPublished,
 					IsAdministrator: true,
 					IsRespondent:    true,
 				},
@@ -2375,6 +2380,7 @@ func getResponseReadPrivilegeInfoByResponseIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[29].questionnaire.ResSharedTo,
+					IsPublished:     datas[29].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    false,
 				},
@@ -2462,6 +2468,7 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[0].questionnaire.ResSharedTo,
+					IsPublished:     datas[0].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    false,
 				},
@@ -2476,6 +2483,7 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[2].questionnaire.ResSharedTo,
+					IsPublished:     datas[2].questionnaire.IsPublished,
 					IsAdministrator: true,
 					IsRespondent:    false,
 				},
@@ -2490,6 +2498,7 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[3].questionnaire.ResSharedTo,
+					IsPublished:     datas[3].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    true,
 				},
@@ -2504,6 +2513,7 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[4].questionnaire.ResSharedTo,
+					IsPublished:     datas[4].questionnaire.IsPublished,
 					IsAdministrator: false,
 					IsRespondent:    false,
 				},
@@ -2518,6 +2528,7 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 			expect: expect{
 				responseReadPrivilegeInfo: &ResponseReadPrivilegeInfo{
 					ResSharedTo:     datas[28].questionnaire.ResSharedTo,
+					IsPublished:     datas[28].questionnaire.IsPublished,
 					IsAdministrator: true,
 					IsRespondent:    true,
 				},
@@ -2545,4 +2556,66 @@ func getResponseReadPrivilegeInfoByQuestionnaireIDTest(t *testing.T) {
 
 		assertion.Equal(testCase.expect.responseReadPrivilegeInfo, responseReadPrivilegeInfo, testCase.description, "responseReadPrivilegeInfo")
 	}
+}
+
+func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
+	ctx := context.Background()
+	targetUser := "softDeleteRawQueryTargetUser"
+	futureLimit := null.NewTime(time.Now().Add(24*time.Hour), true)
+
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "soft-delete raw query test", "desc", futureLimit, "administrators", true, true, false)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, questionnaireID, []string{targetUser}))
+
+	targeted, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", "")
+	require.NoError(t, err)
+	require.Len(t, targeted, 1)
+	assert.Equal(t, questionnaireID, targeted[0].ID)
+
+	isAnonymous, err := questionnaireImpl.GetResponseIsAnonymousByQuestionnaireID(ctx, questionnaireID)
+	require.NoError(t, err)
+	assert.True(t, isAnonymous)
+
+	require.NoError(t, questionnaireImpl.DeleteQuestionnaire(ctx, questionnaireID))
+
+	targetedAfterDelete, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", "")
+	require.NoError(t, err)
+	assert.Empty(t, targetedAfterDelete)
+
+	_, err = questionnaireImpl.GetResponseIsAnonymousByQuestionnaireID(ctx, questionnaireID)
+	assert.ErrorIs(t, err, ErrRecordNotFound)
+
+	draftTargetUser := "unpublishedTargetUser"
+	draftID, err := questionnaireImpl.InsertQuestionnaire(ctx, "unpublished targeted test", "desc", futureLimit, "public", false, false, false)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, draftID, []string{draftTargetUser}))
+	targetedDrafts, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, draftTargetUser, "", "")
+	require.NoError(t, err)
+	assert.Empty(t, targetedDrafts)
+
+	pubID, err := questionnaireImpl.InsertQuestionnaire(ctx, "deleted respondent privilege test", "desc", futureLimit, "respondents", true, false, false)
+	require.NoError(t, err)
+	respUser := "privDeletedRespUser"
+	otherUser := "privOtherSubmittedUser"
+	deletedRespID, err := respondentImpl.InsertRespondent(ctx, respUser, pubID, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	otherRespID, err := respondentImpl.InsertRespondent(ctx, otherUser, pubID, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	privBeforeDelete, err := questionnaireImpl.GetResponseReadPrivilegeInfoByQuestionnaireID(ctx, respUser, pubID)
+	require.NoError(t, err)
+	assert.True(t, privBeforeDelete.IsRespondent)
+
+	require.NoError(t, respondentImpl.DeleteRespondent(ctx, deletedRespID))
+
+	privAfterDeleteByQID, err := questionnaireImpl.GetResponseReadPrivilegeInfoByQuestionnaireID(ctx, respUser, pubID)
+	require.NoError(t, err)
+	assert.False(t, privAfterDeleteByQID.IsRespondent)
+
+	privOtherByRespID, err := questionnaireImpl.GetResponseReadPrivilegeInfoByResponseID(ctx, respUser, otherRespID)
+	require.NoError(t, err)
+	assert.False(t, privOtherByRespID.IsRespondent)
+
+	_, err = questionnaireImpl.GetResponseReadPrivilegeInfoByResponseID(ctx, respUser, deletedRespID)
+	assert.ErrorIs(t, err, ErrRecordNotFound)
 }

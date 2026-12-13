@@ -569,7 +569,10 @@ func buildMyResponseBaseQuery(db *gorm.DB, userID string, questionnaireIDs []int
 	query := db.
 		Table("respondents").
 		Joins("INNER JOIN questionnaires ON respondents.questionnaire_id = questionnaires.id").
-		Where("respondents.deleted_at IS NULL AND questionnaires.deleted_at IS NULL AND respondents.user_traqid = ?", userID)
+		Where(
+			"respondents.deleted_at IS NULL AND questionnaires.deleted_at IS NULL AND respondents.user_traqid = ? AND (questionnaires.is_published = ? OR EXISTS (SELECT 1 FROM administrators WHERE administrators.questionnaire_id = questionnaires.id AND administrators.user_traqid = ?))",
+			userID, true, userID,
+		)
 
 	if questionnaireIDs != nil {
 		query = query.Where("respondents.questionnaire_id IN (?)", questionnaireIDs)

@@ -1666,3 +1666,31 @@ func TestStreamRespondentDetailsSnapshotIsolation(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 60, seenCount, "stream should reflect consistent initial snapshot without late_comer")
 }
+
+func TestGetMyResponseGroupsExcludesUnpublishedUnlessAdmin(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	nonAdminUser := "myresp_unpub_nonadmin"
+	adminUser := "myresp_unpub_admin"
+
+	qUnpub, err := questionnaireImpl.InsertQuestionnaire(ctx, "unpublished myResponses test", "", null.NewTime(time.Now(), false), "administrators", false, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qUnpub, []string{adminUser}))
+
+	_, err = respondentImpl.InsertRespondent(ctx, nonAdminUser, qUnpub, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	adminRespID, err := respondentImpl.InsertRespondent(ctx, adminUser, qUnpub, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	nonAdminGroups, nonAdminPages, err := respondentImpl.GetMyResponseGroups(ctx, nonAdminUser, []int{qUnpub}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 0, nonAdminPages)
+	assert.Empty(t, nonAdminGroups)
+
+	adminGroups, adminPages, err := respondentImpl.GetMyResponseGroups(ctx, adminUser, []int{qUnpub}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, adminPages)
+	require.Len(t, adminGroups, 1)
+	assert.Equal(t, adminRespID, adminGroups[0].Responses[0].ResponseID)
+}

@@ -226,6 +226,18 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 			return echo.NewHTTPError(http.StatusInternalServerError)
 		}
 		if respondent.UserTraqid == userID {
+			privilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, respondent.QuestionnaireID)
+			if errors.Is(err, model.ErrRecordNotFound) {
+				c.Logger().Infof("questionnaire not found for response: %+v", err)
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
+			}
+			if err != nil {
+				c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
+			}
+			if !privilegeInfo.IsPublished && !privilegeInfo.IsAdministrator {
+				return c.String(http.StatusForbidden, "You do not have permission to view this response.")
+			}
 			return next(c)
 		}
 
@@ -241,7 +253,7 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 		responseReadPrivilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByResponseID(c.Request().Context(), userID, responseID)
 		if errors.Is(err, model.ErrRecordNotFound) {
 			c.Logger().Infof("response not found: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid responseID: %d", responseID))
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 		} else if err != nil {
 			c.Logger().Errorf("failed to get response read privilege info: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response read privilege info: %w", err))
@@ -290,8 +302,23 @@ func (m *Middleware) RespondentAuthenticate(next echo.HandlerFunc) echo.HandlerF
 			c.Logger().Error("respondent is nil")
 			return echo.NewHTTPError(http.StatusInternalServerError)
 		}
+		privilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, respondent.QuestionnaireID)
+		if errors.Is(err, model.ErrRecordNotFound) {
+			c.Logger().Infof("questionnaire not found for response: %+v", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
+		}
+		if err != nil {
+			c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
+		}
+		if !privilegeInfo.IsPublished && !privilegeInfo.IsAdministrator {
+			return c.String(http.StatusForbidden, "You do not have permission to access this response.")
+		}
 		if respondent.UserTraqid != userID {
 			return c.String(http.StatusForbidden, "You are not a respondent of this response.")
+		}
+		if !privilegeInfo.IsPublished {
+			return echo.NewHTTPError(http.StatusMethodNotAllowed, "The questionnaire is not published.")
 		}
 
 		c.Set(responseIDKey, responseID)
@@ -318,8 +345,8 @@ func (m Middleware) ResultAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
 
 		responseReadPrivilegeInfo, err := m.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, questionnaireID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("response not found: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid responseID: %d", questionnaireID))
+			c.Logger().Infof("questionnaire not found: %+v", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %d", questionnaireID))
 		} else if err != nil {
 			c.Logger().Errorf("failed to get responseReadPrivilegeInfo: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response read privilege info: %w", err))
@@ -342,7 +369,8 @@ func (m Middleware) ResultAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
 func (m Middleware) ResultOrMyResponseAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		onlyMyResponse, err := strconv.ParseBool(c.QueryParam("onlyMyResponse"))
-		if err == nil && onlyMyResponse {
+		isDraft, draftErr := strconv.ParseBool(c.QueryParam("isDraft"))
+		if (err == nil && onlyMyResponse) || (draftErr == nil && isDraft) {
 			return m.QuestionnaireReadAuthenticate(next)(c)
 		}
 
@@ -362,6 +390,15 @@ func (m *Middleware) GetUserID(c echo.Context) (string, error) {
 }
 
 func checkResponseReadPrivilege(responseReadPrivilegeInfo *model.ResponseReadPrivilegeInfo) (bool, error) {
+	if !responseReadPrivilegeInfo.IsPublished && !responseReadPrivilegeInfo.IsAdministrator {
+		switch responseReadPrivilegeInfo.ResSharedTo {
+		case "administrators", "respondents", "public":
+			return false, nil
+		default:
+			return false, errors.New("invalid resSharedTo")
+		}
+	}
+
 	switch responseReadPrivilegeInfo.ResSharedTo {
 	case "administrators":
 		return responseReadPrivilegeInfo.IsAdministrator, nil
