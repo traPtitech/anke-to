@@ -1,0 +1,151 @@
+<script lang="ts" setup>
+import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
+import { useQuestionValidity, type QuestionElement, type QuestionElementMode } from './composables';
+import QuestionAnswerClearButton from './question-answer-clear-button.vue';
+import QuestionElementMultipleChoice from './question-element-multiple-choice.vue';
+import QuestionElementNumber from './question-element-number.vue';
+import QuestionElementScale from './question-element-scale.vue';
+import QuestionElementSingleChoice from './question-element-single-choice.vue';
+import QuestionElementTextLong from './question-element-text-long.vue';
+import QuestionElementText from './question-element-text.vue';
+
+const props = defineProps<{
+  mode: QuestionElementMode;
+}>();
+
+const question = defineModel<QuestionElement>({ required: true });
+const { valid } = useQuestionValidity(question.value);
+const questionTypeLabelMap = {
+  Text: '短文',
+  TextLong: '長文',
+  Number: '数値',
+  SingleChoice: '単一選択',
+  MultipleChoice: '複数選択',
+  Scale: '評価',
+} satisfies Record<QuestionElement['question_type'], string>;
+
+const questionTypeLabel = computed(() => questionTypeLabelMap[question.value.question_type]);
+
+// ラジオボタンと星は、一度選ぶと操作だけでは未回答に戻しにくい
+const clearable = computed(
+  () =>
+    props.mode === 'edit' &&
+    !question.value.is_required &&
+    (question.value.question_type === 'SingleChoice' || question.value.question_type === 'Scale'),
+);
+
+const container = useTemplateRef<HTMLElement>('container');
+const clearAnswer = () => {
+  if (question.value.question_type !== 'SingleChoice' && question.value.question_type !== 'Scale') return;
+  question.value.answer = undefined;
+  // 解除ボタンが消えてフォーカスを失わないよう、選択肢に戻す。
+  // Rating はフォーカスした星を選択中とみなし、次のクリックが解除になるため戻さない
+  if (question.value.question_type === 'SingleChoice') {
+    container.value?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
+  }
+};
+</script>
+
+<template>
+  <div ref="container" class="question-element-container">
+    <div class="question-element-header">
+      <p class="question-element-title">
+        <span class="question-element-title-main">
+          {{ question.title }}
+        </span>
+        <span v-if="question.is_required" class="question-element-required-chip">必須</span>
+        <span v-else class="question-element-non-required-chip">任意</span>
+        <span class="question-element-type-chip">{{ questionTypeLabel }}</span>
+      </p>
+      <QuestionAnswerClearButton v-if="clearable" :visible="question.answer !== undefined" @click="clearAnswer" />
+    </div>
+    <MarkdownBlock class="question-element-description" :content="question.description" />
+
+    <QuestionElementText v-if="question.question_type === 'Text'" v-model="question" :mode="props.mode" />
+    <QuestionElementTextLong v-if="question.question_type === 'TextLong'" v-model="question" :mode="props.mode" />
+    <QuestionElementNumber v-if="question.question_type === 'Number'" v-model="question" :mode="props.mode" />
+    <QuestionElementSingleChoice
+      v-if="question.question_type === 'SingleChoice'"
+      v-model="question"
+      :mode="props.mode"
+    />
+    <QuestionElementMultipleChoice
+      v-if="question.question_type === 'MultipleChoice'"
+      v-model="question"
+      :mode="props.mode"
+    />
+    <QuestionElementScale v-if="question.question_type === 'Scale'" v-model="question" :mode="props.mode" />
+    <p v-if="!valid" class="error-message">
+      <small>回答必須の質問です</small>
+    </p>
+  </div>
+</template>
+
+<style lang="scss" scoped>
+.question-element-container {
+  padding: 20px 24px;
+  border: 1px solid var(--p-surface-200);
+  border-radius: 12px;
+  background-color: var(--p-surface-0);
+}
+
+.question-element-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.question-element-title {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--p-text-color);
+  margin-bottom: 4px;
+  line-height: 1.4;
+}
+
+.question-element-title-main {
+  vertical-align: middle;
+}
+
+.question-element-required-chip,
+.question-element-non-required-chip,
+.question-element-type-chip {
+  vertical-align: middle;
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--p-border-radius-md);
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.question-element-required-chip {
+  background-color: hsl(0, 62%, 50%);
+  color: white;
+}
+
+.question-element-non-required-chip {
+  background-color: var(--p-surface-200);
+  color: var(--p-text-muted-color);
+}
+
+.question-element-type-chip {
+  background-color: var(--p-surface-100);
+  color: var(--p-text-secondary);
+}
+
+.question-element-description {
+  font-size: 13px;
+  color: var(--p-text-muted-color);
+  margin-bottom: 16px;
+  line-height: 1.6;
+}
+
+.error-message {
+  margin-top: 8px;
+  color: #f26451;
+}
+</style>
