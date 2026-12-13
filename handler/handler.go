@@ -11,6 +11,7 @@ type Handler struct {
 	Reminder      *controller.Reminder
 	Middleware    *controller.Middleware
 	TraqClient    *traqAPI.APIClient
+	traqCache     *traqResponseCache
 }
 
 func NewHandler(questionnaire *controller.Questionnaire,
@@ -26,5 +27,6 @@ func NewHandler(questionnaire *controller.Questionnaire,
 		Reminder:      reminder,
 		Middleware:    middleware,
 		TraqClient:    traqClient,
+		traqCache:     newTraqResponseCache(),
 	}
 }

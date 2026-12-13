@@ -23,6 +23,8 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/traq/mock_traq"
+	"go.uber.org/mock/gomock"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -64,7 +66,7 @@ func (w *recordingWebhook) PostMessage(message string) error {
 
 func newTestQuestionnaireWithWebhook(webhook *recordingWebhook) *Questionnaire {
 	response := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, ITransaction)
-	return NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, ITransaction, IRespondent, webhook, response, NewReminder())
+	return NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, ITransaction, IRespondent, webhook, nil, response, NewReminder())
 }
 
 func setupSampleQuestionnaire() {
@@ -2501,6 +2503,86 @@ func TestCloseQuestionnaire(t *testing.T) {
 		assertion.True(limit.Valid, testCase.description, "limit should be set")
 		assertion.WithinDuration(before, limit.Time, 3*time.Second, testCase.description, "limit should be close to now")
 	}
+}
+
+func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
+	t.Parallel()
+
+	ctrl := gomock.NewController(t)
+	mockWebhook := mock_traq.NewMockIWebhook(ctrl)
+	qWithHook := NewQuestionnaire(
+		IQuestionnaire, ITarget, ITargetGroup, ITargetUser,
+		IAdministrator, IAdministratorGroup, IAdministratorUser,
+		IQuestion, IOption, IScaleLabel, IValidation, ITransaction,
+		IRespondent, mockWebhook, nil, r, re,
+	)
+
+	e := echo.New()
+	draft := newSampleQuestionnaire()
+	draft.IsPublished = false
+	body, err := json.Marshal(draft)
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	detail, err := qWithHook.PostQuestionnaire(e.NewContext(req, httptest.NewRecorder()), draft)
+	require.NoError(t, err)
+
+	makeEditBody := func(published bool) openapi.EditQuestionnaireJSONRequestBody {
+		return openapi.EditQuestionnaireJSONRequestBody{
+			Title:                    draft.Title,
+			Description:              draft.Description,
+			ResponseDueDateTime:      draft.ResponseDueDateTime,
+			ResponseViewableBy:       draft.ResponseViewableBy,
+			IsPublished:              published,
+			IsAnonymous:              draft.IsAnonymous,
+			IsDuplicateAnswerAllowed: draft.IsDuplicateAnswerAllowed,
+			Target:                   &openapi.UsersAndGroups{Users: draft.Target.Users, Groups: draft.Target.Groups},
+			Admin:                    &openapi.UsersAndGroups{Users: draft.Admin.Users, Groups: draft.Admin.Groups},
+			Questions:                detail.Questions,
+		}
+	}
+
+	mockWebhook.EXPECT().PostMessage(gomock.Any()).Return(nil).Times(1)
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	start := make(chan struct{})
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			editParams := makeEditBody(true)
+			b, marshalErr := json.Marshal(editParams)
+			if marshalErr != nil {
+				errs <- marshalErr
+				return
+			}
+			r := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
+			r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			errs <- qWithHook.EditQuestionnaire(e.NewContext(r, httptest.NewRecorder()), detail.QuestionnaireId, editParams)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for editErr := range errs {
+		require.NoError(t, editErr)
+	}
+
+	revertParams := makeEditBody(false)
+	b, err := json.Marshal(revertParams)
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	require.NoError(t, qWithHook.EditQuestionnaire(e.NewContext(req, httptest.NewRecorder()), detail.QuestionnaireId, revertParams))
+
+	mockWebhook.EXPECT().PostMessage(gomock.Any()).Return(nil).Times(1)
+	republishParams := makeEditBody(true)
+	b, err = json.Marshal(republishParams)
+	require.NoError(t, err)
+	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	require.NoError(t, qWithHook.EditQuestionnaire(e.NewContext(req, httptest.NewRecorder()), detail.QuestionnaireId, republishParams))
 }
 
 func TestDeleteQuestionnaireWithEmptyDraft(t *testing.T) {
