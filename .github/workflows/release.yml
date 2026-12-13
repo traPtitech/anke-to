@@ -6,6 +6,9 @@ on:
       - v*.*.*
     branches:
       - main
+    paths-ignore:
+      - "client/**"
+      - ".github/workflows/client-*.yml"
 
 permissions:
   contents: read
