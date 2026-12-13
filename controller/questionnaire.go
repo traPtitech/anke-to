@@ -1034,13 +1034,7 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 
 func (q *Questionnaire) DeleteQuestionnaire(c echo.Context, questionnaireID int) error {
 	err := q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
-		respondentDetails, err := q.GetRespondentDetails(ctx, questionnaireID, "", false, "", nil)
-		if err != nil {
-			c.Logger().Errorf("failed to get respondent details: %+v", err)
-			return err
-		}
-
-		err = q.IQuestionnaire.DeleteQuestionnaire(ctx, questionnaireID)
+		err := q.IQuestionnaire.DeleteQuestionnaire(ctx, questionnaireID)
 		if err != nil {
 			c.Logger().Errorf("failed to delete questionnaire: %+v", err)
 			return err
@@ -1116,18 +1110,14 @@ func (q *Questionnaire) DeleteQuestionnaire(c echo.Context, questionnaireID int)
 			}
 		}
 
-		for _, respondentDetail := range respondentDetails {
-			err = q.IResponse.DeleteResponse(ctx, respondentDetail.ResponseID)
-			if err != nil && !errors.Is(err, model.ErrNoRecordDeleted) {
-				c.Logger().Errorf("failed to delete responses: %+v", err)
-				return err
-			}
-
-			err = q.DeleteRespondent(ctx, respondentDetail.ResponseID)
-			if err != nil {
-				c.Logger().Errorf("failed to delete respondents: %+v", err)
-				return err
-			}
+		responseIDs, err := q.IRespondent.DeleteRespondentsByQuestionnaireID(ctx, questionnaireID)
+		if err != nil {
+			c.Logger().Errorf("failed to delete respondents: %+v", err)
+			return err
+		}
+		if err = q.IResponse.DeleteResponsesByResponseIDs(ctx, responseIDs); err != nil {
+			c.Logger().Errorf("failed to delete responses: %+v", err)
+			return err
 		}
 
 		err = model.NewReminderTarget().DeleteReminderTargets(ctx, questionnaireID)
@@ -1229,21 +1219,15 @@ func (q *Questionnaire) EditQuestionnaireMyRemindStatus(c echo.Context, question
 	return nil
 }
 
-func (q *Questionnaire) GetQuestionnaireResponses(c echo.Context, questionnaireID int, params openapi.GetQuestionnaireResponsesParams, userID string) (openapi.Responses, error) {
-	res := []openapi.Response{}
+func parseQuestionnaireResponsesParams(params openapi.GetQuestionnaireResponsesParams) (string, bool, *bool) {
 	var sort string
-	var onlyMyResponse bool
 	if params.Sort != nil {
 		sort = string(*params.Sort)
-	} else {
-		sort = ""
 	}
+	var onlyMyResponse bool
 	if params.OnlyMyResponse != nil {
 		onlyMyResponse = *params.OnlyMyResponse
-	} else {
-		onlyMyResponse = false
 	}
-
 	if params.IsDraft != nil && *params.IsDraft {
 		onlyMyResponse = true
 	}
@@ -1252,22 +1236,57 @@ func (q *Questionnaire) GetQuestionnaireResponses(c echo.Context, questionnaireI
 		submittedOnly := false
 		isDraft = &submittedOnly
 	}
-	respondentDetails, err := q.GetRespondentDetails(c.Request().Context(), questionnaireID, sort, onlyMyResponse, userID, isDraft)
+	return sort, onlyMyResponse, isDraft
+}
+
+func (q *Questionnaire) StreamQuestionnaireResponses(c echo.Context, questionnaireID int, params openapi.GetQuestionnaireResponsesParams, userID string, yield func(openapi.Response) error) error {
+	sort, onlyMyResponse, isDraft := parseQuestionnaireResponsesParams(params)
+
+	var streamYieldErr error
+	err := q.IRespondent.StreamRespondentDetails(
+		c.Request().Context(),
+		questionnaireID,
+		sort,
+		onlyMyResponse,
+		userID,
+		isDraft,
+		func(detail model.RespondentDetail, isAnonymous bool) error {
+			traqID := detail.TraqID
+			response, err := respondentDetail2ResponseWithMetadata(c, detail, &traqID, isAnonymous)
+			if err != nil {
+				c.Logger().Errorf("failed to convert respondent detail to response: %+v", err)
+				streamYieldErr = echo.NewHTTPError(http.StatusInternalServerError, "failed to convert respondent detail to response")
+				return streamYieldErr
+			}
+			if err := yield(response); err != nil {
+				streamYieldErr = err
+				return err
+			}
+			return nil
+		},
+	)
+	if streamYieldErr != nil {
+		return streamYieldErr
+	}
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			return res, echo.NewHTTPError(http.StatusNotFound, "respondent not found")
+			return echo.NewHTTPError(http.StatusNotFound, "respondent not found")
 		}
 		c.Logger().Errorf("failed to get respondent details: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, "failed to get respondent details")
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get respondent details")
 	}
 
-	for _, respondentDetail := range respondentDetails {
-		response, err := respondentDetail2Response(c, respondentDetail)
-		if err != nil {
-			c.Logger().Errorf("failed to convert respondent detail to response: %+v", err)
-			return res, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert respondent detail to response")
-		}
-		res = append(res, response)
+	return nil
+}
+
+func (q *Questionnaire) GetQuestionnaireResponses(c echo.Context, questionnaireID int, params openapi.GetQuestionnaireResponsesParams, userID string) (openapi.Responses, error) {
+	res := []openapi.Response{}
+	err := q.StreamQuestionnaireResponses(c, questionnaireID, params, userID, func(r openapi.Response) error {
+		res = append(res, r)
+		return nil
+	})
+	if err != nil {
+		return []openapi.Response{}, err
 	}
 
 	return res, nil

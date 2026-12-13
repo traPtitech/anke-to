@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -147,13 +149,52 @@ func (h Handler) GetQuestionnaireResponses(ctx echo.Context, questionnaireID ope
 		ctx.Logger().Errorf("failed to get userID: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
 	}
-	res, err := h.Questionnaire.GetQuestionnaireResponses(ctx, questionnaireID, params, userID)
+
+	w := ctx.Response()
+	bw := bufio.NewWriterSize(w, 32*1024)
+	started := false
+
+	err = h.Questionnaire.StreamQuestionnaireResponses(ctx, questionnaireID, params, userID, func(r openapi.Response) error {
+		encoded, marshalErr := json.Marshal(r)
+		if marshalErr != nil {
+			return marshalErr
+		}
+		if !started {
+			started = true
+			w.Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			w.WriteHeader(http.StatusOK)
+			if _, writeErr := bw.WriteString("["); writeErr != nil {
+				return writeErr
+			}
+		} else {
+			if _, writeErr := bw.WriteString(","); writeErr != nil {
+				return writeErr
+			}
+		}
+		_, writeErr := bw.Write(encoded)
+		return writeErr
+	})
 	if err != nil {
 		ctx.Logger().Errorf("failed to get questionnaire responses: %+v", err)
-		return err
+		if !started {
+			return err
+		}
+		// 200 ヘッダ送信済みのため、壊れた JSON を完了扱いにせず接続を中断する
+		panic(http.ErrAbortHandler)
 	}
 
-	return ctx.JSON(200, res)
+	if !started {
+		return ctx.JSON(http.StatusOK, []any{})
+	}
+	if _, err := bw.WriteString("]"); err != nil {
+		ctx.Logger().Errorf("failed to finish streaming questionnaire responses: %+v", err)
+		panic(http.ErrAbortHandler)
+	}
+	if err := bw.Flush(); err != nil {
+		ctx.Logger().Errorf("failed to flush streaming questionnaire responses: %+v", err)
+		panic(http.ErrAbortHandler)
+	}
+	return nil
 }
 
 // (POST /questionnaires/{questionnaireID}/responses)

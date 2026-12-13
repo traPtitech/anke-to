@@ -102,3 +102,22 @@ func (*Response) DeleteResponse(ctx context.Context, responseID int) error {
 
 	return nil
 }
+
+func (*Response) DeleteResponsesByResponseIDs(ctx context.Context, responseIDs []int) error {
+	if len(responseIDs) == 0 {
+		return nil
+	}
+
+	db, err := getTx(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get transaction: %w", err)
+	}
+
+	if err := db.
+		Where("response_id IN (?)", responseIDs).
+		Delete(&Responses{}).Error; err != nil {
+		return fmt.Errorf("failed to delete responses: %w", err)
+	}
+
+	return nil
+}

@@ -8,4 +8,5 @@ import "context"
 type IResponse interface {
 	InsertResponses(ctx context.Context, responseID int, responseMetas []*ResponseMeta) error
 	DeleteResponse(ctx context.Context, responseID int) error
+	DeleteResponsesByResponseIDs(ctx context.Context, responseIDs []int) error
 }
