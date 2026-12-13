@@ -2,6 +2,7 @@ package model
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -189,6 +190,32 @@ func (*Respondent) DeleteRespondent(ctx context.Context, responseID int) error {
 	return nil
 }
 
+func (*Respondent) DeleteRespondentsByQuestionnaireID(ctx context.Context, questionnaireID int) ([]int, error) {
+	db, err := getTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx: %w", err)
+	}
+
+	var responseIDs []int
+	if err := db.
+		Model(&Respondents{}).
+		Where("questionnaire_id = ?", questionnaireID).
+		Pluck("response_id", &responseIDs).Error; err != nil {
+		return nil, fmt.Errorf("failed to get respondent ids: %w", err)
+	}
+	if len(responseIDs) == 0 {
+		return nil, nil
+	}
+
+	if err := db.
+		Where("questionnaire_id = ?", questionnaireID).
+		Delete(&Respondents{}).Error; err != nil {
+		return nil, fmt.Errorf("failed to delete respondents: %w", err)
+	}
+
+	return responseIDs, nil
+}
+
 // CheckRespondentByResponseID 回答者かどうかの確認
 func (*Respondent) GetRespondent(ctx context.Context, responseID int) (*Respondents, error) {
 	db, err := getTx(ctx)
@@ -308,11 +335,121 @@ func (*Respondent) GetRespondentDetail(ctx context.Context, responseID int) (Res
 	return respondentDetail, nil
 }
 
-// GetRespondentDetails アンケートの回答の詳細情報一覧の取得
-func (*Respondent) GetRespondentDetails(ctx context.Context, questionnaireID int, sort string, onlyMyResponse bool, userID string, isDraft *bool) ([]RespondentDetail, error) {
+const respondentStreamBatchSize = 50
+
+func buildBatchRespondentDetails(
+	db *gorm.DB,
+	questionnaireID int,
+	isAnonymous bool,
+	questions []Questions,
+	batch []Respondents,
+) ([]RespondentDetail, error) {
+	responseIDs := make([]int, len(batch))
+	for i, respondent := range batch {
+		responseIDs[i] = respondent.ResponseID
+	}
+
+	responses := []Responses{}
+	if err := db.
+		Where("response_id IN (?)", responseIDs).
+		Select("ResponseID", "QuestionID", "Body").
+		Find(&responses).Error; err != nil {
+		return nil, fmt.Errorf("failed to get responses: %w", err)
+	}
+
+	bodyByResponseAndQuestion := make(map[int]map[int][]string, len(batch))
+	for _, resp := range responses {
+		if !resp.Body.Valid {
+			continue
+		}
+		qMap := bodyByResponseAndQuestion[resp.ResponseID]
+		if qMap == nil {
+			qMap = make(map[int][]string)
+			bodyByResponseAndQuestion[resp.ResponseID] = qMap
+		}
+		qMap[resp.QuestionID] = append(qMap[resp.QuestionID], resp.Body.String)
+	}
+
+	details := make([]RespondentDetail, 0, len(batch))
+	for _, respondent := range batch {
+		r := RespondentDetail{
+			ResponseID:      respondent.ResponseID,
+			QuestionnaireID: questionnaireID,
+			SubmittedAt:     respondent.SubmittedAt,
+			ModifiedAt:      respondent.ModifiedAt,
+			Responses:       make([]ResponseBody, 0, len(questions)),
+		}
+		if !isAnonymous {
+			r.TraqID = respondent.UserTraqid
+		}
+
+		qMap := bodyByResponseAndQuestion[respondent.ResponseID]
+		for _, question := range questions {
+			var responseBodies []string
+			if qMap != nil {
+				responseBodies = qMap[question.ID]
+			}
+
+			responseBody := ResponseBody{
+				QuestionID:   question.ID,
+				QuestionType: question.Type,
+			}
+			switch question.Type {
+			case "MultipleChoice", "Checkbox", "Dropdown":
+				if responseBodies == nil {
+					responseBody.OptionResponse = []string{}
+				} else {
+					responseBody.OptionResponse = responseBodies
+				}
+			default:
+				if len(responseBodies) == 0 {
+					responseBody.Body = null.NewString("", false)
+				} else {
+					responseBody.Body = null.NewString(responseBodies[0], true)
+				}
+			}
+			r.Responses = append(r.Responses, responseBody)
+		}
+
+		details = append(details, r)
+	}
+
+	return details, nil
+}
+
+func (r *Respondent) StreamRespondentDetails(
+	ctx context.Context,
+	questionnaireID int,
+	sort string,
+	onlyMyResponse bool,
+	userID string,
+	isDraft *bool,
+	yield func(RespondentDetail, bool) error,
+) error {
+	if !hasActiveTx(ctx) {
+		// ストリーム途中で is_anonymous 変更や回答編集が混在しないよう、単一の REPEATABLE READ スナップショット内で読み切る
+		return NewTransaction().Do(ctx, &sql.TxOptions{
+			Isolation: sql.LevelRepeatableRead,
+			ReadOnly:  true,
+		}, func(txCtx context.Context) error {
+			return r.streamRespondentDetailsTx(txCtx, questionnaireID, sort, onlyMyResponse, userID, isDraft, yield)
+		})
+	}
+	return r.streamRespondentDetailsTx(ctx, questionnaireID, sort, onlyMyResponse, userID, isDraft, yield)
+}
+
+func (*Respondent) streamRespondentDetailsTx(
+	ctx context.Context,
+	questionnaireID int,
+	sort string,
+	onlyMyResponse bool,
+	userID string,
+	isDraft *bool,
+	yield func(RespondentDetail, bool) error,
+) error {
 	db, err := getTx(ctx)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get tx: %w", err)
+		return fmt.Errorf("failed to get tx: %w", err)
 	}
 
 	respondents := []Respondents{}
@@ -334,102 +471,84 @@ func (*Respondent) GetRespondentDetails(ctx context.Context, questionnaireID int
 
 	query, sortNum, err := setRespondentsOrder(query, sort)
 	if err != nil {
-		return nil, fmt.Errorf("failed to set order: %w", err)
+		return fmt.Errorf("failed to set order: %w", err)
 	}
 
 	err = query.
 		Find(&respondents).Error
 	if err != nil {
-		return nil, fmt.Errorf("failed to get respondents: %w", err)
+		return fmt.Errorf("failed to get respondents: %w", err)
 	}
 
 	if len(respondents) == 0 {
-		return []RespondentDetail{}, nil
-	}
-
-	responseIDs := make([]int, 0, len(respondents))
-	for _, respondent := range respondents {
-		responseIDs = append(responseIDs, respondent.ResponseID)
+		return nil
 	}
 
 	isAnonymous, err := NewQuestionnaire().GetResponseIsAnonymousByQuestionnaireID(ctx, questionnaireID)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get response is anonymous by questionnaire id: %w", err)
-	}
-
-	respondentDetails := make([]RespondentDetail, 0, len(respondents))
-	respondentDetailMap := make(map[int]*RespondentDetail, len(respondents))
-	for i, respondent := range respondents {
-		r := RespondentDetail{
-			ResponseID:      respondent.ResponseID,
-			QuestionnaireID: questionnaireID,
-			SubmittedAt:     respondent.SubmittedAt,
-			ModifiedAt:      respondent.ModifiedAt,
-		}
-
-		if !isAnonymous {
-			r.TraqID = respondent.UserTraqid
-		} else {
-			r.TraqID = ""
-		}
-
-		respondentDetails = append(respondentDetails, r)
-
-		respondentDetailMap[respondent.ResponseID] = &respondentDetails[i]
+		return fmt.Errorf("failed to get response is anonymous by questionnaire id: %w", err)
 	}
 
 	questions := []Questions{}
 	err = db.
-		Preload("Responses", func(db *gorm.DB) *gorm.DB {
-			return db.
-				Select("ResponseID", "QuestionID", "Body").
-				Where("response_id IN (?)", responseIDs)
-		}).
 		Where("questionnaire_id = ?", questionnaireID).
 		Order("question_num").
 		Select("ID", "Type").
 		Find(&questions).Error
 	if err != nil {
-		return nil, fmt.Errorf("failed to get questions: %w", err)
+		return fmt.Errorf("failed to get questions: %w", err)
 	}
 
-	for _, question := range questions {
-		responseBodyMap := make(map[int][]string, len(respondents))
-		for _, response := range question.Responses {
-			if response.Body.Valid {
-				responseBodyMap[response.ResponseID] = append(responseBodyMap[response.ResponseID], response.Body.String)
+	if sortNum == 0 {
+		for start := 0; start < len(respondents); start += respondentStreamBatchSize {
+			end := min(start+respondentStreamBatchSize, len(respondents))
+			batchDetails, err := buildBatchRespondentDetails(db, questionnaireID, isAnonymous, questions, respondents[start:end])
+			if err != nil {
+				return err
+			}
+			for i := range batchDetails {
+				if err := yield(batchDetails[i], isAnonymous); err != nil {
+					return err
+				}
+				batchDetails[i] = RespondentDetail{}
 			}
 		}
-
-		for i := range respondentDetails {
-			responseBodies := responseBodyMap[respondentDetails[i].ResponseID]
-			responseBody := ResponseBody{
-				QuestionID:   question.ID,
-				QuestionType: question.Type,
-			}
-
-			switch responseBody.QuestionType {
-			case "MultipleChoice", "Checkbox", "Dropdown":
-				if responseBodies == nil {
-					responseBody.OptionResponse = []string{}
-				} else {
-					responseBody.OptionResponse = responseBodies
-				}
-			default:
-				if len(responseBodies) == 0 {
-					responseBody.Body = null.NewString("", false)
-				} else {
-					responseBody.Body = null.NewString(responseBodies[0], true)
-				}
-			}
-
-			respondentDetails[i].Responses = append(respondentDetails[i].Responses, responseBody)
-		}
+		return nil
 	}
 
-	respondentDetails, err = sortRespondentDetail(sortNum, len(questions), respondentDetails)
+	allDetails := make([]RespondentDetail, 0, len(respondents))
+	for start := 0; start < len(respondents); start += respondentStreamBatchSize {
+		end := min(start+respondentStreamBatchSize, len(respondents))
+		batchDetails, err := buildBatchRespondentDetails(db, questionnaireID, isAnonymous, questions, respondents[start:end])
+		if err != nil {
+			return err
+		}
+		allDetails = append(allDetails, batchDetails...)
+	}
+
+	allDetails, err = sortRespondentDetail(sortNum, len(questions), allDetails)
 	if err != nil {
-		return nil, fmt.Errorf("failed to sort RespondentDetails: %w", err)
+		return fmt.Errorf("failed to sort RespondentDetails: %w", err)
+	}
+
+	for i := range allDetails {
+		if err := yield(allDetails[i], isAnonymous); err != nil {
+			return err
+		}
+		allDetails[i] = RespondentDetail{}
+	}
+
+	return nil
+}
+
+func (r *Respondent) GetRespondentDetails(ctx context.Context, questionnaireID int, sort string, onlyMyResponse bool, userID string, isDraft *bool) ([]RespondentDetail, error) {
+	respondentDetails := []RespondentDetail{}
+	err := r.StreamRespondentDetails(ctx, questionnaireID, sort, onlyMyResponse, userID, isDraft, func(detail RespondentDetail, _ bool) error {
+		respondentDetails = append(respondentDetails, detail)
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
 
 	return respondentDetails, nil

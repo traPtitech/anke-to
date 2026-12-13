@@ -67,3 +67,7 @@ func getTx(ctx context.Context) (*gorm.DB, error) {
 		Context: ctx,
 	}), nil
 }
+
+func hasActiveTx(ctx context.Context) bool {
+	return ctx.Value(txKey) != nil
+}

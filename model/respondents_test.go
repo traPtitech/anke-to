@@ -3,6 +3,7 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -1568,4 +1569,100 @@ func TestGetMyResponseGroupsMultipleResponsesPreserveBodies(t *testing.T) {
 		assert.Equal(t, questionCheckID, detail.Responses[1].QuestionID)
 		assert.Equal(t, []string{"optA"}, detail.Responses[1].OptionResponse)
 	}
+}
+
+func TestStreamRespondentDetails(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "stream batch test", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, questionnaireID, []string{userOne}))
+
+	qTextID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "q1", "", true)
+	require.NoError(t, err)
+	qCheckID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 2, "Checkbox", "q2", "", false)
+	require.NoError(t, err)
+
+	const total = 120
+	for i := range total {
+		user := fmt.Sprintf("stream_user_%03d", i)
+		respID, err := respondentImpl.InsertRespondent(ctx, user, questionnaireID, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: qTextID, Data: fmt.Sprintf("answer-%03d", i)},
+			{QuestionID: qCheckID, Data: "optA"},
+		}))
+	}
+
+	var streamed []RespondentDetail
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+		assert.False(t, isAnon)
+		streamed = append(streamed, detail)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, streamed, total)
+	for i, d := range streamed {
+		assert.Equal(t, fmt.Sprintf("stream_user_%03d", i), d.TraqID)
+		require.Len(t, d.Responses, 2)
+		assert.Equal(t, fmt.Sprintf("answer-%03d", i), d.Responses[0].Body.String)
+		assert.Equal(t, []string{"optA"}, d.Responses[1].OptionResponse)
+	}
+
+	all, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", false, "", nil)
+	require.NoError(t, err)
+	assert.Equal(t, all, streamed)
+
+	var dbRespCount int64
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Respondents{}).Where("questionnaire_id = ?", questionnaireID).Count(&dbRespCount).Error)
+	assert.Equal(t, int64(total), dbRespCount)
+
+	deletedRespIDs, err := respondentImpl.DeleteRespondentsByQuestionnaireID(ctx, questionnaireID)
+	require.NoError(t, err)
+	assert.Len(t, deletedRespIDs, total)
+	require.NoError(t, responseImpl.DeleteResponsesByResponseIDs(ctx, deletedRespIDs))
+
+	var remainingRespondents, remainingResponses int64
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Respondents{}).Where("questionnaire_id = ?", questionnaireID).Count(&remainingRespondents).Error)
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Responses{}).Where("response_id IN (?)", deletedRespIDs).Count(&remainingResponses).Error)
+	assert.Zero(t, remainingRespondents)
+	assert.Zero(t, remainingResponses)
+}
+
+func TestStreamRespondentDetailsSnapshotIsolation(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "stream snapshot test", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	qTextID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "q1", "", false)
+	require.NoError(t, err)
+
+	for i := range 60 {
+		respID, err := respondentImpl.InsertRespondent(ctx, fmt.Sprintf("snap_user_%02d", i), questionnaireID, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: qTextID, Data: fmt.Sprintf("v-%02d", i)},
+		}))
+	}
+
+	seenCount := 0
+	mutated := false
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+		seenCount++
+		assert.False(t, isAnon)
+		assert.NotEmpty(t, detail.TraqID)
+		if !mutated {
+			mutated = true
+			_, addErr := respondentImpl.InsertRespondent(context.Background(), "late_comer", questionnaireID, null.NewTime(time.Now(), true))
+			if addErr != nil {
+				return addErr
+			}
+			return db.Session(&gorm.Session{NewDB: true}).Model(&Questionnaires{}).Where("id = ?", questionnaireID).Update("is_anonymous", true).Error
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 60, seenCount, "stream should reflect consistent initial snapshot without late_comer")
 }
