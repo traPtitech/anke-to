@@ -3,7 +3,6 @@ package main
 import (
 	"errors"
 	"net/http"
-	_ "net/http/pprof"
 	"os"
 	"strings"
 	_ "time/tzdata"
@@ -51,6 +50,10 @@ func main() {
 		panic(err)
 	}
 
+	if err := model.RegisterDBMetrics(); err != nil {
+		panic(err)
+	}
+
 	port, ok := os.LookupEnv("PORT")
 	if !ok {
 		panic("no PORT")
@@ -61,6 +64,13 @@ func main() {
 	}
 
 	e := echo.New()
+	if metricsPort := strings.TrimSpace(os.Getenv("METRICS_PORT")); metricsPort != "" {
+		e.Use(prometheusMiddleware())
+		go startMetricsServer(metricsPort, e.Logger)
+	}
+	if pprofPort := strings.TrimSpace(os.Getenv("PPROF_PORT")); pprofPort != "" {
+		go startPprofServer(pprofPort, e.Logger)
+	}
 	api := InjectAPIServer()
 
 	api.Reminder.Wg.Add(1)

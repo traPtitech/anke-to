@@ -27,11 +27,11 @@ func NewRespondent() *Respondent {
 // Respondents respondentsテーブルの構造体
 type Respondents struct {
 	ResponseID      int            `json:"responseID" gorm:"column:response_id;type:int(11) AUTO_INCREMENT;not null;primaryKey"`
-	QuestionnaireID int            `json:"questionnaireID" gorm:"type:int(11);not null"`
-	UserTraqid      string         `json:"user_traq_id,omitempty" gorm:"type:varchar(32);size:32;default:NULL"`
+	QuestionnaireID int            `json:"questionnaireID" gorm:"type:int(11);not null;index:idx_respondents_user_deleted_qid,priority:3;index:idx_respondents_qid_user_deleted_submitted,priority:1"`
+	UserTraqid      string         `json:"user_traq_id,omitempty" gorm:"type:varchar(32);size:32;default:NULL;index:idx_respondents_user_deleted_qid,priority:1;index:idx_respondents_qid_user_deleted_submitted,priority:2"`
 	ModifiedAt      time.Time      `json:"modified_at,omitempty" gorm:"type:timestamp;not null;default:CURRENT_TIMESTAMP"`
-	SubmittedAt     null.Time      `json:"submitted_at,omitempty" gorm:"type:TIMESTAMP NULL;default:NULL"`
-	DeletedAt       gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"type:TIMESTAMP NULL;default:NULL"`
+	SubmittedAt     null.Time      `json:"submitted_at,omitempty" gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_respondents_qid_user_deleted_submitted,priority:4"`
+	DeletedAt       gorm.DeletedAt `json:"deleted_at,omitempty" gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_respondents_deleted_at;index:idx_respondents_user_deleted_qid,priority:2;index:idx_respondents_qid_user_deleted_submitted,priority:3"`
 	Responses       []Responses    `json:"-"  gorm:"foreignKey:ResponseID;references:ResponseID"`
 }
 

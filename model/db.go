@@ -1,8 +1,11 @@
 package model
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/driver/mysql"
@@ -85,15 +88,34 @@ func EstablishConnection(env string) error {
 
 	db = db.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci")
 
-	err = db.Use(prometheus.New(prometheus.Config{
-		DBName:          "anke-to",
-		RefreshInterval: 15,
-		MetricsCollector: []prometheus.MetricsCollector{
-			&MetricsCollector{},
-		},
-	}))
-	if err != nil {
-		return fmt.Errorf("failed to use prometheus plugin: %w", err)
+	return nil
+}
+
+// テーブル・インデックス作成前にメトリクス収集が走らないよう、Migrate 後に呼び出す
+func RegisterDBMetrics() error {
+	if db == nil {
+		return errors.New("database is not initialized")
+	}
+
+	if enabled, err := strconv.ParseBool(strings.TrimSpace(os.Getenv("ENABLE_DB_METRICS"))); err == nil && enabled {
+		refreshInterval := uint32(60)
+		if raw := strings.TrimSpace(os.Getenv("DB_METRICS_REFRESH_INTERVAL")); raw != "" {
+			if parsed, err := strconv.ParseUint(raw, 10, 32); err == nil && parsed > 0 {
+				refreshInterval = uint32(parsed)
+			}
+		}
+		err = db.Use(prometheus.New(prometheus.Config{
+			DBName:          "anke-to",
+			RefreshInterval: refreshInterval,
+			MetricsCollector: []prometheus.MetricsCollector{
+				&MetricsCollector{
+					Interval: refreshInterval,
+				},
+			},
+		}))
+		if err != nil {
+			return fmt.Errorf("failed to use prometheus plugin: %w", err)
+		}
 	}
 
 	return nil

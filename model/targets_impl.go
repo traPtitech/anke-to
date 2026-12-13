@@ -16,7 +16,7 @@ func NewTarget() *Target {
 // Targets targetsテーブルの構造体
 type Targets struct {
 	QuestionnaireID int    `gorm:"type:int(11) AUTO_INCREMENT;not null;primaryKey"`
-	UserTraqid      string `gorm:"type:varchar(32);size:32;not null;primaryKey"`
+	UserTraqid      string `gorm:"type:varchar(32);size:32;not null;primaryKey;index:idx_targets_user_traqid"`
 	IsCanceled      bool   `gorm:"type:tinyint(1);not null;default:0"`
 }
 
