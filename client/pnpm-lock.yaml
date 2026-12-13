@@ -4,17 +4,6 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
-overrides:
-  '@vue/compiler-core': 3.5.41
-  '@vue/compiler-dom': 3.5.41
-  '@vue/compiler-sfc': 3.5.41
-  '@vue/compiler-ssr': 3.5.41
-  '@vue/reactivity': 3.5.41
-  '@vue/runtime-core': 3.5.41
-  '@vue/runtime-dom': 3.5.41
-  '@vue/server-renderer': 3.5.41
-  '@vue/shared': 3.5.41
-
 importers:
 
   .:
@@ -1856,8 +1845,8 @@ packages:
   '@vue/test-utils@2.4.11':
     resolution: {integrity: sha512-GDqaqZsA6m2E5vNzej0aYiIb6BX8xV9pNSbbbXKOfEYwg7ZNblVX8suyqmUBThq8VIrgAJNxn+z72hVtUeiWHA==}
     peerDependencies:
-      '@vue/compiler-dom': 3.5.41
-      '@vue/server-renderer': 3.5.41
+      '@vue/compiler-dom': 3.x
+      '@vue/server-renderer': 3.x
       vue: 3.x
     peerDependenciesMeta:
       '@vue/server-renderer':
@@ -2680,7 +2669,7 @@ packages:
   eslint-processor-vue-blocks@2.0.0:
     resolution: {integrity: sha512-u4W0CJwGoWY3bjXAuFpc/b6eK3NQEI8MoeW7ritKj3G3z/WtHrKjkqf+wk8mPEy5rlMGS+k6AZYOw2XBoN/02Q==}
     peerDependencies:
-      '@vue/compiler-sfc': 3.5.41
+      '@vue/compiler-sfc': ^3.3.0
       eslint: '>=9.0.0'
 
   eslint-scope@5.1.1:
@@ -5073,7 +5062,7 @@ packages:
     resolution: {integrity: sha512-QAC5i0LEb1GLG0LXDQmHu8L7FX12j0KwU/JTKmLQUJMrn04gQdKP6Du+p0QwpHb3iy71vBlqnHQ8WAfOSAWhqw==}
     peerDependencies:
       '@pinia/colada': '>=0.21.2'
-      '@vue/compiler-sfc': 3.5.41
+      '@vue/compiler-sfc': ^3.5.34 || ^4.0.0
       pinia: ^3.0.4 || ^4.0.2
       vite: ^7.3.0 || ^8.0.0
       vue: ^3.5.34 || ^4.0.0

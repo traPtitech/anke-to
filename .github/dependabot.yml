@@ -1,42 +1,122 @@
+# 方針
+# - 更新は週1回 (月曜 9:00 JST) にまとめる
+# - 関連するパッケージはグループにして、1つの PR でまとめて上げる
+# - 公開直後の版は避ける (cooldown)。セキュリティ更新は cooldown の対象外で即時に来る
 version: 2
 updates:
-- package-ecosystem: gomod
-  directory: "/"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: docker
-  directory: "/"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: docker
-  directory: "/docker/dev"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: docker
-  directory: "/docker/neoshowcase"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: docker
-  directory: "/docker/test"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: npm
-  directory: "/client"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: docker
-  directory: "/client"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
-- package-ecosystem: github-actions
-  directory: "/"
-  schedule:
-    interval: weekly
-  open-pull-requests-limit: 10
+  # ---- サーバー (Go) ----
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    open-pull-requests-limit: 10
+    groups:
+      go-minor:
+        update-types: [minor, patch]
+
+  # Dockerfile (本番 / 開発 / テスト)。golang などは全ディレクトリを1つの PR で揃える
+  - package-ecosystem: docker
+    directories:
+      - "/"
+      - "/docker/dev"
+      - "/docker/test"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      server-docker:
+        patterns: ["*"]
+
+  # 開発・テスト用 compose と client の compose (mariadb, caddy)
+  - package-ecosystem: docker-compose
+    directories:
+      - "/docker/dev"
+      - "/docker/test"
+      - "/client"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      compose:
+        patterns: ["*"]
+
+  # ---- クライアント (Nuxt) ----
+  - package-ecosystem: npm
+    directory: "/client"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 10
+    groups:
+      # 互いにバージョンを合わせる必要があるものは、メジャー更新も含めて同じ PR にする
+      nuxt:
+        patterns: ["nuxt", "@nuxt/*", "nitropack"]
+        exclude-patterns: ["@nuxt/eslint-config", "@nuxt/test-utils"]
+      vue:
+        patterns: ["vue", "@vue/*", "vue-router", "vue-tsc", "pinia", "@pinia/*", "pinia-*"]
+        exclude-patterns: ["@vue/test-utils"]
+      primevue:
+        patterns: ["primevue", "@primevue/*", "@primeuix/*"]
+      lint:
+        patterns:
+          - "eslint"
+          - "eslint-*"
+          - "@nuxt/eslint-config"
+          - "globals"
+          - "prettier"
+          - "stylelint"
+          - "stylelint-*"
+          - "postcss-html"
+      test:
+        patterns: ["vitest", "@vitest/*", "happy-dom", "msw", "@vue/test-utils", "@nuxt/test-utils"]
+      # 上のどれにも入らないものは、minor / patch だけまとめる (メジャーは個別の PR)
+      client-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: "/client"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    ignore:
+      # Node.js は package.json の engines (v24 系) に合わせて手動で上げる
+      - dependency-name: node
+        update-types: [version-update:semver-major]
+    groups:
+      client-docker:
+        patterns: ["*"]
+
+  # ---- GitHub Actions (サーバー・クライアント共通) ----
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 3
+    groups:
+      actions:
+        patterns: ["*"]
