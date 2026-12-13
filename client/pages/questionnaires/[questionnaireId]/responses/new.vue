@@ -10,7 +10,15 @@ const questionnaireId = useRouteQuestionnaireId();
 const { data, error } = useGetQuestionnaire(questionnaireId);
 const { data: myResponses, error: myResponsesError } = useGetQuestionnaireResponses(questionnaireId, {
   onlyMyResponse: true,
-  isDraft: false,
+});
+
+const latestDraft = computed(() => {
+  const drafts = myResponses.value?.filter((response) => response.is_draft) ?? [];
+  if (drafts.length === 0) return null;
+  return drafts.reduce(
+    (latest, current) => (new Date(current.modified_at) > new Date(latest.modified_at) ? current : latest),
+    drafts[0],
+  );
 });
 
 const cannotRespondReason = computed(() => {
@@ -33,10 +41,24 @@ const cannotRespondReason = computed(() => {
     return 'すでに回答済みです。重複回答は許可されていないため、再度回答することができません。';
   }
 
+  if (!questionnaire.is_duplicate_answer_allowed && latestDraft.value !== null) {
+    return 'このアンケートには作成中の下書きがあります。重複回答は許可されていないため、下書きの続きから回答してください。';
+  }
+
   return undefined;
 });
 
 const canRespond = computed(() => cannotRespondReason.value === undefined);
+const shouldResumeDraft = computed(
+  () =>
+    data.value !== undefined &&
+    !data.value.is_duplicate_answer_allowed &&
+    !(myResponses.value?.some((response) => !response.is_draft) ?? false) &&
+    latestDraft.value !== null &&
+    data.value.is_published &&
+    (data.value.response_due_date_time === undefined ||
+      new Date(data.value.response_due_date_time).getTime() >= Date.now()),
+);
 
 usePageSeo({
   title: computed(() => (data.value ? `「${data.value.title}」に回答` : '読み込み中...')),
@@ -59,10 +81,16 @@ usePageSeo({
     <p class="state-panel-message">
       {{ cannotRespondReason ?? '現在このアンケートには回答できません。' }}
     </p>
-    <ButtonLink variant="secondary" :to="`/questionnaires/${questionnaireId}`" class="back-to-detail-link">
-      <Icon name="mdi:chevron-left" size="20px" />
-      <span>アンケート詳細画面に戻る</span>
-    </ButtonLink>
+    <div class="state-panel-actions">
+      <ButtonLink v-if="shouldResumeDraft && latestDraft" variant="primary" :to="`/responses/${latestDraft.response_id}/edit`">
+        <Icon name="mdi:file-document-edit" size="20px" />
+        <span>下書きの続きを書く</span>
+      </ButtonLink>
+      <ButtonLink variant="secondary" :to="`/questionnaires/${questionnaireId}`" class="back-to-detail-link">
+        <Icon name="mdi:chevron-left" size="20px" />
+        <span>アンケート詳細画面に戻る</span>
+      </ButtonLink>
+    </div>
   </div>
   <NewResponseForm v-else :questionnaire="data" />
 </template>
@@ -104,7 +132,11 @@ usePageSeo({
   color: inherit;
 }
 
-:deep(.back-to-detail-link) {
+.state-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
   margin-top: 1.5rem;
 }
 </style>

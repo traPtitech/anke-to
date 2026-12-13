@@ -1,5 +1,9 @@
 import type { ExplorerFilterPayload, TabKey } from '~/components/explorer/filter-types';
-import { fetchQuestionnaires, type GetQuestionnairesOption } from '~/composables/type-fetch/anke-to/client';
+import {
+  EXPLORER_TAB_COUNTS_KEY,
+  fetchQuestionnaires,
+  type GetQuestionnairesOption,
+} from '~/composables/type-fetch/anke-to/client';
 
 const fetchQuestionnaireCount = async (option: GetQuestionnairesOption, signal: AbortSignal) => {
   const firstPage = await fetchQuestionnaires(option, signal);
@@ -16,7 +20,7 @@ export const useExplorerTabCounts = ({ activeFilterPayload }: { activeFilterPayl
     pending: tabCountsPending,
     execute: loadTabCounts,
   } = useAsyncData(
-    '/questionnaires/explorer/tab-counts',
+    EXPLORER_TAB_COUNTS_KEY,
     async (_nuxtApp, { signal }) => {
       const base = { ...scheduledQuery };
 

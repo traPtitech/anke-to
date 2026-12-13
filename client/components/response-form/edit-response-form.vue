@@ -16,27 +16,47 @@ const props = defineProps<{
 const initialState = getExistingResponseFormState(props.questionnaire, props.response);
 const { state, valid, atLeastOneFilled } = useResponseFormStore(initialState);
 const isEditingDraft = computed(() => props.response.is_draft);
-const saveButtonLabel = computed(() => (isEditingDraft.value ? '一時保存' : '下書きに戻す'));
-const saveButtonIcon = computed(() => (isEditingDraft.value ? 'mdi:close' : 'mdi:file-undo-outline'));
-const cannotSendReason = computed(() => {
+// Date.now() は非リアクティブで、画面を開いたまま期限を迎えてもボタンが有効なまま残るため
+const now = ref(Date.now());
+let nowTimer: ReturnType<typeof setInterval> | undefined;
+onMounted(() => {
+  nowTimer = setInterval(() => {
+    now.value = Date.now();
+  }, 30_000);
+});
+onBeforeUnmount(() => clearInterval(nowTimer));
+const getUnavailableReason = (actionLabel: string) => {
   if (!props.questionnaire.is_published) {
-    return 'このアンケートはまだ公開されていないため送信できません';
+    return `このアンケートはまだ公開されていないため${actionLabel}できません`;
   }
 
   const due = props.questionnaire.response_due_date_time;
-  if (due !== undefined && new Date(due).getTime() < Date.now()) {
-    return '回答期限を過ぎているため送信できません';
+  if (due !== undefined && new Date(due).getTime() < now.value) {
+    return `回答期限を過ぎているため${actionLabel}できません`;
   }
 
   return undefined;
-});
+};
+const cannotSendReason = computed(() => getUnavailableReason('送信'));
 const canSend = computed(() => cannotSendReason.value === undefined);
+const cannotSaveDraftReason = computed(() => getUnavailableReason('保存'));
+const canSaveDraft = computed(() => cannotSaveDraftReason.value === undefined);
 const saveLoading = ref(false);
 const sendLoading = ref(false);
 const isSubmitting = computed(() => saveLoading.value || sendLoading.value);
 
 const handleSave = async () => {
-  if (isSubmitting.value) return;
+  if (isSubmitting.value || !isEditingDraft.value) return;
+
+  now.value = Date.now();
+  if (!canSaveDraft.value) {
+    toast.add({
+      summary: cannotSaveDraftReason.value ?? '現在このアンケートには回答を保存できません',
+      severity: 'error',
+      life: 3000,
+    });
+    return;
+  }
 
   if (!atLeastOneFilled.value) {
     toast.add({
@@ -49,21 +69,23 @@ const handleSave = async () => {
 
   saveLoading.value = true;
   try {
-    // patchResponse の後だと既に isEditingDraft が変わってしまっている場合がある
-    const isEditingDraftSnapshot = isEditingDraft.value;
-    await patchResponse(state.value.response_id, {
-      ...convertToBody(state.value),
-      is_draft: true,
-    });
+    await patchResponse(
+      state.value.response_id,
+      {
+        ...convertToBody(state.value),
+        is_draft: true,
+      },
+      props.questionnaire.questionnaire_id,
+    );
     toast.add({
-      summary: isEditingDraftSnapshot ? '回答を一時保存しました' : '回答を下書きに戻しました',
+      summary: '回答を一時保存しました',
       severity: 'success',
       life: 3000,
     });
   } catch (err) {
     console.error(err);
     toast.add({
-      summary: isEditingDraft.value ? '回答の一時保存に失敗しました' : '回答を下書きに戻せませんでした',
+      summary: '回答の一時保存に失敗しました',
       severity: 'error',
       life: 3000,
     });
@@ -75,6 +97,7 @@ const handleSave = async () => {
 const handleSend = async () => {
   if (isSubmitting.value) return;
 
+  now.value = Date.now();
   if (!canSend.value) {
     toast.add({
       summary: cannotSendReason.value ?? '現在このアンケートには回答できません',
@@ -105,10 +128,14 @@ const handleSend = async () => {
 
   sendLoading.value = true;
   try {
-    await patchResponse(state.value.response_id, {
-      ...convertToBody(state.value),
-      is_draft: false,
-    });
+    await patchResponse(
+      state.value.response_id,
+      {
+        ...convertToBody(state.value),
+        is_draft: false,
+      },
+      props.questionnaire.questionnaire_id,
+    );
     await navigateTo({
       path: `/responses/${state.value.response_id}`,
     });
@@ -134,14 +161,21 @@ const handleSend = async () => {
   <ResponseFormBase v-model="state" :questionnaire="questionnaire">
     <template #buttons>
       <IconButton
+        v-if="isEditingDraft"
         variant="secondary"
-        :icon="saveButtonIcon"
-        :disabled="!atLeastOneFilled || isSubmitting"
+        icon="mdi:close"
+        :disabled="!canSaveDraft || !atLeastOneFilled || isSubmitting"
         :loading="saveLoading"
-        :title="!atLeastOneFilled ? '少なくとも1つの質問に回答してください' : ''"
+        :title="
+          !canSaveDraft
+            ? cannotSaveDraftReason
+            : !atLeastOneFilled
+              ? '少なくとも1つの質問に回答してください'
+              : ''
+        "
         @click="handleSave"
       >
-        <span>{{ saveButtonLabel }}</span>
+        <span>一時保存</span>
       </IconButton>
       <IconButton
         variant="primary"

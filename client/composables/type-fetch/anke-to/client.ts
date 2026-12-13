@@ -14,21 +14,73 @@ const hashOption = (option: object | undefined) => {
     .join('&')}`;
 };
 
+export const QUESTIONNAIRE_LIST_KEY_PREFIX = '/questionnaires!';
+export const EXPLORER_QUESTIONNAIRES_KEY_PREFIX = '/questionnaires/explorer?';
+export const EXPLORER_TAB_COUNTS_KEY = '/questionnaires/explorer/tab-counts';
+
+export const questionnaireListKey = (option?: GetQuestionnairesOption) =>
+  `${QUESTIONNAIRE_LIST_KEY_PREFIX}${hashOption(option)}`;
+export const explorerQuestionnairesKey = (query: GetQuestionnairesOption) =>
+  `${EXPLORER_QUESTIONNAIRES_KEY_PREFIX}${JSON.stringify(query)}`;
+export const questionnaireDetailKey = (id: number) => `/questionnaires/${id}`;
+export const questionnaireRemindStatusKey = (id: number) => `/questionnaires/${id}/myRemindStatus`;
+export const questionnaireResponsesKeyPrefix = (id: number) => `/questionnaires/${id}/responses!`;
+export const questionnaireResponsesKey = (id: number, params?: GetQuestionnaireResponsesParams) =>
+  `${questionnaireResponsesKeyPrefix(id)}${hashOption(params)}`;
+export const responseDetailKey = (id: number) => `/responses/${id}`;
+
+const isQuestionnaireListCacheKey = (key: string) =>
+  key.startsWith(QUESTIONNAIRE_LIST_KEY_PREFIX) ||
+  key.startsWith(EXPLORER_QUESTIONNAIRES_KEY_PREFIX) ||
+  key === EXPLORER_TAB_COUNTS_KEY;
+
+const isActiveAsyncDataEntry = (entry: Record<string, unknown> | undefined) => {
+  if (entry === undefined) return false;
+  if ('_deps' in entry && typeof entry._deps === 'number') {
+    return entry._deps > 0;
+  }
+  return true;
+};
+
+// refreshNuxtData だけだと非アクティブなキャッシュが古いまま残り再マウント時に即表示されるため、クリアで次回取得させる
+export const invalidateCacheKeys = async (predicate: (key: string) => boolean) => {
+  const nuxtApp = useNuxtApp();
+  const knownKeys = new Set([...Object.keys(nuxtApp.payload.data), ...Object.keys(nuxtApp._asyncData)]);
+  const activeKeys: string[] = [];
+  const inactiveKeys: string[] = [];
+
+  for (const key of knownKeys) {
+    if (!predicate(key)) continue;
+    const entry = nuxtApp._asyncData[key];
+    if (isActiveAsyncDataEntry(entry)) {
+      activeKeys.push(key);
+    } else {
+      inactiveKeys.push(key);
+    }
+  }
+
+  if (inactiveKeys.length > 0) {
+    clearNuxtData(inactiveKeys);
+  }
+  if (activeKeys.length > 0) {
+    await refreshNuxtData(activeKeys);
+  }
+};
+
+export const invalidateQuestionnaireListCaches = () => invalidateCacheKeys(isQuestionnaireListCacheKey);
+
+const invalidateQuestionnaireRelatedCaches = (questionnaireID: number) => {
+  const detailKey = questionnaireDetailKey(questionnaireID);
+  const responsesPrefix = questionnaireResponsesKeyPrefix(questionnaireID);
+  return invalidateCacheKeys(
+    (key) => key === detailKey || key.startsWith(responsesPrefix) || isQuestionnaireListCacheKey(key),
+  );
+};
+
 export type GetQuestionnairesOption = paths['/questionnaires']['get']['parameters']['query'];
 
-const cachedGetQuestionnairesKeys = new Set<string>();
-
-const refreshGetQuestionnaires = async () => {
-  const keys = Array.from(cachedGetQuestionnairesKeys);
-  cachedGetQuestionnairesKeys.clear();
-  await Promise.all(keys.map((key) => refreshNuxtData(key)));
-};
-
-export const useGetQuestionnaires = (option?: GetQuestionnairesOption) => {
-  const key = `/questionnaires!${hashOption(option)}`;
-  cachedGetQuestionnairesKeys.add(key);
-  return useAsyncData(key, () => fetchQuestionnaires(option));
-};
+export const useGetQuestionnaires = (option?: GetQuestionnairesOption) =>
+  useAsyncData(questionnaireListKey(option), () => fetchQuestionnaires(option));
 
 export const fetchQuestionnaires = async (option?: GetQuestionnairesOption, signal?: AbortSignal) => {
   const res = await client.GET('/questionnaires', {
@@ -41,7 +93,7 @@ export const fetchQuestionnaires = async (option?: GetQuestionnairesOption, sign
   return res.data;
 };
 
-export const useGetQuestionnaire = (id: number) => useAsyncData(`/questionnaires/${id}`, () => fetchQuestionnaire(id));
+export const useGetQuestionnaire = (id: number) => useAsyncData(questionnaireDetailKey(id), () => fetchQuestionnaire(id));
 
 export const fetchQuestionnaire = async (questionnaireID: number) => {
   const res = await client.GET('/questionnaires/{questionnaireID}', {
@@ -64,7 +116,7 @@ export const fetchMyRemindStatus = async (questionnaireID: number) => {
 };
 
 export const useGetMyRemindStatus = (questionnaireID: number) =>
-  useAsyncData(`/questionnaires/${questionnaireID}/myRemindStatus`, async () => fetchMyRemindStatus(questionnaireID));
+  useAsyncData(questionnaireRemindStatusKey(questionnaireID), async () => fetchMyRemindStatus(questionnaireID));
 
 export type PostQuestionnaireBody = paths['/questionnaires']['post']['requestBody']['content']['application/json'];
 export const postNewQuestionnaire = async (data: PostQuestionnaireBody) => {
@@ -73,7 +125,7 @@ export const postNewQuestionnaire = async (data: PostQuestionnaireBody) => {
     throw new Error('No data returned from the API');
   }
 
-  await refreshGetQuestionnaires();
+  await invalidateQuestionnaireListCaches();
 
   return res.data;
 };
@@ -90,7 +142,8 @@ export const patchMyRemindStatus = async (questionnaireID: number, body: PatchMy
     throw new Error('Failed to patch remind status');
   }
 
-  await refreshNuxtData(`/questionnaires/${questionnaireID}/myRemindStatus`);
+  const remindKey = questionnaireRemindStatusKey(questionnaireID);
+  await invalidateCacheKeys((key) => key === remindKey);
 };
 
 export const deleteQuestionnaireById = async (questionnaireID: number) => {
@@ -101,8 +154,10 @@ export const deleteQuestionnaireById = async (questionnaireID: number) => {
     throw new Error('Failed to delete questionnaire');
   }
 
-  await refreshGetQuestionnaires();
-  await refreshNuxtData(`/questionnaires/${questionnaireID}`);
+  const responsesPrefix = questionnaireResponsesKeyPrefix(questionnaireID);
+  clearNuxtData([questionnaireDetailKey(questionnaireID), questionnaireRemindStatusKey(questionnaireID)]);
+  clearNuxtData((key) => key.startsWith(responsesPrefix));
+  await invalidateQuestionnaireListCaches();
 };
 
 export type PatchQuestionnaireBody =
@@ -119,10 +174,10 @@ export const patchQuestionnaireById = async (questionnaireID: number, body: Patc
     throw new Error('Failed to patch questionnaire');
   }
 
-  await refreshGetQuestionnaires();
+  await invalidateQuestionnaireListCaches();
   try {
     const refreshed = await fetchQuestionnaire(questionnaireID);
-    const detailKey = `/questionnaires/${questionnaireID}`;
+    const detailKey = questionnaireDetailKey(questionnaireID);
     // await 後は Vue の effect scope 外となり useNuxtData() が _deps をリークさせるため、既存キャッシュを直接更新する
     const entry = nuxtApp._asyncData[detailKey];
     if (entry !== undefined) {
@@ -156,24 +211,13 @@ export const fetchQuestionnaireResponses = async (
   return res.data;
 };
 
-const cachedGetQuestionnaireResponsesKeys = new Set<string>();
-
-const refreshGetQuestionnaireResponses = async (questionnaireID: number) => {
-  const keys = Array.from(cachedGetQuestionnaireResponsesKeys).filter((key) =>
-    key.startsWith(`/questionnaires/${questionnaireID}/responses`),
+export const useGetQuestionnaireResponses = (questionnaireID: number, params?: GetQuestionnaireResponsesParams) =>
+  useAsyncData(questionnaireResponsesKey(questionnaireID, params), () =>
+    fetchQuestionnaireResponses(questionnaireID, params),
   );
-  keys.forEach((key) => cachedGetQuestionnaireResponsesKeys.delete(key));
-  await Promise.all(keys.map((key) => refreshNuxtData(key)));
-};
-
-export const useGetQuestionnaireResponses = (questionnaireID: number, params?: GetQuestionnaireResponsesParams) => {
-  const key = `/questionnaires/${questionnaireID}/responses!${hashOption(params)}`;
-  cachedGetQuestionnaireResponsesKeys.add(key);
-  return useAsyncData(key, () => fetchQuestionnaireResponses(questionnaireID, params));
-};
 
 export const useGetResponse = (responseID: number) =>
-  useAsyncData(`/responses/${responseID}`, async () => {
+  useAsyncData(responseDetailKey(responseID), async () => {
     const res = await client.GET('/responses/{responseID}', {
       params: { path: { responseID } },
     });
@@ -186,25 +230,29 @@ export const useGetResponse = (responseID: number) =>
 export const useGetResponseWithQuestionnaire = (responseID: number) => {
   const { data: response, error: responseError, refresh: refreshResponse } = useGetResponse(responseID);
 
-  const questionnaireID = computed(() => response.value?.questionnaire_id ?? null);
+  const questionnaireID = computed(() => response.value?.questionnaire_id);
+  const pendingQuestionnaireKey = `/responses/${responseID}/questionnaire/pending`;
 
+  // 詳細キーのキャッシュはアンケート詳細画面と共有され、最初に登録した handler/enabled が生き続ける。
+  // 回答データ破棄後も再取得できるよう、一度解決した ID を保持し enabled には回答の状態を使わない
+  let resolvedQuestionnaireID: number | undefined;
   const {
     data: questionnaire,
     error: questionnaireError,
     refresh: refreshQuestionnaire,
   } = useAsyncData(
-    `questionnaires/${questionnaireID.value ?? 'null'}`,
+    () => (questionnaireID.value !== undefined ? questionnaireDetailKey(questionnaireID.value) : pendingQuestionnaireKey),
     async () => {
-      if (!questionnaireID.value) {
-        return null;
-      }
-      return fetchQuestionnaire(questionnaireID.value);
+      resolvedQuestionnaireID = questionnaireID.value ?? resolvedQuestionnaireID;
+      return resolvedQuestionnaireID === undefined ? null : fetchQuestionnaire(resolvedQuestionnaireID);
     },
-    { watch: [questionnaireID] },
   );
 
   const refresh = async () => {
-    await Promise.all([refreshResponse(), refreshQuestionnaire()]);
+    await refreshResponse();
+    if (questionnaireID.value !== undefined) {
+      await refreshQuestionnaire();
+    }
   };
 
   return {
@@ -228,13 +276,13 @@ export const postNewResponse = async (questionnaireID: number, data: PostNewResp
     throw new Error('No data returned from the API');
   }
 
-  await refreshNuxtData(`/questionnaires/${questionnaireID}`);
+  await invalidateQuestionnaireRelatedCaches(questionnaireID);
 
   return res.data;
 };
 
 export type PatchResponseBody = paths['/responses/{responseID}']['patch']['requestBody']['content']['application/json'];
-export const patchResponse = async (responseID: number, data: PatchResponseBody) => {
+export const patchResponse = async (responseID: number, data: PatchResponseBody, questionnaireID?: number) => {
   const res = await client.PATCH('/responses/{responseID}', {
     params: { path: { responseID } },
     body: data,
@@ -244,7 +292,12 @@ export const patchResponse = async (responseID: number, data: PatchResponseBody)
     throw new Error('Failed to patch response');
   }
 
-  await refreshNuxtData(`/responses/${responseID}`);
+  const respKey = responseDetailKey(responseID);
+  const tasks: Promise<void>[] = [invalidateCacheKeys((key) => key === respKey)];
+  if (questionnaireID !== undefined) {
+    tasks.push(invalidateQuestionnaireRelatedCaches(questionnaireID));
+  }
+  await Promise.all(tasks);
 };
 
 export const deleteResponse = async (responseID: number, questionnaireId?: number) => {
@@ -256,9 +309,9 @@ export const deleteResponse = async (responseID: number, questionnaireId?: numbe
     throw new Error('Failed to delete response');
   }
 
-  await refreshNuxtData(`/responses/${responseID}`);
+  clearNuxtData(responseDetailKey(responseID));
   if (questionnaireId !== undefined) {
-    await refreshGetQuestionnaireResponses(questionnaireId);
+    await invalidateQuestionnaireRelatedCaches(questionnaireId);
   }
 };
 
@@ -270,8 +323,7 @@ export const closeQuestionnaire = async (questionnaireID: number) => {
     throw new Error('Failed to close questionnaire');
   }
 
-  await refreshGetQuestionnaires();
-  await refreshNuxtData(`/questionnaires/${questionnaireID}`);
+  await invalidateQuestionnaireRelatedCaches(questionnaireID);
 };
 
 type TraqResourceOptions = {
