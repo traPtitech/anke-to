@@ -63,6 +63,19 @@ const showChoiceCountRequiredError = (optionId: number, index: number) =>
   options.value.length === 0 &&
   index === internalOptions.value.length - 1 &&
   !focusedOptionIds.value.has(optionId);
+
+const getOptionErrorMessage = (label: string, optionId: number, index: number) => {
+  if (showOptionRequiredError(label, optionId, index)) {
+    return '選択肢を入力してください';
+  }
+  if (showOptionDuplicateError(label, optionId, index)) {
+    return '選択肢が重複しています';
+  }
+  if (showChoiceCountRequiredError(optionId, index)) {
+    return '選択肢を追加してください';
+  }
+  return '';
+};
 </script>
 
 <template>
@@ -89,11 +102,7 @@ const showChoiceCountRequiredError = (optionId: number, index: number) =>
               :model-value="option.label"
               class="choice-group-label-input"
               :class="{
-                'p-invalid':
-                  (showOptionRequiredError(option.label, option.id, index) ||
-                    showOptionDuplicateError(option.label, option.id, index) ||
-                    showChoiceCountRequiredError(option.id, index)) &&
-                  !isLastOption(index),
+                'p-invalid': getOptionErrorMessage(option.label, option.id, index) !== '' && !isLastOption(index),
                 'is-dummy': isLastOption(index),
               }"
               required
@@ -115,18 +124,12 @@ const showChoiceCountRequiredError = (optionId: number, index: number) =>
             </Button>
             <div v-else class="dummy-spacer" />
           </div>
-          <small v-if="showOptionRequiredError(option.label, option.id, index)" class="invalid-message">
-            <Icon name="mdi:alert-circle" size="18px" />
-            <span>選択肢を入力してください</span>
-          </small>
-          <small v-else-if="showOptionDuplicateError(option.label, option.id, index)" class="invalid-message">
-            <Icon name="mdi:alert-circle" size="18px" />
-            <span>選択肢が重複しています</span>
-          </small>
-          <small v-else-if="showChoiceCountRequiredError(option.id, index)" class="invalid-message">
-            <Icon name="mdi:alert-circle" size="18px" />
-            <span>選択肢を追加してください</span>
-          </small>
+          <div class="choice-group-message-slot">
+            <small v-if="getOptionErrorMessage(option.label, option.id, index) !== ''" class="invalid-message" role="alert">
+              <Icon name="mdi:alert-circle" size="18px" />
+              <span>{{ getOptionErrorMessage(option.label, option.id, index) }}</span>
+            </small>
+          </div>
         </div>
       </Draggable>
     </Container>
@@ -139,7 +142,7 @@ const showChoiceCountRequiredError = (optionId: number, index: number) =>
 }
 
 .choice-group-element.choice-group-element.choice-group-element {
-  padding: 4px 0;
+  padding: 2px 0;
 }
 
 .choice-group-row {
@@ -208,11 +211,18 @@ const showChoiceCountRequiredError = (optionId: number, index: number) =>
   width: 44px;
 }
 
-.invalid-message {
+.choice-group-message-slot {
   grid-area: message;
   display: flex;
   align-items: center;
+  min-height: 18px;
+}
+
+.invalid-message {
+  display: flex;
+  align-items: center;
   gap: 4px;
+  line-height: 18px;
   color: var(--p-red-500);
 }
 </style>
