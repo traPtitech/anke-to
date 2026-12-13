@@ -15,8 +15,8 @@ const maxLength = computed({
 
 <template>
   <div class="form-control-element-text-input">
-    <TextArea placeholder="回答 (長文テキスト)" disabled />
-    <InputNumber v-model="maxLength" placeholder="最大文字数 (任意)" />
+    <Textarea placeholder="回答 (長文テキスト)" disabled />
+    <InputNumber v-model="maxLength" :min="1" placeholder="最大文字数 (任意)" />
   </div>
 </template>
 

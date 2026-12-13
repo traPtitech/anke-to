@@ -1,6 +1,10 @@
 <script lang="ts" setup>
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
-import { useQuestionValidity, type QuestionElement, type QuestionElementMode } from './composables';
+import {
+  useQuestionValidity,
+  type QuestionElement,
+  type QuestionElementMode,
+} from './composables';
 import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionElementMultipleChoice from './question-element-multiple-choice.vue';
 import QuestionElementNumber from './question-element-number.vue';
@@ -14,7 +18,31 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElement>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { error: validationErrorMessage, showError } = useQuestionValidity(
+  () => question.value,
+  () => props.mode === 'edit',
+);
+const constraintHint = computed(() => {
+  if (props.mode !== 'edit') return undefined;
+  const q = question.value;
+  if (q.question_type === 'Text' || q.question_type === 'TextLong') {
+    if (q.max_length !== undefined) {
+      return `最大 ${q.max_length} 文字`;
+    }
+  }
+  if (q.question_type === 'Number') {
+    if (q.min_value !== undefined && q.max_value !== undefined) {
+      return `入力範囲: ${q.min_value} 〜 ${q.max_value}`;
+    }
+    if (q.min_value !== undefined) {
+      return `最小値: ${q.min_value}`;
+    }
+    if (q.max_value !== undefined) {
+      return `最大値: ${q.max_value}`;
+    }
+  }
+  return undefined;
+});
 const questionTypeLabelMap = {
   Text: '短文',
   TextLong: '長文',
@@ -60,6 +88,9 @@ const clearAnswer = () => {
       <QuestionAnswerClearButton v-if="clearable" :visible="question.answer !== undefined" @click="clearAnswer" />
     </div>
     <MarkdownBlock class="question-element-description" :content="question.description" />
+    <p v-if="constraintHint" class="question-element-hint">
+      <small>{{ constraintHint }}</small>
+    </p>
 
     <QuestionElementText v-if="question.question_type === 'Text'" v-model="question" :mode="props.mode" />
     <QuestionElementTextLong v-if="question.question_type === 'TextLong'" v-model="question" :mode="props.mode" />
@@ -75,8 +106,8 @@ const clearAnswer = () => {
       :mode="props.mode"
     />
     <QuestionElementScale v-if="question.question_type === 'Scale'" v-model="question" :mode="props.mode" />
-    <p v-if="!valid" class="error-message">
-      <small>回答必須の質問です</small>
+    <p v-if="props.mode === 'edit' && showError && validationErrorMessage" class="error-message">
+      <small>{{ validationErrorMessage }}</small>
     </p>
   </div>
 </template>
@@ -142,6 +173,12 @@ const clearAnswer = () => {
   color: var(--p-text-muted-color);
   margin-bottom: 16px;
   line-height: 1.6;
+}
+
+.question-element-hint {
+  margin-top: -8px;
+  margin-bottom: 12px;
+  color: var(--p-text-muted-color);
 }
 
 .error-message {

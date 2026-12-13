@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementTextLong>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 </script>
 
 <template>
@@ -17,14 +17,14 @@ const { valid } = useQuestionValidity(question.value);
     <QuestionAnswerText v-if="question.answer" :value="question.answer" />
     <QuestionAnswerEmpty v-else />
   </QuestionAnswerView>
-  <TextArea
+  <Textarea
     v-else
     v-model="question.answer"
     class="question-element-text-long"
     placeholder="回答を入力"
     auto-resize
     :required="question.is_required"
-    :class="{ 'p-invalid': !valid }"
+    :class="{ 'p-invalid': showError }"
   />
 </template>
 

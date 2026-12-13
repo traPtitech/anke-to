@@ -9,7 +9,7 @@ const props = defineProps<{
 }>();
 
 const question = defineModel<QuestionElementSingleChoice>({ required: true });
-const { valid } = useQuestionValidity(question.value);
+const { showError } = useQuestionValidity(() => question.value);
 
 const name = `question-element-single-choice-${useId()}`;
 const optionIds = question.value.options.map(() => useId());
@@ -32,7 +32,7 @@ const optionIds = question.value.options.map(() => useId());
         :aria-required="question.is_required"
         :input-props="{ required: question.is_required }"
         :pt="{ hiddenInput: { required: question.is_required } }"
-        :class="{ 'p-invalid': !valid }"
+        :class="{ 'p-invalid': showError }"
       />
       <label :for="optionIds[i]" class="question-element-single-choice-label">
         {{ option }}
