@@ -238,6 +238,27 @@ func (*Respondent) GetRespondent(ctx context.Context, responseID int) (*Responde
 	return &respondent, nil
 }
 
+func (*Respondent) LockRespondentForUpdate(ctx context.Context, responseID int) (*Respondents, error) {
+	db, err := getTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx: %w", err)
+	}
+
+	var respondent Respondents
+	err = db.
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Where("response_id = ?", responseID).
+		First(&respondent).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, ErrRecordNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to lock respondent: %w", err)
+	}
+
+	return &respondent, nil
+}
+
 // GetRespondentInfos ユーザーの回答とその周辺情報一覧の取得
 func (*Respondent) GetRespondentInfos(ctx context.Context, userID string, questionnaireIDs ...int) ([]RespondentInfo, error) {
 	db, err := getTx(ctx)

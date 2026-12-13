@@ -86,7 +86,7 @@ export interface paths {
     /** @description アンケートの全ての回答を取得します。匿名回答の場合はrespondentを返しません。 */
     get: operations['getQuestionnaireResponses'];
     put?: never;
-    /** @description 新しい回答を作成します。アンケートが複数回答可能でない場合、過去の回答が削除されます。 */
+    /** @description 新しい回答を作成します。 */
     post: operations['postQuestionnaireResponse'];
     delete?: never;
     options?: never;
@@ -1142,6 +1142,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description 重複回答が許可されていないアンケートにすでに回答しています */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description リクエストボディのサイズが上限 (2MB) を超えています */
       413: {
         headers: {
@@ -1149,7 +1156,7 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description 回答期限が過ぎたため回答できません */
+      /** @description アンケートが非公開、または回答期限が過ぎているため回答できません */
       422: {
         headers: {
           [name: string]: unknown;

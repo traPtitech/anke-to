@@ -216,6 +216,234 @@ func (q *Questionnaire) GetQuestionnaires(ctx echo.Context, userID string, param
 	return res, nil
 }
 
+type questionSettingsInput interface {
+	MarshalJSON() ([]byte, error)
+	AsQuestionSettingsSingleChoice() (openapi.QuestionSettingsSingleChoice, error)
+	AsQuestionSettingsMultipleChoice() (openapi.QuestionSettingsMultipleChoice, error)
+	AsQuestionSettingsScale() (openapi.QuestionSettingsScale, error)
+	AsQuestionSettingsText() (openapi.QuestionSettingsText, error)
+	AsQuestionSettingsTextLong() (openapi.QuestionSettingsTextLong, error)
+	AsQuestionSettingsNumber() (openapi.QuestionSettingsNumber, error)
+}
+
+type parsedQuestion struct {
+	questionID   *int
+	title        string
+	description  string
+	isRequired   bool
+	questionType string
+	options      []string
+	scaleLabel   *model.ScaleLabels
+	validation   *model.Validations
+}
+
+func parseQuestionInput(c echo.Context, questionID *int, title, description string, isRequired bool, input questionSettingsInput, validator model.IValidation) (parsedQuestion, error) {
+	b, err := input.MarshalJSON()
+	if err != nil {
+		c.Logger().Errorf("failed to marshal question: %+v", err)
+		return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to parse question")
+	}
+	var questionParsed map[string]interface{}
+	if err := json.Unmarshal(b, &questionParsed); err != nil {
+		c.Logger().Errorf("failed to unmarshal question: %+v", err)
+		return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to parse question")
+	}
+	questionTypeRaw, ok := questionParsed["question_type"]
+	if !ok {
+		c.Logger().Errorf("question type is required")
+		return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "question type is required")
+	}
+	rawType, ok := questionTypeRaw.(string)
+	if !ok {
+		c.Logger().Errorf("question type must be string")
+		return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "question type must be string")
+	}
+
+	pq := parsedQuestion{
+		questionID:  questionID,
+		title:       title,
+		description: description,
+		isRequired:  isRequired,
+	}
+
+	switch rawType {
+	case "Text":
+		pq.questionType = "Text"
+		s, err := input.AsQuestionSettingsText()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		if err := validateMaxLength(s.MaxLength); err != nil {
+			c.Logger().Errorf("invalid max_length: %v", *s.MaxLength)
+			return parsedQuestion{}, err
+		}
+		pq.validation = &model.Validations{MaxLength: maxLengthToNullInt(s.MaxLength)}
+	case "TextLong":
+		pq.questionType = "TextArea"
+		s, err := input.AsQuestionSettingsTextLong()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		if err := validateMaxLength(s.MaxLength); err != nil {
+			c.Logger().Errorf("invalid max_length: %v", *s.MaxLength)
+			return parsedQuestion{}, err
+		}
+		pq.validation = &model.Validations{MaxLength: maxLengthToNullInt(s.MaxLength)}
+	case "Number":
+		pq.questionType = "Number"
+		s, err := input.AsQuestionSettingsNumber()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		minValueStr := formatNumberBound(s.MinValue)
+		maxValueStr := formatNumberBound(s.MaxValue)
+		if err := validator.CheckNumberValid(minValueStr, maxValueStr); err != nil {
+			c.Logger().Errorf("invalid number: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "invalid number")
+		}
+		pq.validation = &model.Validations{
+			MinBound: minValueStr,
+			MaxBound: maxValueStr,
+		}
+	case "SingleChoice":
+		pq.questionType = "MultipleChoice"
+		s, err := input.AsQuestionSettingsSingleChoice()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		pq.options = s.Options
+	case "MultipleChoice":
+		pq.questionType = "Checkbox"
+		s, err := input.AsQuestionSettingsMultipleChoice()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		pq.options = s.Options
+	case "Scale":
+		pq.questionType = "LinearScale"
+		s, err := input.AsQuestionSettingsScale()
+		if err != nil {
+			c.Logger().Errorf("failed to get question settings: %+v", err)
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "failed to get question settings")
+		}
+		if s.MaxValue < s.MinValue {
+			c.Logger().Errorf("invalid scale")
+			return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "invalid scale")
+		}
+		minLabel := ""
+		maxLabel := ""
+		if s.MinLabel != nil {
+			minLabel = *s.MinLabel
+		}
+		if s.MaxLabel != nil {
+			maxLabel = *s.MaxLabel
+		}
+		pq.scaleLabel = &model.ScaleLabels{
+			ScaleLabelLeft:  minLabel,
+			ScaleLabelRight: maxLabel,
+			ScaleMax:        s.MaxValue,
+			ScaleMin:        s.MinValue,
+		}
+	default:
+		c.Logger().Errorf("invalid question type")
+		return parsedQuestion{}, echo.NewHTTPError(http.StatusBadRequest, "invalid question type")
+	}
+
+	return pq, nil
+}
+
+func parseNewQuestions(c echo.Context, questions []openapi.NewQuestion, validator model.IValidation) ([]parsedQuestion, error) {
+	parsed := make([]parsedQuestion, 0, len(questions))
+	for _, question := range questions {
+		pq, err := parseQuestionInput(c, nil, question.Title, question.Description, question.IsRequired, question, validator)
+		if err != nil {
+			return nil, err
+		}
+		parsed = append(parsed, pq)
+	}
+	return parsed, nil
+}
+
+func parseEditQuestions(c echo.Context, questions []openapi.Question, validator model.IValidation) ([]parsedQuestion, error) {
+	parsed := make([]parsedQuestion, 0, len(questions))
+	for _, question := range questions {
+		pq, err := parseQuestionInput(c, question.QuestionId, question.Title, question.Description, question.IsRequired, question, validator)
+		if err != nil {
+			return nil, err
+		}
+		parsed = append(parsed, pq)
+	}
+	return parsed, nil
+}
+
+func (q *Questionnaire) insertParsedQuestionSettings(ctx context.Context, c echo.Context, questionID int, pq parsedQuestion) error {
+	switch pq.questionType {
+	case "MultipleChoice", "Checkbox":
+		for i, v := range pq.options {
+			if err := q.IOption.InsertOption(ctx, questionID, i+1, v); err != nil {
+				c.Logger().Errorf("failed to insert option: %+v", err)
+				return errors.New("failed to insert option")
+			}
+		}
+	case "LinearScale":
+		if pq.scaleLabel != nil {
+			if err := q.IScaleLabel.InsertScaleLabel(ctx, questionID, *pq.scaleLabel); err != nil {
+				c.Logger().Errorf("failed to insert scale label: %+v", err)
+				return errors.New("failed to insert scale label")
+			}
+		}
+	case "Text", "TextArea", "Number":
+		if pq.validation != nil {
+			if err := q.IValidation.InsertValidation(ctx, questionID, *pq.validation); err != nil {
+				c.Logger().Errorf("failed to insert validation: %+v", err)
+				return errors.New("failed to insert validation")
+			}
+		}
+	}
+	return nil
+}
+
+func (q *Questionnaire) updateParsedQuestionSettings(ctx context.Context, c echo.Context, questionID int, pq parsedQuestion, preservedRegex string) error {
+	switch pq.questionType {
+	case "MultipleChoice", "Checkbox":
+		if err := q.IOption.UpdateOptions(ctx, pq.options, questionID); err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
+			c.Logger().Errorf("failed to update options: %+v", err)
+			return errors.New("failed to update options")
+		}
+	case "LinearScale":
+		if pq.scaleLabel != nil {
+			if err := q.IScaleLabel.UpdateScaleLabel(ctx, questionID, *pq.scaleLabel); err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
+				c.Logger().Errorf("failed to update scale label: %+v", err)
+				return errors.New("failed to update scale label")
+			}
+		}
+	case "Text", "TextArea", "Number":
+		if pq.validation != nil {
+			validation := *pq.validation
+			validation.RegexPattern = preservedRegex
+			if err := q.IValidation.UpdateValidation(ctx, questionID, validation); err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
+				c.Logger().Errorf("failed to update validation: %+v", err)
+				return errors.New("failed to update validation")
+			}
+		}
+	}
+	return nil
+}
+
+func isRequiredResponseFilled(questionType, data string) bool {
+	switch questionType {
+	case "Text", "TextArea":
+		return strings.TrimSpace(data) != ""
+	default:
+		return data != ""
+	}
+}
+
 func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody) (openapi.QuestionnaireDetail, error) {
 	responseDueDateTime := null.Time{}
 	if params.ResponseDueDateTime != nil {
@@ -233,6 +461,11 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 	if len(params.Title) == 0 || len(params.Title) > MaxTitleLength {
 		c.Logger().Infof("invalid title: %+v", params.Title)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "invalid title")
+	}
+
+	parsedQuestions, err := parseNewQuestions(c, params.Questions, q.IValidation)
+	if err != nil {
+		return openapi.QuestionnaireDetail{}, err
 	}
 
 	reqCtx := c.Request().Context()
@@ -301,167 +534,14 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 			c.Logger().Errorf("failed to insert administrator groups: %+v", err)
 			return err
 		}
-		for questoinNum, question := range params.Questions {
-			b, err := question.MarshalJSON()
-			if err != nil {
-				c.Logger().Errorf("failed to marshal new question: %+v", err)
-				return err
-			}
-			var questionParsed map[string]interface{}
-			err = json.Unmarshal([]byte(b), &questionParsed)
-			if err != nil {
-				c.Logger().Errorf("failed to unmarshal new question: %+v", err)
-				return err
-			}
-			questionTypeRaw, ok := questionParsed["question_type"]
-			if !ok {
-				c.Logger().Errorf("question type is required")
-				return errors.New("question type is required")
-			}
-			questionType, ok := questionTypeRaw.(string)
-			if !ok {
-				c.Logger().Errorf("question type must be string")
-				return errors.New("question type must be string")
-			}
-			switch questionType {
-			case "Text":
-				questionType = "Text"
-			case "TextLong":
-				questionType = "TextArea"
-			case "Number":
-				questionType = "Number"
-			case "SingleChoice":
-				questionType = "MultipleChoice"
-			case "MultipleChoice":
-				questionType = "Checkbox"
-			case "Scale":
-				questionType = "LinearScale"
-			default:
-				c.Logger().Errorf("invalid question type")
-				return errors.New("invalid question type")
-			}
-			questionID, err := q.InsertQuestion(ctx, questionnaireID, 1, questoinNum+1, questionType, question.Title, question.Description, question.IsRequired)
+		for questionNum, pq := range parsedQuestions {
+			questionID, err := q.InsertQuestion(ctx, questionnaireID, 1, questionNum+1, pq.questionType, pq.title, pq.description, pq.isRequired)
 			if err != nil {
 				c.Logger().Errorf("failed to insert question: %+v", err)
 				return err
 			}
-
-			// insert validations
-			switch questionType {
-			case "MultipleChoice":
-				b, err := question.AsQuestionSettingsSingleChoice()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				for i, v := range b.Options {
-					err := q.IOption.InsertOption(ctx, questionID, i+1, v)
-					if err != nil {
-						c.Logger().Errorf("failed to insert option: %+v", err)
-						return errors.New("failed to insert option")
-					}
-				}
-			case "Checkbox":
-				b, err := question.AsQuestionSettingsMultipleChoice()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				for i, v := range b.Options {
-					err := q.IOption.InsertOption(ctx, questionID, i+1, v)
-					if err != nil {
-						c.Logger().Errorf("failed to insert option: %+v", err)
-						return errors.New("failed to insert option")
-					}
-				}
-			case "LinearScale":
-				b, err := question.AsQuestionSettingsScale()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				if b.MaxValue < b.MinValue {
-					c.Logger().Errorf("invalid scale")
-					return errors.New("invalid scale")
-				}
-				minLabel := ""
-				maxLabel := ""
-				if b.MinLabel != nil {
-					minLabel = *b.MinLabel
-				}
-				if b.MaxLabel != nil {
-					maxLabel = *b.MaxLabel
-				}
-				err = q.IScaleLabel.InsertScaleLabel(ctx, questionID,
-					model.ScaleLabels{
-						ScaleLabelLeft:  minLabel,
-						ScaleLabelRight: maxLabel,
-						ScaleMax:        b.MaxValue,
-						ScaleMin:        b.MinValue,
-					})
-				if err != nil {
-					c.Logger().Errorf("failed to insert scale label: %+v", err)
-					return errors.New("failed to insert scale label")
-				}
-			case "Text":
-				b, err := question.AsQuestionSettingsText()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				if err := validateMaxLength(b.MaxLength); err != nil {
-					c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-					return err
-				}
-				err = q.IValidation.InsertValidation(ctx, questionID,
-					model.Validations{
-						MaxLength: maxLengthToNullInt(b.MaxLength),
-					})
-				if err != nil {
-					c.Logger().Errorf("failed to insert validation: %+v", err)
-					return errors.New("failed to insert validation")
-				}
-			case "TextArea":
-				b, err := question.AsQuestionSettingsTextLong()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				if err := validateMaxLength(b.MaxLength); err != nil {
-					c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-					return err
-				}
-				err = q.IValidation.InsertValidation(ctx, questionID,
-					model.Validations{
-						MaxLength: maxLengthToNullInt(b.MaxLength),
-					})
-				if err != nil {
-					c.Logger().Errorf("failed to insert validation: %+v", err)
-					return errors.New("failed to insert validation")
-				}
-			case "Number":
-				b, err := question.AsQuestionSettingsNumber()
-				if err != nil {
-					c.Logger().Errorf("failed to get question settings: %+v", err)
-					return errors.New("failed to get question settings")
-				}
-				// 数字かどうか，min<=maxになっているかどうか
-				minValueStr := formatNumberBound(b.MinValue)
-				maxValueStr := formatNumberBound(b.MaxValue)
-				err = q.IValidation.CheckNumberValid(minValueStr, maxValueStr)
-				if err != nil {
-					c.Logger().Errorf("invalid number: %+v", err)
-					return errors.New("invalid number")
-				}
-				err = q.IValidation.InsertValidation(ctx, questionID,
-					model.Validations{
-						MinBound: minValueStr,
-						MaxBound: maxValueStr,
-					})
-				if err != nil {
-					c.Logger().Errorf("failed to insert validation: %+v", err)
-					return errors.New("failed to insert validation")
-				}
+			if err := q.insertParsedQuestionSettings(ctx, c, questionID, pq); err != nil {
+				return err
 			}
 		}
 
@@ -564,6 +644,11 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 	if len(params.Title) == 0 || len(params.Title) > MaxTitleLength {
 		c.Logger().Infof("invalid title: %+v", params.Title)
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid title")
+	}
+
+	parsedQuestions, err := parseEditQuestions(c, params.Questions, q.IValidation)
+	if err != nil {
+		return err
 	}
 
 	reqCtx := c.Request().Context()
@@ -718,291 +803,27 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		}
 
 		var ifQuestionExist = make(map[int]bool)
-		for questoinNum, question := range params.Questions {
-			b, err := question.MarshalJSON()
-			if err != nil {
-				c.Logger().Errorf("failed to marshal new question: %+v", err)
-				return err
-			}
-			var questionParsed map[string]interface{}
-			err = json.Unmarshal([]byte(b), &questionParsed)
-			if err != nil {
-				c.Logger().Errorf("failed to unmarshal new question: %+v", err)
-				return err
-			}
-			questionTypeRaw, ok := questionParsed["question_type"]
-			if !ok {
-				c.Logger().Errorf("question type is required")
-				return errors.New("question type is required")
-			}
-			questionType, ok := questionTypeRaw.(string)
-			if !ok {
-				c.Logger().Errorf("question type must be string")
-				return errors.New("question type must be string")
-			}
-			switch questionType {
-			case "Text":
-				questionType = "Text"
-			case "TextLong":
-				questionType = "TextArea"
-			case "Number":
-				questionType = "Number"
-			case "SingleChoice":
-				questionType = "MultipleChoice"
-			case "MultipleChoice":
-				questionType = "Checkbox"
-			case "Scale":
-				questionType = "LinearScale"
-			default:
-				c.Logger().Errorf("invalid question type")
-				return errors.New("invalid question type")
-			}
-			if question.QuestionId == nil {
-				questionID, err := q.InsertQuestion(ctx, questionnaireID, 1, questoinNum+1, questionType, question.Title, question.Description, question.IsRequired)
+		for questionNum, pq := range parsedQuestions {
+			if pq.questionID == nil {
+				questionID, err := q.InsertQuestion(ctx, questionnaireID, 1, questionNum+1, pq.questionType, pq.title, pq.description, pq.isRequired)
 				if err != nil {
 					c.Logger().Errorf("failed to insert question: %+v", err)
 					return err
 				}
 				ifQuestionExist[questionID] = true
-				// insert validations
-				switch questionType {
-				case "MultipleChoice":
-					b, err := question.AsQuestionSettingsSingleChoice()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					for i, v := range b.Options {
-						err := q.IOption.InsertOption(ctx, questionID, i+1, v)
-						if err != nil {
-							c.Logger().Errorf("failed to insert option: %+v", err)
-							return errors.New("failed to insert option")
-						}
-					}
-				case "Checkbox":
-					b, err := question.AsQuestionSettingsMultipleChoice()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					for i, v := range b.Options {
-						err := q.IOption.InsertOption(ctx, questionID, i+1, v)
-						if err != nil {
-							c.Logger().Errorf("failed to insert option: %+v", err)
-							return errors.New("failed to insert option")
-						}
-					}
-				case "LinearScale":
-					b, err := question.AsQuestionSettingsScale()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if b.MaxValue < b.MinValue {
-						c.Logger().Errorf("invalid scale")
-						return errors.New("invalid scale")
-					}
-					minLabel := ""
-					maxLabel := ""
-					if b.MinLabel != nil {
-						minLabel = *b.MinLabel
-					}
-					if b.MaxLabel != nil {
-						maxLabel = *b.MaxLabel
-					}
-					err = q.IScaleLabel.InsertScaleLabel(ctx, questionID,
-						model.ScaleLabels{
-							ScaleLabelLeft:  minLabel,
-							ScaleLabelRight: maxLabel,
-							ScaleMax:        b.MaxValue,
-							ScaleMin:        b.MinValue,
-						})
-					if err != nil {
-						c.Logger().Errorf("failed to insert scale label: %+v", err)
-						return errors.New("failed to insert scale label")
-					}
-				case "Text":
-					b, err := question.AsQuestionSettingsText()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if err := validateMaxLength(b.MaxLength); err != nil {
-						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-						return err
-					}
-					err = q.IValidation.InsertValidation(ctx, questionID,
-						model.Validations{
-							MaxLength: maxLengthToNullInt(b.MaxLength),
-						})
-					if err != nil {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
-				case "TextArea":
-					b, err := question.AsQuestionSettingsTextLong()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if err := validateMaxLength(b.MaxLength); err != nil {
-						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-						return err
-					}
-					err = q.IValidation.InsertValidation(ctx, questionID,
-						model.Validations{
-							MaxLength: maxLengthToNullInt(b.MaxLength),
-						})
-					if err != nil {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
-				case "Number":
-					b, err := question.AsQuestionSettingsNumber()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					// 数字かどうか，min<=maxになっているかどうか
-					minValueStr := formatNumberBound(b.MinValue)
-					maxValueStr := formatNumberBound(b.MaxValue)
-					err = q.IValidation.CheckNumberValid(minValueStr, maxValueStr)
-					if err != nil {
-						c.Logger().Errorf("invalid number: %+v", err)
-						return errors.New("invalid number")
-					}
-					err = q.IValidation.InsertValidation(ctx, questionID,
-						model.Validations{
-							MinBound: minValueStr,
-							MaxBound: maxValueStr,
-						})
-					if err != nil {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
+				if err := q.insertParsedQuestionSettings(ctx, c, questionID, pq); err != nil {
+					return err
 				}
 			} else {
-				ifQuestionExist[*question.QuestionId] = true
-				err = q.UpdateQuestion(ctx, questionnaireID, 1, questoinNum+1, questionType, question.Title, question.Description, question.IsRequired, *question.QuestionId)
+				questionID := *pq.questionID
+				ifQuestionExist[questionID] = true
+				err = q.UpdateQuestion(ctx, questionnaireID, 1, questionNum+1, pq.questionType, pq.title, pq.description, pq.isRequired, questionID)
 				if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
 					c.Logger().Errorf("failed to update question: %+v", err)
 					return err
 				}
-				// update validations
-				switch questionType {
-				case "MultipleChoice":
-					b, err := question.AsQuestionSettingsSingleChoice()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					err = q.IOption.UpdateOptions(ctx, b.Options, *question.QuestionId)
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to update options: %+v", err)
-						return errors.New("failed to update options")
-					}
-				case "Checkbox":
-					b, err := question.AsQuestionSettingsMultipleChoice()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					err = q.IOption.UpdateOptions(ctx, b.Options, *question.QuestionId)
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to update options: %+v", err)
-						return errors.New("failed to update options")
-					}
-				case "LinearScale":
-					b, err := question.AsQuestionSettingsScale()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if b.MaxValue < b.MinValue {
-						c.Logger().Errorf("invalid scale")
-						return errors.New("invalid scale")
-					}
-					minLabel := ""
-					maxLabel := ""
-					if b.MinLabel != nil {
-						minLabel = *b.MinLabel
-					}
-					if b.MaxLabel != nil {
-						maxLabel = *b.MaxLabel
-					}
-					err = q.IScaleLabel.UpdateScaleLabel(ctx, *question.QuestionId,
-						model.ScaleLabels{
-							ScaleLabelLeft:  minLabel,
-							ScaleLabelRight: maxLabel,
-							ScaleMax:        b.MaxValue,
-							ScaleMin:        b.MinValue,
-						})
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to insert scale label: %+v", err)
-						return errors.New("failed to insert scale label")
-					}
-				case "Text":
-					b, err := question.AsQuestionSettingsText()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if err := validateMaxLength(b.MaxLength); err != nil {
-						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-						return err
-					}
-					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
-						model.Validations{
-							RegexPattern: preservedRegexByQID[*question.QuestionId],
-							MaxLength:    maxLengthToNullInt(b.MaxLength),
-						})
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
-				case "TextArea":
-					b, err := question.AsQuestionSettingsTextLong()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					if err := validateMaxLength(b.MaxLength); err != nil {
-						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
-						return err
-					}
-					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
-						model.Validations{
-							RegexPattern: preservedRegexByQID[*question.QuestionId],
-							MaxLength:    maxLengthToNullInt(b.MaxLength),
-						})
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
-				case "Number":
-					b, err := question.AsQuestionSettingsNumber()
-					if err != nil {
-						c.Logger().Errorf("failed to get question settings: %+v", err)
-						return errors.New("failed to get question settings")
-					}
-					// 数字かどうか，min<=maxになっているかどうか
-					minValueStr := formatNumberBound(b.MinValue)
-					maxValueStr := formatNumberBound(b.MaxValue)
-					err = q.IValidation.CheckNumberValid(minValueStr, maxValueStr)
-					if err != nil {
-						c.Logger().Errorf("invalid number: %+v", err)
-						return errors.New("invalid number")
-					}
-					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
-						model.Validations{
-							RegexPattern: preservedRegexByQID[*question.QuestionId],
-							MinBound:     minValueStr,
-							MaxBound:     maxValueStr,
-						})
-					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
-						c.Logger().Errorf("failed to insert validation: %+v", err)
-						return errors.New("failed to insert validation")
-					}
+				if err := q.updateParsedQuestionSettings(ctx, c, questionID, pq, preservedRegexByQID[questionID]); err != nil {
+					return err
 				}
 			}
 		}
@@ -1342,6 +1163,19 @@ func (q *Questionnaire) GetQuestionnaireResponses(c echo.Context, questionnaireI
 func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireID int, params openapi.PostQuestionnaireResponseJSONRequestBody, userID string) (openapi.Response, error) {
 	res := openapi.Response{}
 
+	privInfo, err := q.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, questionnaireID)
+	if err != nil {
+		if errors.Is(err, model.ErrRecordNotFound) {
+			c.Logger().Info("questionnaire not found")
+			return res, echo.NewHTTPError(http.StatusNotFound, err)
+		}
+		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
+		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
+	}
+	if !privInfo.IsPublished {
+		return res, echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("unpublished questionnaire"))
+	}
+
 	limit, err := q.GetQuestionnaireLimit(c.Request().Context(), questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
@@ -1358,124 +1192,7 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		return res, echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("expired questionnaire"))
 	}
 
-	questions, err := q.IQuestion.GetQuestions(c.Request().Context(), questionnaireID)
-	if err != nil {
-		c.Logger().Errorf("failed to get questions: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-
-	responseMetas, err := responseBody2ResponseMetas(params.Body, questions)
-	if err != nil {
-		c.Logger().Infof("invalid response body: %+v", err)
-		return res, echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid response body: %w", err))
-	}
-
-	// validationでチェック
-	questionIDs := make([]int, len(questions))
-	questionTypes := make(map[int]string, len(questions))
-	questionRequired := make(map[int]bool, len(questions))
-	for i, question := range questions {
-		questionIDs[i] = question.ID
-		questionTypes[question.ID] = question.Type
-		questionRequired[question.ID] = question.IsRequired
-	}
-
-	validations, err := q.IValidation.GetValidations(c.Request().Context(), questionIDs)
-	if err != nil {
-		c.Logger().Errorf("failed to get validations: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	validationMap := make(map[int]model.Validations, len(validations))
-	for _, validation := range validations {
-		validationMap[validation.QuestionID] = validation
-	}
-
-	options, err := q.IOption.GetOptions(c.Request().Context(), questionIDs)
-	if err != nil {
-		c.Logger().Errorf("failed to get options: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	optionMap := make(map[int][]model.Options, len(options))
-	for _, option := range options {
-		optionMap[option.QuestionID] = append(optionMap[option.QuestionID], option)
-	}
-
-	scaleLabels, err := q.IScaleLabel.GetScaleLabels(c.Request().Context(), questionIDs)
-	if err != nil {
-		c.Logger().Errorf("failed to get scale labels: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	scaleLabelMap := make(map[int]model.ScaleLabels, len(scaleLabels))
-	for _, scaleLabel := range scaleLabels {
-		scaleLabelMap[scaleLabel.QuestionID] = scaleLabel
-	}
-
-	for _, responseMeta := range responseMetas {
-		questionRequired[responseMeta.QuestionID] = false
-		switch questionTypes[responseMeta.QuestionID] {
-		case "Text", "TextArea":
-			if !params.IsDraft {
-				validation, ok := validationMap[responseMeta.QuestionID]
-				if !ok {
-					validation = model.Validations{}
-				}
-				err := q.IValidation.CheckTextValidation(validation, responseMeta.Data)
-				if err != nil {
-					if errors.Is(err, model.ErrTextMatching) {
-						c.Logger().Errorf("invalid text: %+v", err)
-						return res, echo.NewHTTPError(http.StatusBadRequest, err)
-					}
-					c.Logger().Errorf("invalid text: %+v", err)
-					return res, echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		case "Number":
-			if !params.IsDraft {
-				validation, ok := validationMap[responseMeta.QuestionID]
-				if !ok {
-					validation = model.Validations{}
-				}
-				err := q.IValidation.CheckNumberValidation(validation, responseMeta.Data)
-				if err != nil {
-					if errors.Is(err, model.ErrInvalidNumber) {
-						c.Logger().Errorf("invalid number: %+v", err)
-						return res, echo.NewHTTPError(http.StatusBadRequest, err)
-					}
-					c.Logger().Errorf("invalid number: %+v", err)
-					return res, echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		case "Checkbox", "MultipleChoice":
-		case "LinearScale":
-			if !params.IsDraft {
-				label, ok := scaleLabelMap[responseMeta.QuestionID]
-				if !ok {
-					c.Logger().Errorf("scale label not found for question %d", responseMeta.QuestionID)
-					return res, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("scale label not found for question %d", responseMeta.QuestionID))
-				}
-				err := q.IScaleLabel.CheckScaleLabel(label, responseMeta.Data)
-				if err != nil {
-					c.Logger().Errorf("invalid scale: %+v", err)
-					return res, echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		default:
-			c.Logger().Errorf("invalid question id: %+v", responseMeta.QuestionID)
-			return res, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid question id: %d", responseMeta.QuestionID))
-		}
-	}
-
-	if !params.IsDraft {
-		for _, question := range questions {
-			if questionRequired[question.ID] {
-				c.Logger().Errorf("required question is not answered: %+v", question.ID)
-				return res, echo.NewHTTPError(http.StatusBadRequest, "required question is not answered")
-			}
-		}
-	}
-
 	var submittedAt time.Time
-	//一時保存のときはnull
 	if params.IsDraft {
 		submittedAt = time.Time{}
 	} else {
@@ -1484,9 +1201,42 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 
 	var responseID int
 	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
-		var err error
+		lockedQ, err := q.LockQuestionnaireForUpdate(ctx, questionnaireID)
+		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				return echo.NewHTTPError(http.StatusNotFound, err)
+			}
+			c.Logger().Errorf("failed to lock questionnaire: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, err)
+		}
+		if !lockedQ.IsPublished {
+			return echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("unpublished questionnaire"))
+		}
+		if lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()) {
+			return echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("expired questionnaire"))
+		}
+
+		// 親ロック取得後に設問と制約を読み直し、同時編集による旧条件での検証通過を防ぐ
+		questions, err := q.IQuestion.GetQuestions(ctx, questionnaireID)
+		if err != nil {
+			c.Logger().Errorf("failed to get questions: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, err)
+		}
+
+		responseMetas, err := validateAndConvertResponseBody(
+			ctx, c, params.Body, params.IsDraft, questions,
+			q.IValidation, q.IOption, q.IScaleLabel,
+		)
+		if err != nil {
+			return err
+		}
+
 		responseID, err = q.InsertRespondent(ctx, userID, questionnaireID, null.NewTime(submittedAt, !params.IsDraft))
 		if err != nil {
+			if errors.Is(err, model.ErrDuplicatedAnswered) {
+				c.Logger().Infof("duplicated response rejected: %+v", err)
+				return echo.NewHTTPError(http.StatusConflict, "duplicated answer is not allowed")
+			}
 			c.Logger().Errorf("failed to insert respondant: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, err)
 		}
@@ -1502,6 +1252,10 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		return nil
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return res, httpErr
+		}
 		c.Logger().Errorf("failed to insert response: %+v", err)
 		return res, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to insert response: %w", err))
 	}

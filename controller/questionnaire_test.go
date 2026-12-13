@@ -5,6 +5,7 @@ package controller
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -4470,4 +4471,242 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 		require.NoError(t, err)
 		assert.Contains(t, string(rawDetail), `"options":[]`)
 	})
+}
+
+type countingTransaction struct {
+	model.ITransaction
+	calls int
+}
+
+func (c *countingTransaction) Do(ctx context.Context, opts *sql.TxOptions, fn func(context.Context) error) error {
+	c.calls++
+	return c.ITransaction.Do(ctx, opts, fn)
+}
+
+func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t *testing.T) {
+	setupSampleQuestionnaire()
+	txSpy := &countingTransaction{ITransaction: ITransaction}
+	respCtrl := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, txSpy)
+	qSpy := NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, txSpy, IRespondent, &recordingWebhook{}, nil, respCtrl, NewReminder())
+
+	invalidScaleNew := openapi.NewQuestion{Title: "bad scale"}
+	require.NoError(t, invalidScaleNew.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
+		QuestionType: openapi.QuestionSettingsScaleQuestionTypeScale,
+		MinValue:     10,
+		MaxValue:     1,
+	}))
+
+	invalidNumberNew := openapi.NewQuestion{Title: "bad number"}
+	minBound, maxBound := float64(10), float64(1)
+	require.NoError(t, invalidNumberNew.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
+		QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
+		MinValue:     &minBound,
+		MaxValue:     &maxBound,
+	}))
+
+	var unknownTypeNew openapi.NewQuestion
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"unknown","description":"","is_required":false,"question_type":"UnknownType"}`), &unknownTypeNew))
+
+	e := echo.New()
+	for _, tc := range []struct {
+		name     string
+		question openapi.NewQuestion
+	}{
+		{name: "invalid scale bounds", question: invalidScaleNew},
+		{name: "invalid number bounds", question: invalidNumberNew},
+		{name: "unknown question type", question: unknownTypeNew},
+	} {
+		t.Run("PostQuestionnaire/"+tc.name, func(t *testing.T) {
+			txSpy.calls = 0
+			params := openapi.PostQuestionnaireJSONRequestBody{
+				Admin:              sampleAdmin,
+				Description:        "desc",
+				ResponseViewableBy: openapi.Anyone,
+				Target:             sampleTarget,
+				Title:              "invalid question test",
+				Questions:          []openapi.NewQuestion{tc.question},
+			}
+			_, err := qSpy.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), params)
+			var httpErr *echo.HTTPError
+			require.ErrorAs(t, err, &httpErr)
+			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+			assert.Equal(t, 0, txSpy.calls)
+		})
+	}
+
+	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:              sampleAdmin,
+		Description:        "desc",
+		ResponseViewableBy: openapi.Anyone,
+		Target:             sampleTarget,
+		Title:              "valid before invalid edit",
+		Questions:          []openapi.NewQuestion{sampleQuestionSettingsText},
+	})
+	require.NoError(t, err)
+
+	invalidScaleEdit := openapi.Question{Title: "bad scale edit"}
+	require.NoError(t, invalidScaleEdit.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
+		QuestionType: openapi.QuestionSettingsScaleQuestionTypeScale,
+		MinValue:     5,
+		MaxValue:     2,
+	}))
+
+	invalidNumberEdit := openapi.Question{Title: "bad number edit"}
+	require.NoError(t, invalidNumberEdit.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
+		QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
+		MinValue:     &minBound,
+		MaxValue:     &maxBound,
+	}))
+
+	var unknownTypeEdit openapi.Question
+	require.NoError(t, json.Unmarshal([]byte(`{"title":"unknown","description":"","is_required":false,"question_type":"UnknownType"}`), &unknownTypeEdit))
+
+	for _, tc := range []struct {
+		name     string
+		question openapi.Question
+	}{
+		{name: "invalid scale bounds", question: invalidScaleEdit},
+		{name: "invalid number bounds", question: invalidNumberEdit},
+		{name: "unknown question type", question: unknownTypeEdit},
+	} {
+		t.Run("EditQuestionnaire/"+tc.name, func(t *testing.T) {
+			txSpy.calls = 0
+			params := openapi.EditQuestionnaireJSONRequestBody{
+				Description:        "desc",
+				ResponseViewableBy: openapi.Anyone,
+				Title:              "still valid title",
+				Questions:          []openapi.Question{tc.question},
+			}
+			err := qSpy.EditQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()), created.QuestionnaireId, params)
+			var httpErr *echo.HTTPError
+			require.ErrorAs(t, err, &httpErr)
+			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+			assert.Equal(t, 0, txSpy.calls)
+		})
+	}
+}
+
+func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
+	setupSampleQuestionnaire()
+	e := echo.New()
+	textQ := openapi.NewQuestion{Title: "Required Text", IsRequired: true}
+	require.NoError(t, textQ.FromQuestionSettingsText(openapi.QuestionSettingsText{
+		QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
+	}))
+
+	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:                    sampleAdmin,
+		Description:              "desc",
+		IsPublished:              true,
+		IsDuplicateAnswerAllowed: false,
+		ResponseViewableBy:       openapi.Anyone,
+		Target:                   sampleTarget,
+		Title:                    "whitespace & duplicate policy test",
+		Questions:                []openapi.NewQuestion{textQ},
+	})
+	require.NoError(t, err)
+	require.Len(t, created.Questions, 1)
+	questionID := *created.Questions[0].QuestionId
+
+	wsBody := openapi.NewResponseBody{QuestionId: questionID}
+	require.NoError(t, wsBody.FromResponseBodyText(openapi.ResponseBodyText{
+		QuestionType: "Text",
+		Answer:       "   \t ",
+	}))
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{wsBody},
+		},
+		userOne,
+	)
+	var httpErr *echo.HTTPError
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+
+	validBody := openapi.NewResponseBody{QuestionId: questionID}
+	require.NoError(t, validBody.FromResponseBodyText(openapi.ResponseBodyText{
+		QuestionType: "Text",
+		Answer:       "valid answer",
+	}))
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{validBody},
+		},
+		userOne,
+	)
+	require.NoError(t, err)
+
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{validBody},
+		},
+		userOne,
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusConflict, httpErr.Code)
+
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: true,
+			Body:    []openapi.NewResponseBody{validBody},
+		},
+		userTwo,
+	)
+	require.NoError(t, err)
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{validBody},
+		},
+		userTwo,
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusConflict, httpErr.Code)
+
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{wsBody, validBody},
+		},
+		userThree,
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+
+	unpub, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:              sampleAdmin,
+		Description:        "desc",
+		IsPublished:        false,
+		ResponseViewableBy: openapi.Anyone,
+		Target:             sampleTarget,
+		Title:              "unpublished post response rejected",
+		Questions:          []openapi.NewQuestion{textQ},
+	})
+	require.NoError(t, err)
+	_, err = q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		unpub.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: true,
+			Body:    []openapi.NewResponseBody{},
+		},
+		userOne,
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusUnprocessableEntity, httpErr.Code)
 }

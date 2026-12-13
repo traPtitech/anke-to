@@ -419,14 +419,19 @@ func respondentDetail2Response(ctx echo.Context, respondentDetail model.Responde
 	return respondentDetail2ResponseWithMetadata(ctx, respondentDetail, respondent, isAnonymous)
 }
 
-func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []model.Questions) ([]*model.ResponseMeta, error) {
+func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []model.Questions, optionsByQuestion map[int][]model.Options) ([]*model.ResponseMeta, error) {
 	res := []*model.ResponseMeta{}
 
-	var questionIDMap = make(map[int]int, len(questions))
+	questionIDMap := make(map[int]int, len(questions))
 	for i, question := range questions {
 		questionIDMap[question.ID] = i
 	}
+	seenQuestionIDs := make(map[int]bool, len(body))
 	for _, b := range body {
+		if seenQuestionIDs[b.QuestionId] {
+			return nil, fmt.Errorf("duplicate question_id: %d", b.QuestionId)
+		}
+		seenQuestionIDs[b.QuestionId] = true
 		i, ok := questionIDMap[b.QuestionId]
 		if !ok {
 			return nil, errors.New("question not found")
@@ -464,10 +469,7 @@ func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []mode
 			if err != nil {
 				return nil, err
 			}
-			options, err := model.NewOption().GetOptions(context.Background(), []int{questions[i].ID})
-			if err != nil {
-				return nil, err
-			}
+			options := optionsByQuestion[questions[i].ID]
 			isOptionExists := false
 			for _, option := range options {
 				if option.Body == bSingleChoice.Answer {
@@ -487,10 +489,7 @@ func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []mode
 			if err != nil {
 				return nil, err
 			}
-			options, err := model.NewOption().GetOptions(context.Background(), []int{questions[i].ID})
-			if err != nil {
-				return nil, err
-			}
+			options := optionsByQuestion[questions[i].ID]
 			if len(bMultipleChoices.Answer) == 0 {
 				return nil, errors.New("no multiple choice answers provided")
 			}
