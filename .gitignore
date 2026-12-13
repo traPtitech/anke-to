@@ -21,12 +21,13 @@ tmp
 /Godeps/
 
 # app
-anke-to
-main
+/anke-to
+/main
 mock_*
 
 .env
 *.png
+!/client/**/*.png
 
 # End of https://www.gitignore.io/api/go
 

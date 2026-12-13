@@ -20,7 +20,7 @@
     "stylelint": "stylelint --cache --cache-location .cache/stylelint/.stylelintcache --cache-strategy content \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
     "stylelint:fix": "stylelint --fix \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
     "test": "vitest run",
-    "openapi:anke-to": "openapi-typescript https://raw.githubusercontent.com/traPtitech/anke-to/main/docs/swagger/swagger.yaml --output ./composables/type-fetch/anke-to/openapi.ts"
+    "openapi:anke-to": "openapi-typescript ../docs/swagger/swagger.yaml --output ./composables/type-fetch/anke-to/openapi.ts && prettier --write ./composables/type-fetch/anke-to/openapi.ts"
   },
   "devDependencies": {
     "@nuxt/devtools": "3.4.2",

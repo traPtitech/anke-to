@@ -1,4 +1,6 @@
-# anke-to v3 UI
+# anke-to クライアント
+
+anke-to のフロントエンドです。以下のコマンドはすべてこの `client/` ディレクトリで実行します。
 
 ## 開発者ガイド
 
@@ -50,10 +52,17 @@ pnpm start
 - `chore`: ビルドプロセスの変更、または文書生成などの補助ツールやライブラリの変更
 - `wip`: 作業中のコミット
 
+### API の型
+
+`composables/type-fetch/anke-to/openapi.ts` に、リポジトリ直下の `docs/swagger/swagger.yaml` から生成した型があります。API 定義を変えたら次で再生成してください。
+
+```
+pnpm openapi:anke-to
+```
+
 ### ブランチ運用
 
-- `main` -> メインのブランチ
-  - 自動でステージング環境にデプロイされる (ようにしたい)
+- `main` -> メインのブランチ (サーバーと共通)
 - `feat/some-feature` -> 機能開発用のブランチ (`some-feature`のところは適宜書き換え)
   - `main` から切って、開発が終わったら `main` にマージする
 

@@ -6,6 +6,14 @@
 
 部内アンケートシステム
 
+## リポジトリ構成
+
+| ディレクトリ | 内容 |
+| --- | --- |
+| `/` | サーバー (Go) |
+| `client/` | フロントエンド (Nuxt)。旧 [anke-to-v3-UI](https://github.com/traPtitech/anke-to-v3-UI) を履歴ごと統合したもの |
+| `docs/swagger/` | API 定義 (OpenAPI)。サーバーとクライアントの両方がここから型を生成する |
+
 ## 開発
 https://wiki.trapti.tech/SysAd/docs/anke-to/development
 ### サーバーサイド
@@ -22,6 +30,25 @@ make dev
 ```
 make test
 ```
+### クライアント
+Node.js v24 と pnpm (Corepack) が必要です。詳しくは [client/README.md](client/README.md) を参照してください。
+```
+cd client
+corepack enable
+pnpm install
+pnpm dev
+```
+### コード生成
+`docs/swagger/swagger.yaml` を変更したら、リポジトリ直下で次を実行してサーバーとクライアントの生成コードをまとめて更新してください (どちらも CI で差分を検査します)。
+```
+make generate          # 両方
+make generate-server   # Go (oapi-codegen, wire) のみ
+make generate-client   # TypeScript の型のみ (client/ で pnpm openapi:anke-to と同じ)
+```
+
+### リリース
+`v*.*.*` タグを打つと、サーバー (`ghcr.io/traptitech/anke-to`) とクライアント (`ghcr.io/traptitech/anke-to-ui`) の両方のイメージがビルドされます。`main` への push では、変更のあった側のイメージだけが `latest` として更新されます。
+
 注意：本サービスはユーザー認証機能を持ちません。リバースプロキシなどを利用して、外部の認証サービスで取得したユーザーIDをHTTPヘッダーのX-Forwarded-UserにユーザーIDを設定した上で、本サービスにリクエストを転送してください
 
 ## 必要な環境変数
