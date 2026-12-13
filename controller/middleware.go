@@ -8,6 +8,7 @@ import (
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 )
 
@@ -145,8 +146,12 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 			c.Logger().Errorf("failed to get questionnaire read privilege info: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire read privilege info: %w", err))
 		}
-		if !questionnaire.IsPublished {
-			return c.String(http.StatusForbidden, "The questionnaire is not published.")
+		decision := domain.AuthorizeQuestionnaireRead(
+			domain.QuestionnaireAccess{IsPublished: questionnaire.IsPublished},
+			domain.ActorRole{UserID: userID, IsAdmin: isAdmin},
+		)
+		if decision != domain.DecisionAllowed {
+			return c.String(decision.HTTPStatus(), "The questionnaire is not published.")
 		}
 
 		c.Set(questionnaireIDKey, questionnaireID)
@@ -235,8 +240,32 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 				c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
 				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
 			}
-			if !privilegeInfo.IsPublished && !privilegeInfo.IsAdministrator {
-				return c.String(http.StatusForbidden, "You do not have permission to view this response.")
+			viewableBy, err := domain.ParseDBResSharedTo(privilegeInfo.ResSharedTo)
+			if err != nil {
+				c.Logger().Errorf("failed to check response read privilege: %+v", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+			}
+			decision, err := domain.AuthorizeResponseRead(
+				domain.QuestionnaireAccess{
+					IsPublished:        privilegeInfo.IsPublished,
+					ResponseViewableBy: viewableBy,
+				},
+				domain.ResponseAccess{
+					IsSubmitted: respondent.SubmittedAt.Valid,
+					IsOwner:     true,
+				},
+				domain.ActorRole{
+					UserID:               userID,
+					IsAdmin:              privilegeInfo.IsAdministrator,
+					HasSubmittedResponse: privilegeInfo.IsRespondent,
+				},
+			)
+			if err != nil {
+				c.Logger().Errorf("failed to check response read privilege: %+v", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+			}
+			if decision != domain.DecisionAllowed {
+				return c.String(decision.HTTPStatus(), "You do not have permission to view this response.")
 			}
 			return next(c)
 		}
@@ -311,13 +340,18 @@ func (m *Middleware) RespondentAuthenticate(next echo.HandlerFunc) echo.HandlerF
 			c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
 		}
-		if !privilegeInfo.IsPublished && !privilegeInfo.IsAdministrator {
+		decision := domain.AuthorizeResponseMutation(
+			domain.QuestionnaireAccess{IsPublished: privilegeInfo.IsPublished},
+			domain.ResponseAccess{IsOwner: respondent.UserTraqid == userID},
+			domain.ActorRole{UserID: userID, IsAdmin: privilegeInfo.IsAdministrator},
+		)
+		switch decision.HTTPStatus() {
+		case http.StatusForbidden:
+			if respondent.UserTraqid != userID {
+				return c.String(http.StatusForbidden, "You are not a respondent of this response.")
+			}
 			return c.String(http.StatusForbidden, "You do not have permission to access this response.")
-		}
-		if respondent.UserTraqid != userID {
-			return c.String(http.StatusForbidden, "You are not a respondent of this response.")
-		}
-		if !privilegeInfo.IsPublished {
+		case http.StatusMethodNotAllowed:
 			return echo.NewHTTPError(http.StatusMethodNotAllowed, "The questionnaire is not published.")
 		}
 
@@ -390,23 +424,22 @@ func (m *Middleware) GetUserID(c echo.Context) (string, error) {
 }
 
 func checkResponseReadPrivilege(responseReadPrivilegeInfo *model.ResponseReadPrivilegeInfo) (bool, error) {
-	if !responseReadPrivilegeInfo.IsPublished && !responseReadPrivilegeInfo.IsAdministrator {
-		switch responseReadPrivilegeInfo.ResSharedTo {
-		case "administrators", "respondents", "public":
-			return false, nil
-		default:
-			return false, errors.New("invalid resSharedTo")
-		}
+	viewableBy, err := domain.ParseDBResSharedTo(responseReadPrivilegeInfo.ResSharedTo)
+	if err != nil {
+		return false, err
 	}
-
-	switch responseReadPrivilegeInfo.ResSharedTo {
-	case "administrators":
-		return responseReadPrivilegeInfo.IsAdministrator, nil
-	case "respondents":
-		return responseReadPrivilegeInfo.IsAdministrator || responseReadPrivilegeInfo.IsRespondent, nil
-	case "public":
-		return true, nil
+	decision, err := domain.AuthorizeResultRead(
+		domain.QuestionnaireAccess{
+			IsPublished:        responseReadPrivilegeInfo.IsPublished,
+			ResponseViewableBy: viewableBy,
+		},
+		domain.ActorRole{
+			IsAdmin:              responseReadPrivilegeInfo.IsAdministrator,
+			HasSubmittedResponse: responseReadPrivilegeInfo.IsRespondent,
+		},
+	)
+	if err != nil {
+		return false, err
 	}
-
-	return false, errors.New("invalid resSharedTo")
+	return decision == domain.DecisionAllowed, nil
 }

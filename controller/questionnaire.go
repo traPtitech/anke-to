@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/traq"
@@ -483,6 +484,10 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		c.Logger().Errorf("no administrators")
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "no administrators")
 	}
+	if decision := domain.ValidateAdministrators(allAdminUsers); decision != domain.DecisionAllowed {
+		c.Logger().Errorf("invalid administrators: %v", allAdminUsers)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(decision.HTTPStatus(), "invalid administrator: traP cannot be an administrator")
+	}
 	var targetGroupNames, adminGroupNames []string
 	if params.IsPublished {
 		targetGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, params.Target.Groups)
@@ -611,7 +616,8 @@ func (q *Questionnaire) GetQuestionnaire(ctx echo.Context, questionnaireID int) 
 }
 
 func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, params openapi.EditQuestionnaireJSONRequestBody) error {
-	questionnaireBeforeEdit, targetsBeforeEdit, _, targetGroupsBeforeEdit, adminsBeforeEdit, _, adminGroupsBeforeEdit, _, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+	reqCtx := c.Request().Context()
+	questionnaireBeforeEdit, targetsBeforeEdit, _, targetGroupsBeforeEdit, adminsBeforeEdit, _, adminGroupsBeforeEdit, _, err := q.GetQuestionnaireInfo(reqCtx, questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			return echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
@@ -620,15 +626,38 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info before edit")
 	}
 
+	allTargetUsers := targetsBeforeEdit
+	targetGroupIDs := targetGroupsBeforeEdit
+	allAdminUsers := adminsBeforeEdit
+	adminGroupIDs := adminGroupsBeforeEdit
+
+	// 仕様どおり匿名設定変更 (405) より先に管理者指定の妥当性 (400) を検証する
+	if params.Admin != nil {
+		allAdminUsers, err = rollOutUsersAndGroups(traq.WithBypassCache(reqCtx), q.TraqClient, params.Admin.Users, params.Admin.Groups)
+		if err != nil {
+			c.Logger().Errorf("failed to roll out administrators: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
+		}
+		if len(allAdminUsers) == 0 {
+			c.Logger().Errorf("no administrators")
+			return echo.NewHTTPError(http.StatusBadRequest, "no administrators")
+		}
+		if decision := domain.ValidateAdministrators(allAdminUsers); decision != domain.DecisionAllowed {
+			c.Logger().Errorf("invalid administrators: %v", allAdminUsers)
+			return echo.NewHTTPError(decision.HTTPStatus(), "invalid administrator: traP cannot be an administrator")
+		}
+		adminGroupIDs = params.Admin.Groups
+	}
+
 	// unable to change the questionnaire from anonymous to non-anonymous
-	isAnonymous, err := q.GetResponseIsAnonymousByQuestionnaireID(c.Request().Context(), questionnaireID)
+	isAnonymous, err := q.GetResponseIsAnonymousByQuestionnaireID(reqCtx, questionnaireID)
 	if err != nil {
 		c.Logger().Errorf("failed to get anonymous info: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get anonymous info")
 	}
-	if isAnonymous && !params.IsAnonymous {
+	if decision := domain.AuthorizeAnonymityChange(isAnonymous, params.IsAnonymous); decision != domain.DecisionAllowed {
 		c.Logger().Info("unable to change the questionnaire from anonymous to non-anonymous")
-		return echo.NewHTTPError(http.StatusMethodNotAllowed, "unable to change the questionnaire from anonymous to non-anonymous")
+		return echo.NewHTTPError(decision.HTTPStatus(), "unable to change the questionnaire from anonymous to non-anonymous")
 	}
 
 	responseDueDateTime := null.Time{}
@@ -651,12 +680,6 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		return err
 	}
 
-	reqCtx := c.Request().Context()
-	allTargetUsers := targetsBeforeEdit
-	targetGroupIDs := targetGroupsBeforeEdit
-	allAdminUsers := adminsBeforeEdit
-	adminGroupIDs := adminGroupsBeforeEdit
-
 	if params.Target != nil {
 		allTargetUsers, err = rollOutUsersAndGroups(reqCtx, q.TraqClient, params.Target.Users, params.Target.Groups)
 		if err != nil {
@@ -664,18 +687,6 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			return echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
 		}
 		targetGroupIDs = params.Target.Groups
-	}
-	if params.Admin != nil {
-		allAdminUsers, err = rollOutUsersAndGroups(traq.WithBypassCache(reqCtx), q.TraqClient, params.Admin.Users, params.Admin.Groups)
-		if err != nil {
-			c.Logger().Errorf("failed to roll out administrators: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
-		}
-		if len(allAdminUsers) == 0 {
-			c.Logger().Errorf("no administrators")
-			return echo.NewHTTPError(http.StatusBadRequest, "no administrators")
-		}
-		adminGroupIDs = params.Admin.Groups
 	}
 
 	var targetGroupNames, adminGroupNames []string
@@ -704,9 +715,9 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			c.Logger().Errorf("failed to lock questionnaire: %+v", err)
 			return err
 		}
-		if lockedQuestionnaire.IsAnonymous && !params.IsAnonymous {
+		if decision := domain.AuthorizeAnonymityChange(lockedQuestionnaire.IsAnonymous, params.IsAnonymous); decision != domain.DecisionAllowed {
 			c.Logger().Info("unable to change the questionnaire from anonymous to non-anonymous")
-			return echo.NewHTTPError(http.StatusMethodNotAllowed, "unable to change the questionnaire from anonymous to non-anonymous")
+			return echo.NewHTTPError(decision.HTTPStatus(), "unable to change the questionnaire from anonymous to non-anonymous")
 		}
 
 		err = q.UpdateQuestionnaire(ctx, params.Title, params.Description, responseDueDateTime, convertResponseViewableBy(params.ResponseViewableBy), questionnaireID, params.IsPublished, params.IsAnonymous, params.IsDuplicateAnswerAllowed)
@@ -856,7 +867,7 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			}
 		}
 
-		shouldNotifyPublish = !lockedQuestionnaire.IsPublished && params.IsPublished
+		shouldNotifyPublish = domain.ShouldNotifyPublished(lockedQuestionnaire.IsPublished, params.IsPublished)
 
 		return nil
 	})
@@ -1038,7 +1049,7 @@ func (q *Questionnaire) CloseQuestionnaire(c echo.Context, questionnaireID int) 
 }
 
 func (q *Questionnaire) GetQuestionnaireMyRemindStatus(c echo.Context, questionnaireID int, userID string) (bool, error) {
-	_, _, _, _, _, _, _, _, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+	questionnaire, _, _, _, _, _, _, _, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			return false, echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
@@ -1047,25 +1058,17 @@ func (q *Questionnaire) GetQuestionnaireMyRemindStatus(c echo.Context, questionn
 		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
 	}
 
+	var overrides []model.ReminderTargets
 	reminderTarget, err := model.NewReminderTarget().GetReminderTarget(c.Request().Context(), questionnaireID, userID)
 	if err == nil {
-		return !reminderTarget.IsCanceled, nil
-	}
-	if err != nil && !errors.Is(err, model.ErrRecordNotFound) {
+		overrides = []model.ReminderTargets{*reminderTarget}
+	} else if !errors.Is(err, model.ErrRecordNotFound) {
 		c.Logger().Errorf("failed to get reminder target status: %+v", err)
 		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
 	}
 
-	status, err := q.GetTargetsCancelStatus(c.Request().Context(), questionnaireID, []string{userID})
-	if err != nil {
-		if errors.Is(err, model.ErrTargetNotFound) {
-			return false, nil
-		}
-		c.Logger().Errorf("failed to check remind status: %+v", err)
-		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
-	}
-
-	return !status[0].IsCanceled, nil
+	targetUsers, enabledUsers, disabledUsers := classifyReminderOverrides(questionnaire.Targets, overrides)
+	return domain.IsRemindEnabledForUser(userID, targetUsers, enabledUsers, disabledUsers), nil
 }
 
 func (q *Questionnaire) EditQuestionnaireMyRemindStatus(c echo.Context, questionnaireID int, userID string, isRemindEnabled bool) error {
@@ -1172,8 +1175,11 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
 		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
 	}
-	if !privInfo.IsPublished {
-		return res, echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("unpublished questionnaire"))
+	if decision := domain.AuthorizeResponseCreate(
+		domain.QuestionnaireAccess{IsPublished: privInfo.IsPublished},
+		domain.ActorRole{UserID: userID, IsAdmin: true},
+	); decision != domain.DecisionCreated {
+		return res, echo.NewHTTPError(decision.HTTPStatus(), errors.New("unpublished questionnaire"))
 	}
 
 	limit, err := q.GetQuestionnaireLimit(c.Request().Context(), questionnaireID)
@@ -1186,10 +1192,15 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
 	}
 
-	// 回答期限を過ぎていたらエラー
-	if limit.Valid && limit.Time.Before(time.Now()) {
+	if decision := domain.AuthorizeResponseCreate(
+		domain.QuestionnaireAccess{
+			IsPublished: true,
+			IsDueOver:   limit.Valid && limit.Time.Before(time.Now()),
+		},
+		domain.ActorRole{UserID: userID, IsAdmin: true},
+	); decision != domain.DecisionCreated {
 		c.Logger().Info("expired questionnaire")
-		return res, echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("expired questionnaire"))
+		return res, echo.NewHTTPError(decision.HTTPStatus(), errors.New("expired questionnaire"))
 	}
 
 	var submittedAt time.Time
@@ -1209,11 +1220,17 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 			c.Logger().Errorf("failed to lock questionnaire: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, err)
 		}
-		if !lockedQ.IsPublished {
-			return echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("unpublished questionnaire"))
-		}
-		if lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()) {
-			return echo.NewHTTPError(http.StatusUnprocessableEntity, errors.New("expired questionnaire"))
+		if decision := domain.AuthorizeResponseCreate(
+			domain.QuestionnaireAccess{
+				IsPublished: lockedQ.IsPublished,
+				IsDueOver:   lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()),
+			},
+			domain.ActorRole{UserID: userID, IsAdmin: true},
+		); decision != domain.DecisionCreated {
+			if !lockedQ.IsPublished {
+				return echo.NewHTTPError(decision.HTTPStatus(), errors.New("unpublished questionnaire"))
+			}
+			return echo.NewHTTPError(decision.HTTPStatus(), errors.New("expired questionnaire"))
 		}
 
 		// 親ロック取得後に設問と制約を読み直し、同時編集による旧条件での検証通過を防ぐ
