@@ -851,3 +851,109 @@ func TestCheckNumberValid(t *testing.T) {
 		}
 	}
 }
+
+func TestCheckTextValidationMaxLengthAndBackfill(t *testing.T) {
+	t.Run("max_length validation", func(t *testing.T) {
+		t.Parallel()
+
+		assert.NoError(t, validationImpl.CheckTextValidation(Validations{
+			MaxLength: null.NewInt(1500, true),
+		}, strings.Repeat("あ", 1500)))
+
+		assert.NoError(t, validationImpl.CheckTextValidation(Validations{
+			MaxLength: null.NewInt(5, true),
+		}, "😀\nあいう"))
+
+		err := validationImpl.CheckTextValidation(Validations{
+			MaxLength: null.NewInt(5, true),
+		}, "😀\nあいうえ")
+		assert.ErrorIs(t, err, ErrTextMatching)
+
+		assert.NoError(t, validationImpl.CheckTextValidation(Validations{
+			MaxLength: null.NewInt(5, true),
+		}, ""))
+
+		err = validationImpl.CheckTextValidation(Validations{
+			MaxLength: null.NewInt(0, true),
+		}, "a")
+		assert.ErrorIs(t, err, ErrTextMatching)
+
+		assert.NoError(t, validationImpl.CheckTextValidation(Validations{
+			RegexPattern: "^.{0,1200}$",
+		}, strings.Repeat("a\n", 600)))
+		err = validationImpl.CheckTextValidation(Validations{
+			RegexPattern: "^.{0,1200}$",
+		}, strings.Repeat("a", 1201))
+		assert.ErrorIs(t, err, ErrTextMatching)
+
+		assert.NoError(t, validationImpl.CheckTextValidation(Validations{
+			MaxLength:    null.NewInt(5, true),
+			RegexPattern: "^[a-z]+$",
+		}, "abc"))
+		err = validationImpl.CheckTextValidation(Validations{
+			MaxLength:    null.NewInt(5, true),
+			RegexPattern: "^[a-z]+$",
+		}, "ABC")
+		assert.ErrorIs(t, err, ErrTextMatching)
+	})
+
+	t.Run("update and backfill legacy ^.{0,N}$ rows", func(t *testing.T) {
+		ctx := context.Background()
+		questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "max_length migration test", "", null.NewTime(time.Now(), false), "public", true, false, true)
+		require.NoError(t, err)
+
+		qLegacy, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "legacy", "", false)
+		require.NoError(t, err)
+		qCustom, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 2, "Text", "custom", "", false)
+		require.NoError(t, err)
+		qZero, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 3, "Text", "zero", "", false)
+		require.NoError(t, err)
+		qOverflow, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 4, "Text", "overflow", "", false)
+		require.NoError(t, err)
+		qHugeOverflow, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 5, "Text", "huge", "", false)
+		require.NoError(t, err)
+
+		require.NoError(t, validationImpl.InsertValidation(ctx, qLegacy, Validations{RegexPattern: "^.{0,1200}$"}))
+		require.NoError(t, validationImpl.InsertValidation(ctx, qCustom, Validations{RegexPattern: "^[a-z]+$"}))
+		require.NoError(t, validationImpl.InsertValidation(ctx, qZero, Validations{RegexPattern: "^.{0,0}$"}))
+		require.NoError(t, validationImpl.InsertValidation(ctx, qOverflow, Validations{RegexPattern: "^.{0,2147483648}$"}))
+		require.NoError(t, validationImpl.InsertValidation(ctx, qHugeOverflow, Validations{RegexPattern: "^.{0,999999999999999999999999999999}$"}))
+
+		migration := migrationValidationMaxLength()
+		require.NoError(t, migration.Migrate(db.Session(&gorm.Session{NewDB: true})))
+		require.NoError(t, migration.Migrate(db.Session(&gorm.Session{NewDB: true})))
+
+		got, err := validationImpl.GetValidations(ctx, []int{qLegacy, qCustom, qZero, qOverflow, qHugeOverflow})
+		require.NoError(t, err)
+		byQ := make(map[int]Validations, len(got))
+		for _, v := range got {
+			byQ[v.QuestionID] = v
+		}
+
+		assert.Equal(t, null.NewInt(1200, true), byQ[qLegacy].MaxLength)
+		assert.Equal(t, "^.{0,1200}$", byQ[qLegacy].RegexPattern)
+
+		assert.False(t, byQ[qCustom].MaxLength.Valid)
+		assert.Equal(t, "^[a-z]+$", byQ[qCustom].RegexPattern)
+
+		assert.False(t, byQ[qZero].MaxLength.Valid)
+		assert.Equal(t, "^.{0,0}$", byQ[qZero].RegexPattern)
+
+		assert.False(t, byQ[qOverflow].MaxLength.Valid)
+		assert.False(t, byQ[qHugeOverflow].MaxLength.Valid)
+
+		require.NoError(t, validationImpl.UpdateValidation(ctx, qLegacy, Validations{MaxLength: null.NewInt(0, false)}))
+		cleared, err := validationImpl.GetValidations(ctx, []int{qLegacy})
+		require.NoError(t, err)
+		require.Len(t, cleared, 1)
+		assert.False(t, cleared[0].MaxLength.Valid)
+		assert.Equal(t, "", cleared[0].RegexPattern)
+
+		drifted := Validations{MaxLength: null.NewInt(100, true), RegexPattern: "^.{0,200}$"}
+		effectiveLen, ok := EffectiveMaxLength(drifted)
+		assert.True(t, ok)
+		assert.Equal(t, 200, effectiveLen)
+		assert.NoError(t, validationImpl.CheckTextValidation(drifted, strings.Repeat("あ", 150)))
+		assert.ErrorIs(t, validationImpl.CheckTextValidation(drifted, strings.Repeat("あ", 201)), ErrTextMatching)
+	})
+}

@@ -4197,3 +4197,195 @@ func TestCreateMessagesFromTargets(t *testing.T) {
 		})
 	}
 }
+
+func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
+	t.Parallel()
+
+	e := echo.New()
+	setupSampleQuestionnaire()
+
+	makeRequest := func(textMax *int, textLongMax *int) openapi.PostQuestionnaireJSONRequestBody {
+		qText := openapi.NewQuestion{Title: "短文", IsRequired: false}
+		require.NoError(t, qText.FromQuestionSettingsText(openapi.QuestionSettingsText{
+			QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
+			MaxLength:    textMax,
+		}))
+		qLong := openapi.NewQuestion{Title: "長文", IsRequired: false}
+		require.NoError(t, qLong.FromQuestionSettingsTextLong(openapi.QuestionSettingsTextLong{
+			QuestionType: openapi.QuestionSettingsTextLongQuestionTypeTextLong,
+			MaxLength:    textLongMax,
+		}))
+		return openapi.PostQuestionnaireJSONRequestBody{
+			Title:                    "max_length検証",
+			Description:              "desc",
+			Admin:                    openapi.UsersAndGroups{Users: []string{userOne}, Groups: []uuid.UUID{}},
+			Target:                   openapi.UsersAndGroups{Users: []string{}, Groups: []uuid.UUID{}},
+			Questions:                []openapi.NewQuestion{qText, qLong},
+			ResponseViewableBy:       openapi.Admins,
+			IsPublished:              false,
+			IsAnonymous:              false,
+			IsDuplicateAnswerAllowed: false,
+		}
+	}
+
+	t.Run("rejects max_length <= 0 or > MaxInt32 with 400 on create", func(t *testing.T) {
+		zero := 0
+		neg := -5
+		overInt32 := 2147483648
+		for _, bad := range []*int{&zero, &neg, &overInt32} {
+			reqBody := makeRequest(bad, nil)
+			body, err := json.Marshal(reqBody)
+			require.NoError(t, err)
+			req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			ctx := e.NewContext(req, httptest.NewRecorder())
+
+			_, err = q.PostQuestionnaire(ctx, reqBody)
+			var httpErr *echo.HTTPError
+			require.ErrorAs(t, err, &httpErr)
+			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+		}
+	})
+
+	t.Run("restores max_length > 1000, rejects <= 0 or > MaxInt32 on edit, and preserves custom regex", func(t *testing.T) {
+		textMax := 1200
+		longMax := 2500
+		createBody := makeRequest(&textMax, &longMax)
+		body, err := json.Marshal(createBody)
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		ctx := e.NewContext(req, httptest.NewRecorder())
+
+		detail, err := q.PostQuestionnaire(ctx, createBody)
+		require.NoError(t, err)
+		require.Len(t, detail.Questions, 2)
+
+		textSettings, err := detail.Questions[0].AsQuestionSettingsText()
+		require.NoError(t, err)
+		require.NotNil(t, textSettings.MaxLength)
+		assert.Equal(t, 1200, *textSettings.MaxLength)
+
+		longSettings, err := detail.Questions[1].AsQuestionSettingsTextLong()
+		require.NoError(t, err)
+		require.NotNil(t, longSettings.MaxLength)
+		assert.Equal(t, 2500, *longSettings.MaxLength)
+
+		q0ID := *detail.Questions[0].QuestionId
+		require.NoError(t, model.NewValidation().UpdateValidation(t.Context(), q0ID, model.Validations{
+			RegexPattern: "^[a-z]+$",
+			MaxLength:    null.NewInt(1200, true),
+		}))
+
+		newMax := 50
+		var updatedText openapi.Question
+		require.NoError(t, updatedText.FromQuestionSettingsText(openapi.QuestionSettingsText{
+			QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
+			MaxLength:    &newMax,
+		}))
+		updatedText.QuestionId = &q0ID
+		updatedText.Title = "短文"
+
+		editOK := openapi.EditQuestionnaireJSONRequestBody{
+			Title:                    "max_length検証",
+			Description:              "desc",
+			Questions:                []openapi.Question{updatedText, detail.Questions[1]},
+			ResponseViewableBy:       openapi.Admins,
+			IsPublished:              false,
+			IsAnonymous:              false,
+			IsDuplicateAnswerAllowed: false,
+		}
+		editOKJSON, err := json.Marshal(editOK)
+		require.NoError(t, err)
+		editOKReq := httptest.NewRequest(http.MethodPatch, "/questionnaires", bytes.NewReader(editOKJSON))
+		editOKReq.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		require.NoError(t, q.EditQuestionnaire(e.NewContext(editOKReq, httptest.NewRecorder()), detail.QuestionnaireId, editOK))
+
+		gotVals, err := model.NewValidation().GetValidations(t.Context(), []int{q0ID})
+		require.NoError(t, err)
+		require.Len(t, gotVals, 1)
+		assert.Equal(t, "^[a-z]+$", gotVals[0].RegexPattern, "custom regex should be preserved across edit")
+		assert.Equal(t, null.NewInt(50, true), gotVals[0].MaxLength)
+
+		for _, badVal := range []int{0, 2147483648} {
+			v := badVal
+			var badText openapi.Question
+			require.NoError(t, badText.FromQuestionSettingsText(openapi.QuestionSettingsText{
+				QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
+				MaxLength:    &v,
+			}))
+			badText.QuestionId = detail.Questions[0].QuestionId
+			badText.Title = "短文"
+
+			editBody := openapi.EditQuestionnaireJSONRequestBody{
+				Title:                    "max_length検証",
+				Description:              "desc",
+				Questions:                []openapi.Question{badText},
+				ResponseViewableBy:       openapi.Admins,
+				IsPublished:              false,
+				IsAnonymous:              false,
+				IsDuplicateAnswerAllowed: false,
+			}
+			editJSON, err := json.Marshal(editBody)
+			require.NoError(t, err)
+			editReq := httptest.NewRequest(http.MethodPatch, "/questionnaires", bytes.NewReader(editJSON))
+			editReq.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			editCtx := e.NewContext(editReq, httptest.NewRecorder())
+
+			err = q.EditQuestionnaire(editCtx, detail.QuestionnaireId, editBody)
+			var httpErr *echo.HTTPError
+			require.ErrorAs(t, err, &httpErr)
+			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+		}
+	})
+
+	t.Run("number bounds round-trip and zero-option choice returns empty array", func(t *testing.T) {
+		minV := -2.5
+		maxV := 10.5
+		qNum := openapi.NewQuestion{Title: "数値", IsRequired: false}
+		require.NoError(t, qNum.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
+			QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
+			MinValue:     &minV,
+			MaxValue:     &maxV,
+		}))
+		qChoice := openapi.NewQuestion{Title: "選択肢なし", IsRequired: false}
+		require.NoError(t, qChoice.FromQuestionSettingsSingleChoice(openapi.QuestionSettingsSingleChoice{
+			QuestionType: openapi.QuestionSettingsSingleChoiceQuestionTypeSingleChoice,
+			Options:      []string{},
+		}))
+
+		reqBody := openapi.PostQuestionnaireJSONRequestBody{
+			Title:                    "数値と空選択肢",
+			Description:              "desc",
+			Admin:                    openapi.UsersAndGroups{Users: []string{userOne}, Groups: []uuid.UUID{}},
+			Target:                   openapi.UsersAndGroups{Users: []string{}, Groups: []uuid.UUID{}},
+			Questions:                []openapi.NewQuestion{qNum, qChoice},
+			ResponseViewableBy:       openapi.Admins,
+			IsPublished:              false,
+			IsAnonymous:              false,
+			IsDuplicateAnswerAllowed: false,
+		}
+		body, err := json.Marshal(reqBody)
+		require.NoError(t, err)
+		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		detail, err := q.PostQuestionnaire(e.NewContext(req, httptest.NewRecorder()), reqBody)
+		require.NoError(t, err)
+		require.Len(t, detail.Questions, 2)
+
+		numSettings, err := detail.Questions[0].AsQuestionSettingsNumber()
+		require.NoError(t, err)
+		require.NotNil(t, numSettings.MinValue)
+		require.NotNil(t, numSettings.MaxValue)
+		assert.Equal(t, -2.5, *numSettings.MinValue)
+		assert.Equal(t, 10.5, *numSettings.MaxValue)
+
+		choiceSettings, err := detail.Questions[1].AsQuestionSettingsSingleChoice()
+		require.NoError(t, err)
+		assert.NotNil(t, choiceSettings.Options)
+		assert.Empty(t, choiceSettings.Options)
+		rawDetail, err := json.Marshal(detail)
+		require.NoError(t, err)
+		assert.Contains(t, string(rawDetail), `"options":[]`)
+	})
+}

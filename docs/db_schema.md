@@ -120,6 +120,7 @@
 | regex_pattern | text    | YES  |      | _NULL_  |       | 正規表現           |
 | min_bound     | text    | YES  |      | _NULL_  |       | 数値の下界         |
 | max_bound     | text    | YES  |      | _NULL_  |       | 数値の上界         |
+| max_length    | int(11) | YES  |      | _NULL_  |       | 最大文字数         |
 
 ### targets
 
