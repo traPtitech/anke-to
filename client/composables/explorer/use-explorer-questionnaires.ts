@@ -2,7 +2,11 @@ import { getQueryValue } from '~/components/explorer/filter-query';
 import { setRouteQueryParams } from '~/components/explorer/filter-route';
 import type { ExplorerFilterPayload } from '~/components/explorer/filter-types';
 import { explorerQueryKeys } from './query-params';
-import { fetchQuestionnaires, type GetQuestionnairesOption } from '~/composables/type-fetch/anke-to/client';
+import {
+  explorerQuestionnairesKey,
+  fetchQuestionnaires,
+  type GetQuestionnairesOption,
+} from '~/composables/type-fetch/anke-to/client';
 
 export const EXPLORER_PAGE_SIZE = 20;
 
@@ -54,7 +58,7 @@ export const useExplorerQuestionnaires = ({
     pending,
     refresh,
   } = useAsyncData(
-    () => `/questionnaires/explorer?${JSON.stringify(apiQuery.value)}`,
+    () => explorerQuestionnairesKey(apiQuery.value),
     () => fetchQuestionnaires(apiQuery.value),
     { watch: [apiQuery] },
   );
