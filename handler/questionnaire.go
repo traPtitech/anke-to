@@ -37,6 +37,10 @@ func (h Handler) PostQuestionnaire(ctx echo.Context) error {
 
 	res, err := h.Questionnaire.PostQuestionnaire(ctx, params)
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return httpErr
+		}
 		ctx.Logger().Errorf("failed to post questionnaire: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to post questionnaire: %w", err))
 	}

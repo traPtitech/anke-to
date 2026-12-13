@@ -80,97 +80,148 @@ func createUsersAndGroups(users []string, groups uuid.UUIDs) openapi.UsersAndGro
 }
 
 func convertOptions(options []model.Options) openapi.QuestionSettingsSingleChoice {
-	res := openapi.QuestionSettingsSingleChoice{}
+	res := openapi.QuestionSettingsSingleChoice{
+		Options: make([]string, 0, len(options)),
+	}
 	for _, option := range options {
 		res.Options = append(res.Options, option.Body)
 	}
 	return res
 }
 
-func convertQuestions(questions []model.Questions) ([]openapi.Question, error) {
-	res := []openapi.Question{}
+func convertQuestions(ctx context.Context, questions []model.Questions) ([]openapi.Question, error) {
+	res := make([]openapi.Question, 0, len(questions))
+	if len(questions) == 0 {
+		return res, nil
+	}
+
+	questionIDs := make([]int, len(questions))
+	for i, question := range questions {
+		questionIDs[i] = question.ID
+	}
+
+	optionsList, err := model.NewOption().GetOptions(ctx, questionIDs)
+	if err != nil {
+		return nil, err
+	}
+	optionsByQuestionID := make(map[int][]model.Options)
+	for _, option := range optionsList {
+		optionsByQuestionID[option.QuestionID] = append(optionsByQuestionID[option.QuestionID], option)
+	}
+
+	scaleLabelsList, err := model.NewScaleLabel().GetScaleLabels(ctx, questionIDs)
+	if err != nil {
+		return nil, err
+	}
+	scaleLabelsByQuestionID := make(map[int]model.ScaleLabels, len(scaleLabelsList))
+	for _, scaleLabel := range scaleLabelsList {
+		scaleLabelsByQuestionID[scaleLabel.QuestionID] = scaleLabel
+	}
+
+	validationsList, err := model.NewValidation().GetValidations(ctx, questionIDs)
+	if err != nil {
+		return nil, err
+	}
+	validationsByQuestionID := make(map[int]model.Validations, len(validationsList))
+	for _, validation := range validationsList {
+		validationsByQuestionID[validation.QuestionID] = validation
+	}
+
 	for _, question := range questions {
+		createdAt := question.CreatedAt
+		questionID := question.ID
 		q := openapi.Question{
-			CreatedAt:   &question.CreatedAt,
+			CreatedAt:   &createdAt,
 			Title:       question.Body,
 			Description: question.Description,
 			IsRequired:  question.IsRequired,
-			QuestionId:  &question.ID,
+			QuestionId:  &questionID,
 		}
 		switch question.Type {
 		case "Text":
+			maxLength := resolveQuestionMaxLength(validationsByQuestionID, question.ID)
 			err := q.FromQuestionSettingsText(
 				openapi.QuestionSettingsText{
 					QuestionType: "Text",
+					MaxLength:    maxLength,
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
 		case "TextArea":
-			err := q.FromQuestionSettingsText(
-				openapi.QuestionSettingsText{
+			maxLength := resolveQuestionMaxLength(validationsByQuestionID, question.ID)
+			err := q.FromQuestionSettingsTextLong(
+				openapi.QuestionSettingsTextLong{
 					QuestionType: "TextLong",
+					MaxLength:    maxLength,
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
 		case "Number":
+			var minValue, maxValue *float64
+			if validation, ok := validationsByQuestionID[question.ID]; ok {
+				if validation.MinBound != "" {
+					v, err := strconv.ParseFloat(validation.MinBound, 64)
+					if err != nil {
+						return nil, fmt.Errorf("invalid min_bound for question %d: %w", question.ID, err)
+					}
+					minValue = &v
+				}
+				if validation.MaxBound != "" {
+					v, err := strconv.ParseFloat(validation.MaxBound, 64)
+					if err != nil {
+						return nil, fmt.Errorf("invalid max_bound for question %d: %w", question.ID, err)
+					}
+					maxValue = &v
+				}
+			}
 			err := q.FromQuestionSettingsNumber(
 				openapi.QuestionSettingsNumber{
 					QuestionType: "Number",
+					MinValue:     minValue,
+					MaxValue:     maxValue,
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
 		case "MultipleChoice":
-			var err error
-			question.Options, err = model.NewOption().GetOptions(context.Background(), []int{question.ID})
-			if err != nil {
-				return nil, err
-			}
 			err = q.FromQuestionSettingsSingleChoice(
 				openapi.QuestionSettingsSingleChoice{
 					QuestionType: "SingleChoice",
-					Options:      convertOptions(question.Options).Options,
+					Options:      convertOptions(optionsByQuestionID[question.ID]).Options,
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
 		case "Checkbox":
-			var err error
-			question.Options, err = model.NewOption().GetOptions(context.Background(), []int{question.ID})
-			if err != nil {
-				return nil, err
-			}
 			err = q.FromQuestionSettingsMultipleChoice(
 				openapi.QuestionSettingsMultipleChoice{
 					QuestionType: "MultipleChoice",
-					Options:      convertOptions(question.Options).Options,
+					Options:      convertOptions(optionsByQuestionID[question.ID]).Options,
 				},
 			)
 			if err != nil {
 				return nil, err
 			}
 		case "LinearScale":
-			var err error
-			question.ScaleLabels, err = model.NewScaleLabel().GetScaleLabels(context.Background(), []int{question.ID})
-			if err != nil {
-				return nil, err
-			}
-			if len(question.ScaleLabels) == 0 {
+			scaleLabel, ok := scaleLabelsByQuestionID[question.ID]
+			if !ok {
 				return nil, fmt.Errorf("scale label not found for question %d", question.ID)
 			}
+			minLabel := scaleLabel.ScaleLabelLeft
+			maxLabel := scaleLabel.ScaleLabelRight
 			err = q.FromQuestionSettingsScale(
 				openapi.QuestionSettingsScale{
 					QuestionType: "Scale",
-					MinLabel:     &question.ScaleLabels[0].ScaleLabelLeft,
-					MaxLabel:     &question.ScaleLabels[0].ScaleLabelRight,
-					MinValue:     question.ScaleLabels[0].ScaleMin,
-					MaxValue:     question.ScaleLabels[0].ScaleMax,
+					MinLabel:     &minLabel,
+					MaxLabel:     &maxLabel,
+					MinValue:     scaleLabel.ScaleMin,
+					MaxValue:     scaleLabel.ScaleMax,
 				},
 			)
 			if err != nil {
@@ -182,12 +233,12 @@ func convertQuestions(questions []model.Questions) ([]openapi.Question, error) {
 	return res, nil
 }
 
-func questionnaire2QuestionnaireDetail(questionnaires model.Questionnaires, admins []string, adminUsers []string, adminGroups []uuid.UUID, targets []string, targetUsers []string, targetGroups []uuid.UUID, respondents []string) (openapi.QuestionnaireDetail, error) {
-	questions, err := model.NewQuestion().GetQuestions(context.Background(), questionnaires.ID)
+func questionnaire2QuestionnaireDetail(ctx context.Context, questionnaires model.Questionnaires, admins []string, adminUsers []string, adminGroups []uuid.UUID, targets []string, targetUsers []string, targetGroups []uuid.UUID, respondents []string) (openapi.QuestionnaireDetail, error) {
+	questions, err := model.NewQuestion().GetQuestions(ctx, questionnaires.ID)
 	if err != nil {
 		return openapi.QuestionnaireDetail{}, err
 	}
-	questionsConverted, err := convertQuestions(questions)
+	questionsConverted, err := convertQuestions(ctx, questions)
 	if err != nil {
 		return openapi.QuestionnaireDetail{}, err
 	}
@@ -486,4 +537,15 @@ func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []mode
 		}
 	}
 	return res, nil
+}
+
+func resolveQuestionMaxLength(validationsByQuestionID map[int]model.Validations, questionID int) *int {
+	validation, ok := validationsByQuestionID[questionID]
+	if !ok {
+		return nil
+	}
+	if n, ok := model.EffectiveMaxLength(validation); ok {
+		return &n
+	}
+	return nil
 }

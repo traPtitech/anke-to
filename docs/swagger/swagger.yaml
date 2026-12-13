@@ -906,6 +906,8 @@ components:
           properties:
             max_length:
               type: integer
+              minimum: 1
+              maximum: 2147483647
     QuestionSettingsTextLong:
       allOf:
         - $ref: "#/components/schemas/QuestionTypeTextLong"
@@ -913,6 +915,8 @@ components:
           properties:
             max_length:
               type: integer
+              minimum: 1
+              maximum: 2147483647
     QuestionSettingsNumber:
       allOf:
         - $ref: "#/components/schemas/QuestionTypeNumber"

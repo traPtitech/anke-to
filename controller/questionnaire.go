@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -79,11 +80,18 @@ const (
 	MaxTitleLength = 1024
 )
 
-func maxLengthPattern(maxLength *int) string {
+func maxLengthToNullInt(maxLength *int) null.Int {
 	if maxLength == nil {
-		return ""
+		return null.NewInt(0, false)
 	}
-	return "^.{0," + strconv.Itoa(*maxLength) + "}$"
+	return null.NewInt(int64(*maxLength), true)
+}
+
+func validateMaxLength(maxLength *int) error {
+	if maxLength != nil && (*maxLength <= 0 || *maxLength > math.MaxInt32) {
+		return echo.NewHTTPError(http.StatusBadRequest, "invalid max_length")
+	}
+	return nil
 }
 
 func formatNumberBound(value *float64) string {
@@ -392,9 +400,13 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 					c.Logger().Errorf("failed to get question settings: %+v", err)
 					return errors.New("failed to get question settings")
 				}
+				if err := validateMaxLength(b.MaxLength); err != nil {
+					c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+					return err
+				}
 				err = q.IValidation.InsertValidation(ctx, questionID,
 					model.Validations{
-						RegexPattern: maxLengthPattern(b.MaxLength),
+						MaxLength: maxLengthToNullInt(b.MaxLength),
 					})
 				if err != nil {
 					c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -406,9 +418,13 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 					c.Logger().Errorf("failed to get question settings: %+v", err)
 					return errors.New("failed to get question settings")
 				}
+				if err := validateMaxLength(b.MaxLength); err != nil {
+					c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+					return err
+				}
 				err = q.IValidation.InsertValidation(ctx, questionID,
 					model.Validations{
-						RegexPattern: maxLengthPattern(b.MaxLength),
+						MaxLength: maxLengthToNullInt(b.MaxLength),
 					})
 				if err != nil {
 					c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -463,6 +479,10 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		return nil
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return openapi.QuestionnaireDetail{}, httpErr
+		}
 		c.Logger().Errorf("failed to create a questionnaire: %+v", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to create a questionnaire")
 	}
@@ -481,7 +501,7 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info")
 	}
 
-	questionnaireDetail, err := questionnaire2QuestionnaireDetail(*questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
+	questionnaireDetail, err := questionnaire2QuestionnaireDetail(c.Request().Context(), *questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
 	if err != nil {
 		c.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
@@ -493,7 +513,7 @@ func (q *Questionnaire) GetQuestionnaire(ctx echo.Context, questionnaireID int) 
 	if err != nil {
 		return openapi.QuestionnaireDetail{}, err
 	}
-	questionnaireDetail, err := questionnaire2QuestionnaireDetail(*questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
+	questionnaireDetail, err := questionnaire2QuestionnaireDetail(ctx.Request().Context(), *questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
 	if err != nil {
 		ctx.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
@@ -630,6 +650,29 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			}
 		}
 
+		existingQuestionIDs := make([]int, 0, len(params.Questions))
+		for _, question := range params.Questions {
+			if question.QuestionId != nil {
+				existingQuestionIDs = append(existingQuestionIDs, *question.QuestionId)
+			}
+		}
+		preservedRegexByQID := make(map[int]string, len(existingQuestionIDs))
+		if len(existingQuestionIDs) > 0 {
+			existingValidations, err := q.IValidation.GetValidations(ctx, existingQuestionIDs)
+			if err != nil {
+				c.Logger().Errorf("failed to get existing validations: %+v", err)
+				return err
+			}
+			for _, v := range existingValidations {
+				if v.RegexPattern == "" {
+					continue
+				}
+				if _, isLegacy := model.ParseLegacyMaxLengthRegex(v.RegexPattern); !isLegacy {
+					preservedRegexByQID[v.QuestionID] = v.RegexPattern
+				}
+			}
+		}
+
 		var ifQuestionExist = make(map[int]bool)
 		for questoinNum, question := range params.Questions {
 			b, err := question.MarshalJSON()
@@ -740,9 +783,13 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 						c.Logger().Errorf("failed to get question settings: %+v", err)
 						return errors.New("failed to get question settings")
 					}
+					if err := validateMaxLength(b.MaxLength); err != nil {
+						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+						return err
+					}
 					err = q.IValidation.InsertValidation(ctx, questionID,
 						model.Validations{
-							RegexPattern: maxLengthPattern(b.MaxLength),
+							MaxLength: maxLengthToNullInt(b.MaxLength),
 						})
 					if err != nil {
 						c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -754,9 +801,13 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 						c.Logger().Errorf("failed to get question settings: %+v", err)
 						return errors.New("failed to get question settings")
 					}
+					if err := validateMaxLength(b.MaxLength); err != nil {
+						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+						return err
+					}
 					err = q.IValidation.InsertValidation(ctx, questionID,
 						model.Validations{
-							RegexPattern: maxLengthPattern(b.MaxLength),
+							MaxLength: maxLengthToNullInt(b.MaxLength),
 						})
 					if err != nil {
 						c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -852,9 +903,14 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 						c.Logger().Errorf("failed to get question settings: %+v", err)
 						return errors.New("failed to get question settings")
 					}
+					if err := validateMaxLength(b.MaxLength); err != nil {
+						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+						return err
+					}
 					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
 						model.Validations{
-							RegexPattern: maxLengthPattern(b.MaxLength),
+							RegexPattern: preservedRegexByQID[*question.QuestionId],
+							MaxLength:    maxLengthToNullInt(b.MaxLength),
 						})
 					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
 						c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -866,9 +922,14 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 						c.Logger().Errorf("failed to get question settings: %+v", err)
 						return errors.New("failed to get question settings")
 					}
+					if err := validateMaxLength(b.MaxLength); err != nil {
+						c.Logger().Errorf("invalid max_length: %v", *b.MaxLength)
+						return err
+					}
 					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
 						model.Validations{
-							RegexPattern: maxLengthPattern(b.MaxLength),
+							RegexPattern: preservedRegexByQID[*question.QuestionId],
+							MaxLength:    maxLengthToNullInt(b.MaxLength),
 						})
 					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
 						c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -890,8 +951,9 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 					}
 					err = q.IValidation.UpdateValidation(ctx, *question.QuestionId,
 						model.Validations{
-							MinBound: minValueStr,
-							MaxBound: maxValueStr,
+							RegexPattern: preservedRegexByQID[*question.QuestionId],
+							MinBound:     minValueStr,
+							MaxBound:     maxValueStr,
 						})
 					if err != nil && !errors.Is(err, model.ErrNoRecordUpdated) {
 						c.Logger().Errorf("failed to insert validation: %+v", err)
@@ -953,6 +1015,10 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 		return nil
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return httpErr
+		}
 		c.Logger().Errorf("failed to update a questionnaire: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update a questionnaire")
 	}
