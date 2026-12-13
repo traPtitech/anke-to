@@ -15,7 +15,6 @@ import (
 )
 
 import (
-	_ "net/http/pprof"
 	_ "time/tzdata"
 )
 

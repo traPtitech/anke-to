@@ -23,7 +23,7 @@ type Responses struct {
 	QuestionID int            `json:"-" gorm:"type:int(11);not null"`
 	Body       null.String    `json:"response" gorm:"type:text;default:NULL"`
 	ModifiedAt time.Time      `json:"-" gorm:"type:timestamp;not null;dafault:CURRENT_TIMESTAMP"`
-	DeletedAt  gorm.DeletedAt `json:"-" gorm:"type:TIMESTAMP NULL;default:NULL"`
+	DeletedAt  gorm.DeletedAt `json:"-" gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_responses_deleted_at"`
 }
 
 // BeforeCreate insert時に自動でmodifiedAt更新

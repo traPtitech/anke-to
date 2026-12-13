@@ -10,6 +10,7 @@ func Migrations() []*gormigrate.Migration {
 		v3(),
 		v3_1(),
 		migrationValidationMaxLength(),
+		migrationMetricsIndexes(),
 	}
 }
 
