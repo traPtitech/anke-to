@@ -10,12 +10,15 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
+	traqAPI "github.com/traPtitech/anke-to/traq"
 	"github.com/traPtitech/anke-to/traq/mock_traq"
 	"go.uber.org/mock/gomock"
 	"gopkg.in/guregu/null.v4"
@@ -349,7 +352,7 @@ func TestReminderWorkerReschedulesEarlierJob(t *testing.T) {
 			executedAt      time.Time
 		}
 
-		re := NewReminder()
+		re := NewReminder(nil)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
@@ -408,7 +411,7 @@ func TestReminderWorkerStopsWhileWaitingOnTimer(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		re := NewReminder()
+		re := NewReminder(nil)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
@@ -441,7 +444,7 @@ func TestReminderWorkerStopsOnEmptyQueueCancel(t *testing.T) {
 	t.Parallel()
 
 	synctest.Test(t, func(t *testing.T) {
-		re := NewReminder()
+		re := NewReminder(nil)
 		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
@@ -463,7 +466,7 @@ func TestReminderWorkerStopsOnEmptyQueueCancel(t *testing.T) {
 func TestPush(t *testing.T) {
 	t.Parallel()
 
-	re := NewReminder()
+	re := NewReminder(nil)
 
 	testCases := []struct {
 		description string
@@ -512,7 +515,7 @@ func TestPush(t *testing.T) {
 func TestPop(t *testing.T) {
 	t.Parallel()
 
-	re := NewReminder()
+	re := NewReminder(nil)
 
 	jobs := []*Job{
 		{
@@ -604,6 +607,7 @@ func TestReminderActionUnpublished(t *testing.T) {
 		t.Context(),
 		model.NewQuestionnaire(),
 		model.NewReminderTarget().GetReminderTargets,
+		nil,
 		mockWH,
 		time.Now(),
 		detail.QuestionnaireId,
@@ -645,6 +649,7 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 					t.Fatal("should not query overrides when expired/no deadline")
 					return nil, nil
 				},
+				nil,
 				mockWH,
 				now,
 				10,
@@ -687,6 +692,7 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 					{QuestionnaireID: 11, UserTraqid: "bob", IsCanceled: true},
 				}, nil
 			},
+			nil,
 			mockWH,
 			now,
 			11,
@@ -734,6 +740,7 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 					{QuestionnaireID: 12, UserTraqid: "dave", IsCanceled: false},
 				}, nil
 			},
+			nil,
 			mockWH,
 			now,
 			12,
@@ -742,5 +749,119 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		require.NoError(t, err)
 		assert.NotContains(t, posted, "@alice")
 		assert.Contains(t, posted, "@bob @carol @dave")
+	})
+
+	t.Run("expands @traP targets to unsubmitted non-canceled active members", func(t *testing.T) {
+		t.Parallel()
+
+		ctrl := gomock.NewController(t)
+		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
+		mockWH := mock_traq.NewMockIWebhook(ctrl)
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 13).Return(
+			&model.Questionnaires{
+				ID:           13,
+				Title:        "AllMentionSurvey",
+				IsPublished:  true,
+				ResTimeLimit: futureLimit,
+				Targets: []model.Targets{
+					{QuestionnaireID: 13, UserTraqid: domain.AllMentionUser, IsCanceled: false},
+				},
+			},
+			[]string{domain.AllMentionUser}, []string{domain.AllMentionUser}, nil,
+			[]string{"admin"}, []string{"admin"}, nil,
+			[]string{"alice"},
+			nil,
+		)
+
+		var posted string
+		mockWH.EXPECT().PostMessage(gomock.Any()).DoAndReturn(func(msg string) error {
+			posted = msg
+			return nil
+		}).Times(1)
+
+		err := executeReminderAction(
+			t.Context(),
+			mockQ,
+			func(context.Context, int) ([]model.ReminderTargets, error) {
+				return []model.ReminderTargets{
+					{QuestionnaireID: 13, UserTraqid: "bob", IsCanceled: true},
+				}, nil
+			},
+			func(context.Context) ([]string, error) {
+				return []string{"alice", "bob", "carol", "dave"}, nil
+			},
+			mockWH,
+			now,
+			13,
+			"1日",
+		)
+		require.NoError(t, err)
+		assert.NotContains(t, posted, "@traP")
+		assert.NotContains(t, posted, "@alice")
+		assert.NotContains(t, posted, "@bob")
+		assert.Contains(t, posted, "@carol @dave")
+	})
+
+	t.Run("skips webhook on @traP target when all members submitted or canceled", func(t *testing.T) {
+		t.Parallel()
+
+		ctrl := gomock.NewController(t)
+		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
+		mockWH := mock_traq.NewMockIWebhook(ctrl)
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 14).Return(
+			&model.Questionnaires{
+				ID:           14,
+				Title:        "AllMentionEmptySurvey",
+				IsPublished:  true,
+				ResTimeLimit: futureLimit,
+				Targets: []model.Targets{
+					{QuestionnaireID: 14, UserTraqid: domain.AllMentionUser, IsCanceled: false},
+				},
+			},
+			[]string{domain.AllMentionUser}, []string{domain.AllMentionUser}, nil,
+			[]string{"admin"}, []string{"admin"}, nil,
+			[]string{"alice"},
+			nil,
+		)
+		mockWH.EXPECT().PostMessage(gomock.Any()).Times(0)
+
+		err := executeReminderAction(
+			t.Context(),
+			mockQ,
+			func(context.Context, int) ([]model.ReminderTargets, error) {
+				return []model.ReminderTargets{
+					{QuestionnaireID: 14, UserTraqid: "bob", IsCanceled: true},
+				}, nil
+			},
+			func(context.Context) ([]string, error) {
+				return []string{"alice", "bob"}, nil
+			},
+			mockWH,
+			now,
+			14,
+			"1日",
+		)
+		require.NoError(t, err)
+	})
+
+	t.Run("fetchActiveNonBotMembers excludes bots, empty names, and @traP", func(t *testing.T) {
+		t.Parallel()
+
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": uuid.NewString(), "name": "alice", "displayName": "Alice", "iconFileId": uuid.NewString(), "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"},
+				{"id": uuid.NewString(), "name": "BOT_Webhook", "displayName": "Bot", "iconFileId": uuid.NewString(), "bot": true, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"},
+				{"id": uuid.NewString(), "name": domain.AllMentionUser, "displayName": "traP", "iconFileId": uuid.NewString(), "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"},
+				{"id": uuid.NewString(), "name": "", "displayName": "Empty", "iconFileId": uuid.NewString(), "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"},
+				{"id": uuid.NewString(), "name": "bob", "displayName": "Bob", "iconFileId": uuid.NewString(), "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"},
+			})
+		}))
+		defer srv.Close()
+
+		client := traqAPI.NewTraqAPIClientWithCacheTTL(srv.URL, 0)
+		members, err := fetchActiveNonBotMembers(t.Context(), client)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"alice", "bob"}, members)
 	})
 }

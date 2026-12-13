@@ -3,11 +3,12 @@ package controller
 import (
 	"context"
 	"log"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/btree"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/traq"
 )
@@ -28,12 +29,13 @@ type Job struct {
 }
 
 type Reminder struct {
-	tree     *btree.BTreeG[*Job]
-	index    map[int][]*Job
-	mu       sync.Mutex
-	Wg       sync.WaitGroup
-	wakeUpCh chan struct{}
-	now      func() time.Time
+	tree       *btree.BTreeG[*Job]
+	index      map[int][]*Job
+	mu         sync.Mutex
+	Wg         sync.WaitGroup
+	wakeUpCh   chan struct{}
+	now        func() time.Time
+	traqClient *traq.APIClient
 }
 
 func jobLess(a, b *Job) bool {
@@ -46,21 +48,26 @@ func jobLess(a, b *Job) bool {
 	return a.TimingIndex < b.TimingIndex
 }
 
-func NewReminder() *Reminder {
-	return newReminderWithClock(time.Now)
+func NewReminder(traqClient *traq.APIClient) *Reminder {
+	return newReminderWithDeps(time.Now, traqClient)
 }
 
 func newReminderWithClock(now func() time.Time) *Reminder {
+	return newReminderWithDeps(now, nil)
+}
+
+func newReminderWithDeps(now func() time.Time, traqClient *traq.APIClient) *Reminder {
 	if now == nil {
 		now = time.Now
 	}
 	return &Reminder{
-		tree:     btree.NewG(32, jobLess),
-		index:    make(map[int][]*Job),
-		mu:       sync.Mutex{},
-		Wg:       sync.WaitGroup{},
-		wakeUpCh: make(chan struct{}, 1),
-		now:      now,
+		tree:       btree.NewG(32, jobLess),
+		index:      make(map[int][]*Job),
+		mu:         sync.Mutex{},
+		Wg:         sync.WaitGroup{},
+		wakeUpCh:   make(chan struct{}, 1),
+		now:        now,
+		traqClient: traqClient,
 	}
 }
 
@@ -161,7 +168,7 @@ func (re *Reminder) PushReminder(questionnaireID int, limit *time.Time) error {
 				QuestionnaireID: questionnaireID,
 				TimingIndex:     i,
 				Action: func() {
-					err := reminderAction(questionnaireID, timingStrings)
+					err := re.reminderAction(questionnaireID, timingStrings)
 					if err != nil {
 						log.Printf("Failed to execute reminderAction for questionnaireID %d: %v", questionnaireID, err)
 					}
@@ -270,40 +277,72 @@ func (re *Reminder) notifyWorker() {
 	}
 }
 
-func computeReminderRecipients(targets []model.Targets, overrides []model.ReminderTargets, submittedRespondents []string) []string {
-	respondantSet := make(map[string]struct{}, len(submittedRespondents))
-	for _, respondent := range submittedRespondents {
-		respondantSet[respondent] = struct{}{}
-	}
-
-	reminderTargetMap := make(map[string]bool, len(targets)+len(overrides))
-	for _, target := range targets {
-		reminderTargetMap[target.UserTraqid] = !target.IsCanceled
-	}
-	// reminder_targets stores per-user subscriptions independent from questionnaire targets.
+func classifyReminderOverrides(targets []model.Targets, overrides []model.ReminderTargets) (targetUsers, enabledUsers, disabledUsers []string) {
+	overrideByUser := make(map[string]bool, len(overrides))
 	for _, target := range overrides {
-		reminderTargetMap[target.UserTraqid] = !target.IsCanceled
+		overrideByUser[target.UserTraqid] = true
+		if target.IsCanceled {
+			disabledUsers = append(disabledUsers, target.UserTraqid)
+		} else {
+			enabledUsers = append(enabledUsers, target.UserTraqid)
+		}
 	}
-
-	var reminderTargets []string
-	for userID, isEnabled := range reminderTargetMap {
-		if !isEnabled {
+	for _, target := range targets {
+		if overrideByUser[target.UserTraqid] {
 			continue
 		}
-		if _, ok := respondantSet[userID]; ok {
-			continue
+		if target.IsCanceled {
+			disabledUsers = append(disabledUsers, target.UserTraqid)
+		} else {
+			targetUsers = append(targetUsers, target.UserTraqid)
 		}
-		reminderTargets = append(reminderTargets, userID)
 	}
-	sort.Strings(reminderTargets)
-	return reminderTargets
+	return targetUsers, enabledUsers, disabledUsers
 }
 
-func reminderAction(questionnaireID int, leftTimeText string) error {
+func fetchActiveNonBotMembers(ctx context.Context, client *traq.APIClient) ([]string, error) {
+	if client == nil {
+		client = traq.NewTraqAPIClient()
+	}
+	users, err := client.GetUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]string, 0, len(users))
+	for _, u := range users {
+		if u.Bot || u.Name == "" || u.Name == domain.AllMentionUser {
+			continue
+		}
+		members = append(members, u.Name)
+	}
+	return members, nil
+}
+
+func computeReminderRecipients(targets []model.Targets, overrides []model.ReminderTargets, allMembers, submittedRespondents []string) []string {
+	targetIDs, explicitEnabled, explicitDisabled := classifyReminderOverrides(targets, overrides)
+	return domain.ReminderRecipients(domain.ReminderInput{
+		IsPublished:         true,
+		HasDueDate:          true,
+		Targets:             targetIDs,
+		AllMembers:          allMembers,
+		RemindEnabledUsers:  explicitEnabled,
+		RemindDisabledUsers: explicitDisabled,
+		SubmittedUsers:      submittedRespondents,
+	})
+}
+
+func (re *Reminder) reminderAction(questionnaireID int, leftTimeText string) error {
+	var traqClient *traq.APIClient
+	if re != nil {
+		traqClient = re.traqClient
+	}
 	return executeReminderAction(
 		context.Background(),
 		model.NewQuestionnaire(),
 		model.NewReminderTarget().GetReminderTargets,
+		func(ctx context.Context) ([]string, error) {
+			return fetchActiveNonBotMembers(ctx, traqClient)
+		},
 		traq.NewWebhook(),
 		time.Now(),
 		questionnaireID,
@@ -311,10 +350,24 @@ func reminderAction(questionnaireID int, leftTimeText string) error {
 	)
 }
 
+func ExecuteReminderOnce(
+	ctx context.Context,
+	questionnaireRepo model.IQuestionnaire,
+	getReminderOverrides func(context.Context, int) ([]model.ReminderTargets, error),
+	getAllMembers func(context.Context) ([]string, error),
+	wh traq.IWebhook,
+	now time.Time,
+	questionnaireID int,
+	leftTimeText string,
+) error {
+	return executeReminderAction(ctx, questionnaireRepo, getReminderOverrides, getAllMembers, wh, now, questionnaireID, leftTimeText)
+}
+
 func executeReminderAction(
 	ctx context.Context,
 	questionnaireRepo model.IQuestionnaire,
 	getReminderOverrides func(context.Context, int) ([]model.ReminderTargets, error),
+	getAllMembers func(context.Context) ([]string, error),
 	wh traq.IWebhook,
 	now time.Time,
 	questionnaireID int,
@@ -337,8 +390,17 @@ func executeReminderAction(
 		return err
 	}
 
-	reminderTargets := computeReminderRecipients(questionnaire.Targets, reminderTargetOverrides, respondants)
-	if len(reminderTargets) == 0 {
+	targetUsers, _, _ := classifyReminderOverrides(questionnaire.Targets, reminderTargetOverrides)
+	var allMembers []string
+	if slices.Contains(targetUsers, domain.AllMentionUser) && getAllMembers != nil {
+		allMembers, err = getAllMembers(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
+	reminderTargets := computeReminderRecipients(questionnaire.Targets, reminderTargetOverrides, allMembers, respondants)
+	if !domain.ShouldNotifyReminder(reminderTargets) {
 		return nil
 	}
 

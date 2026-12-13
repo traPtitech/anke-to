@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 )
@@ -171,12 +172,20 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 		if lockedResp.QuestionnaireID != lockedQ.ID {
 			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
 		}
-		if !lockedQ.IsPublished {
-			return echo.NewHTTPError(http.StatusMethodNotAllowed, "The questionnaire is not published.")
-		}
-		if lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()) {
+		decision := domain.AuthorizeResponseMutation(
+			domain.QuestionnaireAccess{
+				IsPublished: lockedQ.IsPublished,
+				IsDueOver:   lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()),
+			},
+			domain.ResponseAccess{IsOwner: true},
+			domain.ActorRole{IsAdmin: true},
+		)
+		if decision != domain.DecisionAllowed {
+			if !lockedQ.IsPublished {
+				return echo.NewHTTPError(decision.HTTPStatus(), "The questionnaire is not published.")
+			}
 			ctx.Logger().Errorf("unable delete the expired response")
-			return echo.NewHTTPError(http.StatusMethodNotAllowed, fmt.Errorf("unable delete the expired response"))
+			return echo.NewHTTPError(decision.HTTPStatus(), fmt.Errorf("unable delete the expired response"))
 		}
 
 		err = r.IRespondent.DeleteRespondent(c, responseID)
@@ -345,13 +354,17 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		ctx.Logger().Errorf("failed to get questionnaire privilege info: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire privilege info: %w", err))
 	}
-	if !privInfo.IsPublished {
-		return echo.NewHTTPError(http.StatusMethodNotAllowed, "The questionnaire is not published.")
+	if decision := domain.AuthorizeResponseMutation(
+		domain.QuestionnaireAccess{IsPublished: privInfo.IsPublished},
+		domain.ResponseAccess{IsOwner: true},
+		domain.ActorRole{IsAdmin: true},
+	); decision != domain.DecisionAllowed {
+		return echo.NewHTTPError(decision.HTTPStatus(), "The questionnaire is not published.")
 	}
 
-	if respondentDetail.SubmittedAt.Valid && req.IsDraft {
+	if decision := domain.AuthorizeResponseDraftTransition(respondentDetail.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
 		ctx.Logger().Infof("unable to update the response to draft")
-		return echo.NewHTTPError(http.StatusBadRequest, "unable to update the response to draft")
+		return echo.NewHTTPError(decision.HTTPStatus(), "unable to update the response to draft")
 	}
 
 	err = r.ITransaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
@@ -375,15 +388,21 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		if lockedResp.QuestionnaireID != lockedQ.ID {
 			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
 		}
-
-		if !lockedQ.IsPublished {
-			return echo.NewHTTPError(http.StatusMethodNotAllowed, "The questionnaire is not published.")
+		if decision := domain.AuthorizeResponseMutation(
+			domain.QuestionnaireAccess{
+				IsPublished: lockedQ.IsPublished,
+				IsDueOver:   lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()),
+			},
+			domain.ResponseAccess{IsOwner: true},
+			domain.ActorRole{IsAdmin: true},
+		); decision != domain.DecisionAllowed {
+			if !lockedQ.IsPublished {
+				return echo.NewHTTPError(decision.HTTPStatus(), "The questionnaire is not published.")
+			}
+			return echo.NewHTTPError(decision.HTTPStatus(), fmt.Errorf("unable edit the expired response"))
 		}
-		if lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()) {
-			return echo.NewHTTPError(http.StatusMethodNotAllowed, fmt.Errorf("unable edit the expired response"))
-		}
-		if lockedResp.SubmittedAt.Valid && req.IsDraft {
-			return echo.NewHTTPError(http.StatusBadRequest, "unable to update the response to draft")
+		if decision := domain.AuthorizeResponseDraftTransition(lockedResp.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
+			return echo.NewHTTPError(decision.HTTPStatus(), "unable to update the response to draft")
 		}
 
 		questions, err := r.IQuestion.GetQuestions(c, lockedResp.QuestionnaireID)

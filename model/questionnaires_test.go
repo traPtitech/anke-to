@@ -2619,3 +2619,23 @@ func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
 	_, err = questionnaireImpl.GetResponseReadPrivilegeInfoByResponseID(ctx, respUser, deletedRespID)
 	assert.ErrorIs(t, err, ErrRecordNotFound)
 }
+
+func TestGetQuestionnairesAllMentionIsNotAdministrator(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	futureLimit := null.NewTime(time.Now().Add(24*time.Hour), true)
+	title := "all-mention admin isolation check"
+
+	qID, err := questionnaireImpl.InsertQuestionnaire(ctx, title, "desc", futureLimit, "public", true, false, false)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = questionnaireImpl.DeleteQuestionnaire(ctx, qID)
+	})
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qID, []string{"traP"}))
+
+	infos, _, _, err := questionnaireImpl.GetQuestionnaires(ctx, "ordinaryUser", "", title, 1, false, false, false, nil, nil, nil, false)
+	require.NoError(t, err)
+	require.Len(t, infos, 1)
+	assert.False(t, infos[0].IsAdministratedByMe)
+}

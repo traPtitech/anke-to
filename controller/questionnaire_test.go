@@ -67,7 +67,7 @@ func (w *recordingWebhook) PostMessage(message string) error {
 
 func newTestQuestionnaireWithWebhook(webhook *recordingWebhook) *Questionnaire {
 	response := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, ITransaction)
-	return NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, ITransaction, IRespondent, webhook, nil, response, NewReminder())
+	return NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, ITransaction, IRespondent, webhook, nil, response, NewReminder(nil))
 }
 
 func setupSampleQuestionnaire() {
@@ -4487,7 +4487,7 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 	setupSampleQuestionnaire()
 	txSpy := &countingTransaction{ITransaction: ITransaction}
 	respCtrl := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, txSpy)
-	qSpy := NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, txSpy, IRespondent, &recordingWebhook{}, nil, respCtrl, NewReminder())
+	qSpy := NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, txSpy, IRespondent, &recordingWebhook{}, nil, respCtrl, NewReminder(nil))
 
 	invalidScaleNew := openapi.NewQuestion{Title: "bad scale"}
 	require.NoError(t, invalidScaleNew.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
@@ -4709,4 +4709,121 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	)
 	require.ErrorAs(t, err, &httpErr)
 	assert.Equal(t, http.StatusUnprocessableEntity, httpErr.Code)
+}
+
+func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing.T) {
+	setupSampleQuestionnaire()
+	e := echo.New()
+
+	var httpErr *echo.HTTPError
+	_, err := q.PostQuestionnaire(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		openapi.PostQuestionnaireJSONRequestBody{
+			Admin:              openapi.UsersAndGroups{Users: []string{userOne, "traP"}, Groups: []uuid.UUID{}},
+			Description:        "desc",
+			IsPublished:        false,
+			ResponseViewableBy: openapi.Anyone,
+			Target:             openapi.UsersAndGroups{Users: []string{"traP"}, Groups: []uuid.UUID{}},
+			Title:              "traP admin rejected on post",
+			Questions:          []openapi.NewQuestion{},
+		},
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+
+	due := time.Now().Add(24 * time.Hour)
+	created, err := q.PostQuestionnaire(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		openapi.PostQuestionnaireJSONRequestBody{
+			Admin:               sampleAdmin,
+			Description:         "desc",
+			IsPublished:         true,
+			ResponseDueDateTime: &due,
+			ResponseViewableBy:  openapi.Anyone,
+			Target:              openapi.UsersAndGroups{Users: []string{"traP"}, Groups: []uuid.UUID{}},
+			Title:               "traP target remind status",
+			Questions:           []openapi.NewQuestion{},
+		},
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = IQuestionnaire.DeleteQuestionnaire(context.Background(), created.QuestionnaireId)
+	})
+
+	err = q.EditQuestionnaire(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.EditQuestionnaireJSONRequestBody{
+			Title:                    created.Title,
+			Description:              created.Description,
+			ResponseDueDateTime:      created.ResponseDueDateTime,
+			ResponseViewableBy:       created.ResponseViewableBy,
+			IsPublished:              created.IsPublished,
+			IsAnonymous:              created.IsAnonymous,
+			IsDuplicateAnswerAllowed: created.IsDuplicateAnswerAllowed,
+			Admin:                    &openapi.UsersAndGroups{Users: []string{"traP"}, Groups: []uuid.UUID{}},
+			Questions:                created.Questions,
+		},
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+
+	status, err := q.GetQuestionnaireMyRemindStatus(
+		e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		userTwo,
+	)
+	require.NoError(t, err)
+	assert.True(t, status)
+
+	require.NoError(t, q.EditQuestionnaireMyRemindStatus(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		userTwo,
+		false,
+	))
+	status, err = q.GetQuestionnaireMyRemindStatus(
+		e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		userTwo,
+	)
+	require.NoError(t, err)
+	assert.False(t, status)
+
+	anonCreated, err := q.PostQuestionnaire(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		openapi.PostQuestionnaireJSONRequestBody{
+			Admin:               sampleAdmin,
+			Description:         "desc",
+			IsAnonymous:         true,
+			IsPublished:         false,
+			ResponseDueDateTime: &due,
+			ResponseViewableBy:  openapi.Admins,
+			Target:              openapi.UsersAndGroups{Users: []string{userOne}, Groups: []uuid.UUID{}},
+			Title:               "anonymous traP admin precedence test",
+			Questions:           []openapi.NewQuestion{},
+		},
+	)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = IQuestionnaire.DeleteQuestionnaire(context.Background(), anonCreated.QuestionnaireId)
+	})
+
+	err = q.EditQuestionnaire(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		anonCreated.QuestionnaireId,
+		openapi.EditQuestionnaireJSONRequestBody{
+			Title:                    anonCreated.Title,
+			Description:              anonCreated.Description,
+			ResponseDueDateTime:      anonCreated.ResponseDueDateTime,
+			ResponseViewableBy:       anonCreated.ResponseViewableBy,
+			IsPublished:              anonCreated.IsPublished,
+			IsAnonymous:              false,
+			IsDuplicateAnswerAllowed: anonCreated.IsDuplicateAnswerAllowed,
+			Admin:                    &openapi.UsersAndGroups{Users: []string{userOne, "traP"}, Groups: []uuid.UUID{}},
+			Questions:                anonCreated.Questions,
+		},
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
 }
