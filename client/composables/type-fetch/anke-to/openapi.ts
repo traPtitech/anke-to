@@ -765,6 +765,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description リクエストボディのサイズが上限 (2MB) を超えています */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description アンケートを正常に作成できませんでした */
       500: {
         headers: {
@@ -885,6 +892,13 @@ export interface operations {
       };
       /** @description 匿名のアンケートを非匿名アンケートに変更することができません */
       405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description リクエストボディのサイズが上限 (2MB) を超えています */
+      413: {
         headers: {
           [name: string]: unknown;
         };
@@ -1128,6 +1142,13 @@ export interface operations {
         };
         content?: never;
       };
+      /** @description リクエストボディのサイズが上限 (2MB) を超えています */
+      413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
       /** @description 回答期限が過ぎたため回答できません */
       422: {
         headers: {
@@ -1297,6 +1318,13 @@ export interface operations {
       };
       /** @description 回答期限が過ぎたため回答できません */
       405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description リクエストボディのサイズが上限 (2MB) を超えています */
+      413: {
         headers: {
           [name: string]: unknown;
         };

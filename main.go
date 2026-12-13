@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"net/http"
 	_ "net/http/pprof"
 	"os"
@@ -13,6 +14,26 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 )
+
+func configureBaseMiddlewares(e *echo.Echo) {
+	e.Use(middleware.RequestLogger())
+	e.Use(middleware.Recover())
+	e.Use(middleware.BodyLimit("2M"))
+
+	swagger, err := openapi.GetSwagger()
+	if err != nil {
+		panic(err)
+	}
+	e.Use(oapiMiddleware.OapiRequestValidatorWithOptions(swagger, &oapiMiddleware.Options{
+		ErrorHandler: func(_ echo.Context, err *echo.HTTPError) error {
+			// OpenAPI バリデータ内のストリーム読み込みで BodyLimit が中断した場合、デフォルトでは 400 に潰れるため 413 を保持する
+			if errors.Is(err, echo.ErrStatusRequestEntityTooLarge) {
+				return echo.ErrStatusRequestEntityTooLarge
+			}
+			return err
+		},
+	}))
+}
 
 func main() {
 	env, ok := os.LookupEnv("ENV")
@@ -44,14 +65,7 @@ func main() {
 
 	api.Reminder.Wg.Add(1)
 	go func() {
-		e.Use(middleware.RequestLogger())
-		e.Use(middleware.Recover())
-
-		swagger, err := openapi.GetSwagger()
-		if err != nil {
-			panic(err)
-		}
-		e.Use(oapiMiddleware.OapiRequestValidator(swagger))
+		configureBaseMiddlewares(e)
 
 		e.Use(api.Middleware.SetUserIDMiddleware)
 

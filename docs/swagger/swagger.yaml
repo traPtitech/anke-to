@@ -72,6 +72,8 @@ paths: # TODO 変数の命名を確認する
                 $ref: "#/components/schemas/QuestionnaireDetail"
         "400":
           description: 与えられた情報の形式が異なります
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
           description: アンケートを正常に作成できませんでした
   /questionnaires/{questionnaireID}:
@@ -115,6 +117,8 @@ paths: # TODO 変数の命名を確認する
           description: アンケートのIDが無効です
         "405":
           description: 匿名のアンケートを非匿名アンケートに変更することができません
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
           description: 正常にアンケートを変更できませんでした
     delete:
@@ -241,6 +245,8 @@ paths: # TODO 変数の命名を確認する
           description: 与えられた情報の形式が異なります
         "404":
           description: アンケートが存在しません
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "422":
           description: 回答期限が過ぎたため回答できません
         "500":
@@ -292,6 +298,8 @@ paths: # TODO 変数の命名を確認する
           description: アンケートの回答の期限がきれたため回答が存在しません
         "405":
           description: 回答期限が過ぎたため回答できません
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
           description: responseIDを取得できませんでした
     delete:
