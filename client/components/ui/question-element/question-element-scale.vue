@@ -11,11 +11,13 @@ const props = defineProps<{
 const question = defineModel<QuestionElementScale>({ required: true });
 const { valid } = useQuestionValidity(question.value);
 
-// Rating は選択中の星をもう一度押すと null を返すので、未回答を表す undefined に揃える
+// Rating は 1..stars の 1-based 値を使うため、min_value..max_value と相互変換する
 const answerModel = computed({
-  get: () => question.value.answer,
+  get: () =>
+    question.value.answer === undefined ? undefined : question.value.answer - question.value.min_value + 1,
   set: (value: number | null | undefined) => {
-    question.value.answer = value ?? undefined;
+    question.value.answer =
+      value === null || value === undefined ? undefined : value + question.value.min_value - 1;
   },
 });
 
@@ -41,7 +43,7 @@ const name = `scale-input-${useId()}`;
         :name="name"
         :aria-required="question.is_required"
         :pt="{ hiddenOptionInput: { required: question.is_required } }"
-        :stars="question.max_value - question.min_value + 1"
+        :stars="Math.max(0, question.max_value - question.min_value + 1)"
         :invalid="!valid"
       />
       <div class="rating-labels">

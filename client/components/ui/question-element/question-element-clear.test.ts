@@ -78,4 +78,65 @@ describe('選択の解除', () => {
     expect(question.answer).toBeUndefined();
     expect(checkQuestionValidity(question)).toBe(false);
   });
+
+  it('min_value が 0 の評価で星と値が正しく対応し解除できる', async () => {
+    const question = scale({ min_value: 0, max_value: 5, answer: undefined });
+    const wrapper = await mountQuestion(question);
+
+    const stars = wrapper.findAll('.p-rating-option');
+    expect(stars).toHaveLength(6);
+
+    await stars[0]!.trigger('click');
+    expect(question.answer).toBe(0);
+
+    await stars[5]!.trigger('click');
+    expect(question.answer).toBe(5);
+
+    await wrapper.get(clearButton).trigger('click');
+    await nextTick();
+    expect(question.answer).toBeUndefined();
+  });
+
+  it('負の min_value (-2..2) で星と値が正しく対応する', async () => {
+    const question = scale({ min_value: -2, max_value: 2, answer: undefined });
+    const wrapper = await mountQuestion(question);
+
+    const stars = wrapper.findAll('.p-rating-option');
+    expect(stars).toHaveLength(5);
+
+    await stars[0]!.trigger('click');
+    expect(question.answer).toBe(-2);
+
+    await stars[2]!.trigger('click');
+    expect(question.answer).toBe(0);
+
+    await stars[4]!.trigger('click');
+    expect(question.answer).toBe(2);
+  });
+
+  it('保存済みの回答 0 が初期表示時に選択済みとして反映される', async () => {
+    const question = scale({ min_value: 0, max_value: 5, answer: 0 });
+    const wrapper = await mountQuestion(question);
+
+    const radios = wrapper.findAll<HTMLInputElement>('input[type="radio"]');
+    expect(radios).toHaveLength(6);
+    expect(radios[0]!.element.checked).toBe(true);
+    expect(radios[1]!.element.checked).toBe(false);
+    expect(wrapper.get(clearButton).classes()).not.toContain(hiddenClass);
+  });
+
+  it('min_value と max_value が同一でも 1 つの星として選択・解除できる', async () => {
+    const question = scale({ min_value: 3, max_value: 3, answer: undefined });
+    const wrapper = await mountQuestion(question);
+
+    const stars = wrapper.findAll('.p-rating-option');
+    expect(stars).toHaveLength(1);
+
+    await stars[0]!.trigger('click');
+    expect(question.answer).toBe(3);
+
+    await wrapper.get(clearButton).trigger('click');
+    await nextTick();
+    expect(question.answer).toBeUndefined();
+  });
 });
