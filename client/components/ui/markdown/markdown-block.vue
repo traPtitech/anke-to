@@ -5,19 +5,34 @@ const props = defineProps<{
   content: string;
 }>();
 
-const { initialized, initializationError, initialize, renderToHtml } = useMarkdownRenderer();
+const { initialize, isReadyFor, renderToHtml } = useMarkdownRenderer();
+
+const ready = computed(() => isReadyFor(props.content));
+const loadError = shallowRef<Error>();
+const load = async () => {
+  loadError.value = undefined;
+  loadError.value = await initialize(props.content);
+};
 
 let idleCallbackId: number | undefined;
 let initializeTimer: ReturnType<typeof setTimeout> | undefined;
 
 onMounted(() => {
   if ('requestIdleCallback' in window) {
-    idleCallbackId = window.requestIdleCallback(() => void initialize(), { timeout: 1500 });
+    idleCallbackId = window.requestIdleCallback(() => void load(), { timeout: 1500 });
     return;
   }
 
-  initializeTimer = setTimeout(() => void initialize(), 0);
+  initializeTimer = setTimeout(() => void load(), 0);
 });
+
+// 編集中のプレビューなどで本文が変わり、新たにスタンプや数式が必要になった場合
+watch(
+  () => props.content,
+  () => {
+    if (!ready.value) void load();
+  },
+);
 
 onBeforeUnmount(() => {
   if (idleCallbackId !== undefined && 'cancelIdleCallback' in window) {
@@ -32,10 +47,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="markdown-block">
     <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-if="initialized" v-html="renderToHtml(props.content)" />
-    <div v-else-if="initializationError" class="markdown-fallback" role="alert">
+    <div v-if="ready" v-html="renderToHtml(props.content)" />
+    <div v-else-if="loadError" class="markdown-fallback" role="alert">
       <p>Markdown の表示に失敗しました。</p>
-      <button type="button" class="markdown-retry" @click="initialize">再試行</button>
+      <button type="button" class="markdown-retry" @click="void load()">再試行</button>
       <pre>{{ props.content }}</pre>
     </div>
     <div v-else class="markdown-plain-text">{{ props.content }}</div>

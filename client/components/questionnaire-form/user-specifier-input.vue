@@ -36,7 +36,7 @@ const groupIds = computed(() =>
     >
       <template #option="{ option }">
         <div class="user-option">
-          <img :src="getUserAvatarUrl(option.value)" alt="" width="24" height="24" />
+          <img :src="getUserAvatarUrl(option.value)" alt="" width="24" height="24" loading="lazy" decoding="async" />
           <div>{{ option.label }}</div>
         </div>
       </template>

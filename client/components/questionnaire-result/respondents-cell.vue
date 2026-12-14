@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import UserChip from '~/components/ui/user-chip.vue';
+import { useResponseLink } from '~/composables/use-response-link';
 import CopyRespondentsButton from './copy-respondents-button.vue';
+import { useProgressiveCount } from '~/composables/use-progressive-count';
 
 const props = defineProps<{
   respondents: { name: string; responseId: number }[];
@@ -8,23 +10,29 @@ const props = defineProps<{
   questionnaireId: number;
 }>();
 
-const toResponsePath = (responseId: number) => `/questionnaires/${props.questionnaireId}/result/${responseId}`;
+const visibleCount = useProgressiveCount(() => props.respondents.length, { initial: 10, step: 10 });
+const visibleRespondents = computed(() => props.respondents.slice(0, visibleCount.value));
+// 描画件数が増えるたびに配列を作り直すと、コピーボタンまで再描画される
+const respondentNames = computed(() => props.respondents.map((r) => r.name));
+
+const { responseHref, navigateToResponse } = useResponseLink(() => props.questionnaireId);
 </script>
 
 <template>
   <div class="respondents-cell">
     <div class="respondents-chip-list">
-      <NuxtLink
-        v-for="respondent in props.respondents"
+      <a
+        v-for="respondent in visibleRespondents"
         :key="`${respondent.name}-${respondent.responseId}`"
         class="clickable-user-chip-link"
-        :to="toResponsePath(respondent.responseId)"
+        :href="responseHref(respondent.responseId)"
+        @click="navigateToResponse"
       >
         <UserChip :username="respondent.name" />
-      </NuxtLink>
+      </a>
     </div>
     <CopyRespondentsButton
-      :respondents="props.respondents.map((r) => r.name)"
+      :respondents="respondentNames"
       :action-label="`「${props.answer}」の回答者をコピー`"
     />
   </div>

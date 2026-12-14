@@ -2,7 +2,6 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
 import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import ResponsePage from './[responseId].vue';
 import ResultPage from './index.vue';
@@ -14,11 +13,10 @@ const { params, navigate } = vi.hoisted(() => ({
 mockNuxtImport('useRoute', () => () => ({ params, query: {}, path: '/', fullPath: '/' }));
 mockNuxtImport('navigateTo', () => navigate);
 
-// 本物の描画器は shiki などを読み込むため、未初期化 (プレーンテキスト表示) のまま使う
+// 本物の描画器は traQ の一覧などを読み込むため、未初期化 (プレーンテキスト表示) のまま使う
 const markdownRenderer = {
-  initialized: ref(false),
-  initializationError: ref(),
-  initialize: () => {},
+  isReadyFor: () => false,
+  initialize: async () => undefined,
   renderToHtml: (content: string) => content,
 };
 

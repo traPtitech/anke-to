@@ -1,4 +1,4 @@
-import { BrandPreset } from './theme/preset';
+import { primeVueComponents } from './theme/primevue-components';
 
 export default defineNuxtConfig({
   modules: ['@pinia/nuxt', 'pinia-plugin-persistedstate/nuxt', '@nuxt/icon', '@primevue/nuxt-module'],
@@ -23,6 +23,11 @@ export default defineNuxtConfig({
     },
   },
   compatibilityDate: '2025-05-15',
+  nitro: {
+    // Caddyfile の file_server precompressed br gzip で配信する。
+    // 都度圧縮するより転送量が小さく (brotli)、配信サーバーの CPU も使わない。
+    compressPublicAssets: { brotli: true, gzip: true },
+  },
   vite: {
     css: {
       preprocessorOptions: {
@@ -46,34 +51,23 @@ export default defineNuxtConfig({
   },
   icon: {
     mode: 'svg',
+    // 使うアイコンはすべてビルド時に同梱し、実行時に Iconify API へ取りに行かない
+    provider: 'none',
+    fallbackToApi: false,
     clientBundle: {
       scan: true,
+      // 名前を組み立てて使うためスキャンで見つからないもの (components/explorer/filter-sort.ts)
+      icons: [
+        'mdi:sort-clock-ascending-outline',
+        'mdi:sort-clock-descending-outline',
+        'mdi:sort-alphabetical-ascending',
+        'mdi:sort-alphabetical-descending',
+      ],
     },
   },
   primevue: {
     components: {
-      include: [
-        'Button',
-        'Checkbox',
-        'CheckboxGroup',
-        'Column',
-        'DataTable',
-        'DatePicker',
-        'Dialog',
-        'InputNumber',
-        'InputText',
-        'Menu',
-        'MultiSelect',
-        'Paginator',
-        'ProgressSpinner',
-        'RadioButton',
-        'Rating',
-        'Select',
-        'SelectButton',
-        'Textarea',
-        'Toast',
-        'ToggleSwitch',
-      ],
+      include: primeVueComponents,
     },
     composables: {
       include: ['useToast'],
@@ -81,13 +75,10 @@ export default defineNuxtConfig({
     directives: {
       exclude: '*',
     },
-    options: {
-      theme: {
-        preset: BrandPreset,
-        options: {
-          darkModeSelector: false,
-        },
-      },
-    },
+    // テーマはバンドルから読み込み、各コンポーネントの CSS は PrimeVue がマウント時に注入する。
+    // 既定の設定ではプリセットと include した全コンポーネントの CSS が index.html に直書きされ、
+    // どのページでも 270 KB 近い HTML を読み込んで解析することになる。
+    importTheme: { as: 'BrandTheme', from: '~/theme/preset' },
+    loadStyles: false,
   },
 });

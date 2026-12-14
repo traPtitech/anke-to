@@ -146,7 +146,7 @@ const dueMinute = computed({
         <label class="due-date-mode-option">
           <span>設定する</span>
 
-          <ToggleSwitch v-model="useCustomDueTime" binary />
+          <ToggleSwitch v-model="useCustomDueTime" />
         </label>
       </div>
     </div>

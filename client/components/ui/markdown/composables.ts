@@ -1,7 +1,11 @@
 import type { Store, traQMarkdownIt as TraQMarkdownIt } from '@traptitech/traq-markdown-it';
 import { useChannels, useGroups, useMe, useStamps, useUsers } from '~/composables/type-fetch/anke-to/client';
+import { areLazyModulesReadyFor, loadLazyModulesFor, trackLazyModules } from './lazy-modules';
 
 type MarkdownIt = InstanceType<typeof TraQMarkdownIt>;
+
+// traq-markdown-it の stamp.ts と同じ記法 (:name: / :@user: / :name.effect:)
+const stampPattern = /:(?:[a-zA-Z0-9+_-]{1,32}|@(?:Webhook#)?[a-zA-Z0-9_-]+|\w+\([^:<>"'=+!?]+\))(?:\.[\w+-.]+)?:/;
 
 type User = {
   id: string;
@@ -78,62 +82,78 @@ const createMarkdownRenderer = () => {
   };
 
   const markdownIt = shallowRef<MarkdownIt>();
-  const initializationError = shallowRef<Error>();
-  let initializationPromise: Promise<void> | undefined;
+  let markdownItPromise: Promise<void> | undefined;
 
-  const initialize = () => {
-    if (markdownIt.value) return Promise.resolve();
-    if (initializationPromise) return initializationPromise;
-
-    initializationError.value = undefined;
-    initializationPromise = Promise.all([
-      import('@traptitech/traq-markdown-it'),
-      loadMe({ dedupe: 'defer' }),
-      loadUsers({ dedupe: 'defer' }),
-      loadChannels({ dedupe: 'defer' }),
-      loadGroups({ dedupe: 'defer' }),
-      loadStamps({ dedupe: 'defer' }),
-    ])
-      .then(([{ traQMarkdownIt }]) => {
-        const resourceError = [meError, usersError, channelsError, groupsError, stampsError]
-          .map((error) => error.value)
-          .find((error) => error != null);
-        if (resourceError) {
-          throw resourceError;
-        }
-
+  const loadMarkdownIt = () =>
+    (markdownItPromise ??= import('@traptitech/traq-markdown-it')
+      .then(({ traQMarkdownIt }) => {
         markdownIt.value = new traQMarkdownIt(store, undefined, 'https://q.trap.jp');
       })
       .catch((error: unknown) => {
-        initializationError.value =
-          error instanceof Error ? error : new Error('Markdown renderer initialization failed', { cause: error });
-        console.error('Failed to initialize Markdown renderer', error);
-      })
-      .finally(() => {
-        initializationPromise = undefined;
-      });
+        markdownItPromise = undefined;
+        throw error;
+      }));
 
-    return initializationPromise;
+  // traQ のユーザー・スタンプ一覧は本番では数 MB になるため、本文が参照するときだけ取得する
+  const resources = {
+    me: { data: me, error: meError, load: loadMe },
+    users: { data: users, error: usersError, load: loadUsers },
+    channels: { data: channels, error: channelsError, load: loadChannels },
+    groups: { data: groups, error: groupsError, load: loadGroups },
+    stamps: { data: stamps, error: stampsError, load: loadStamps },
+  };
+  type ResourceName = keyof typeof resources;
+  const pendingLoads = new Map<ResourceName, Promise<unknown>>();
+  const loadResource = (name: ResourceName) => {
+    let pending = pendingLoads.get(name);
+    if (!pending) {
+      pending = resources[name].load({ dedupe: 'defer' }).finally(() => pendingLoads.delete(name));
+      pendingLoads.set(name, pending);
+    }
+    return pending;
   };
 
-  const initialized = computed(
-    () =>
-      markdownIt.value !== undefined &&
-      me.value !== undefined &&
-      users.value !== undefined &&
-      channels.value !== undefined &&
-      groups.value !== undefined &&
-      stamps.value !== undefined,
-  );
+  const requiredResources = (content: string): ResourceName[] => {
+    const names: ResourceName[] = [];
+    // !{"type":"user",...} などの埋め込み (markdown-it-json)
+    if (content.includes('!{')) names.push('me', 'users', 'channels', 'groups');
+    // :stamp: と :@user: (ユーザーアイコン) のスタンプ
+    if (stampPattern.test(content)) names.push('users', 'stamps');
+    return [...new Set(names)];
+  };
+
+  const isReadyFor = (content: string) =>
+    markdownIt.value !== undefined &&
+    requiredResources(content).every((name) => resources[name].data.value != null) &&
+    areLazyModulesReadyFor(content);
+
+  /** content の描画に必要なものを読み込む。失敗した場合はそのエラーを返す */
+  const initialize = async (content = ''): Promise<Error | undefined> => {
+    if (isReadyFor(content)) return undefined;
+
+    const names = requiredResources(content);
+    try {
+      await Promise.all([loadMarkdownIt(), loadLazyModulesFor(content), ...names.map(loadResource)]);
+      const resourceError = names.map((name) => resources[name].error.value).find((error) => error != null);
+      if (resourceError) {
+        throw resourceError;
+      }
+      return undefined;
+    } catch (error: unknown) {
+      console.error('Failed to initialize Markdown renderer', error);
+      return error instanceof Error ? error : new Error('Markdown renderer initialization failed', { cause: error });
+    }
+  };
 
   const renderToHtml = (content: string) => {
+    // 遅延モジュールの読み込み後に再描画させる
+    trackLazyModules();
     return markdownIt.value?.render(content).renderedText ?? '';
   };
 
   return {
-    initialized,
-    initializationError,
     initialize,
+    isReadyFor,
     renderToHtml,
   };
 };

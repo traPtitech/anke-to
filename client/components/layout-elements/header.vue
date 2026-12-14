@@ -41,7 +41,7 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
 <template>
   <header class="header hide-search-on-mobile">
     <NuxtLink to="/explorer" class="logo-link" aria-label="anke-to home">
-      <img src="~/assets/img/logo.svg" alt="anke-to" class="logo-image" />
+      <img src="~/assets/img/logo.svg" alt="anke-to" class="logo-image" width="156" height="41" />
     </NuxtLink>
 
     <div class="header-center">

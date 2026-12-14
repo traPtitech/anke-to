@@ -7,6 +7,7 @@ import type { GatewayResponse } from '~/models/response';
 import { useQuestionnaireResult } from './composables/use-questionnaire-result';
 import QuestionnaireResultExportDialog from './questionnaire-result-export-dialog.vue';
 import QuestionResult from './question-result.vue';
+import { useProgressiveCount } from '~/composables/use-progressive-count';
 
 const props = defineProps<{
   questionnaire: GatewayQuestionnaire;
@@ -14,6 +15,9 @@ const props = defineProps<{
 }>();
 
 const { results } = useQuestionnaireResult(props.questionnaire, props.responses);
+// 集計の表 (DataTable) は 1 つでも描画が重いため、最初の設問だけ先に表示し、残りは後から下に追加する
+const visibleQuestionCount = useProgressiveCount(() => results.value.length, { initial: 2, step: 1 });
+const visibleResults = computed(() => results.value.slice(0, visibleQuestionCount.value));
 
 const submittedResponseCount = computed(() => props.responses.filter((response) => !response.is_draft).length);
 
@@ -63,7 +67,7 @@ const firstResponsePath = computed(() => {
       </div>
 
       <QuestionResult
-        v-for="(result, i) in results"
+        v-for="(result, i) in visibleResults"
         :key="i"
         :result="result"
         :index="i + 1"

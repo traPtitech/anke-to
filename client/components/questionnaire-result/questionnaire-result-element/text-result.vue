@@ -1,6 +1,8 @@
 <script lang="ts" setup>
 import type { QuestionResultText } from '~/components/questionnaire-result/composables/use-questionnaire-result';
 import UserChip from '~/components/ui/user-chip.vue';
+import { useResponseLink } from '~/composables/use-response-link';
+import { useProgressiveCount } from '~/composables/use-progressive-count';
 
 const props = defineProps<{
   result: QuestionResultText;
@@ -8,13 +10,16 @@ const props = defineProps<{
   questionnaireId: number;
 }>();
 
-const toResponsePath = (responseId: number) => `/questionnaires/${props.questionnaireId}/result/${responseId}`;
+const visibleCount = useProgressiveCount(() => props.result.responses.length);
+const visibleResponses = computed(() => props.result.responses.slice(0, visibleCount.value));
+
+const { responseHref, navigateToResponse } = useResponseLink(() => props.questionnaireId);
 </script>
 
 <template>
   <div class="text-result-container">
     <div
-      v-for="response in props.result.responses"
+      v-for="response in visibleResponses"
       :key="response.response_id"
       class="text-result-element"
       :class="{ 'text-result-element-with-user': !props.isAnonymous }"
@@ -23,9 +28,9 @@ const toResponsePath = (responseId: number) => `/questionnaires/${props.question
         {{ response.answer }}
       </div>
       <div v-if="!props.isAnonymous" class="text-result-element-user">
-        <NuxtLink class="clickable-user-chip-link" :to="toResponsePath(response.response_id)">
+        <a class="clickable-user-chip-link" :href="responseHref(response.response_id)" @click="navigateToResponse">
           <UserChip :username="response.respondent" />
-        </NuxtLink>
+        </a>
       </div>
     </div>
   </div>

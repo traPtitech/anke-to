@@ -3,7 +3,7 @@ import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { enableAutoUnmount } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { nextTick, reactive, ref } from 'vue';
-import DefaultLayout from './default.vue';
+import DefaultLayout from './default-layout.vue';
 
 const { navigate, replace } = vi.hoisted(() => ({ navigate: vi.fn(), replace: vi.fn() }));
 const route = reactive<{ path: string; query: Record<string, string> }>({ path: '/', query: {} });
