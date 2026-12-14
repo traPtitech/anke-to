@@ -1,6 +1,6 @@
 // @vitest-environment nuxt
 
-import { mountSuspended } from '@nuxt/test-utils/runtime';
+import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
@@ -13,10 +13,13 @@ const flushAsync = async () => {
   await nextTick();
 };
 
-const { mockAddToast, mockPatchQuestionnaireById } = vi.hoisted(() => ({
+const { mockAddToast, mockNavigate, mockPatchQuestionnaireById } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
   mockAddToast: vi.fn(),
   mockPatchQuestionnaireById: vi.fn(),
 }));
+
+mockNuxtImport('navigateTo', () => mockNavigate);
 
 vi.mock('primevue/usetoast', () => ({
   useToast: () => ({ add: mockAddToast }),
@@ -113,5 +116,97 @@ describe('EditQuestionnaireForm 保存中のロックと再取得分岐', () => 
 
     expect(mockAddToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn' }));
     expect(wrapper.findAll('.question-container')).toHaveLength(1);
+  });
+});
+
+describe('EditQuestionnaireForm の送信と失敗時の扱い', () => {
+  beforeEach(() => {
+    mockAddToast.mockReset();
+    mockNavigate.mockReset();
+    mockPatchQuestionnaireById.mockReset();
+  });
+
+  const mountForm = async (override: Partial<GatewayQuestionnaire> = {}) => {
+    const wrapper = await mountSuspended(EditQuestionnaireForm, {
+      props: { questionnaire: { ...baseQuestionnaire(), ...override } },
+      global: { stubs: { Icon: true, QuestionnaireMetadataInput: true } },
+    });
+    const click = async (label: string) => {
+      const button = wrapper.findAll('button').find((b) => b.text() === label);
+      if (!button) throw new Error(label + ' ボタンがありません');
+      await button.trigger('click');
+      await flushAsync();
+    };
+    const title = wrapper.get<HTMLInputElement>('input[placeholder="質問 (必須)"]');
+    const isLeaveBlocked = () => {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    return { wrapper, click, title, isLeaveBlocked };
+  };
+
+  it('未保存の変更がある間だけ離脱を確認し、保存に失敗しても入力を残す', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { wrapper, click, title, isLeaveBlocked } = await mountForm();
+    expect(isLeaveBlocked()).toBe(false);
+    await title.setValue('変更した設問');
+    expect(isLeaveBlocked()).toBe(true);
+
+    mockPatchQuestionnaireById.mockRejectedValueOnce(new Error('offline'));
+    await click('一時保存');
+    expect(mockAddToast).toHaveBeenCalledWith(
+      expect.objectContaining({ severity: 'error', summary: 'アンケートの一時保存に失敗しました' }),
+    );
+    expect(title.element.value).toBe('変更した設問');
+    expect(isLeaveBlocked()).toBe(true);
+
+    mockPatchQuestionnaireById.mockResolvedValueOnce(undefined);
+    await click('一時保存');
+    expect(isLeaveBlocked()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it('公開済みのアンケートを下書きに戻せない時は公開状態のままにする', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { wrapper, click } = await mountForm({ is_published: true });
+    mockPatchQuestionnaireById.mockRejectedValueOnce(new Error('offline'));
+    await click('下書きに戻す');
+    expect(mockAddToast).toHaveBeenCalledWith(
+      expect.objectContaining({ summary: 'アンケートを下書きに戻せませんでした' }),
+    );
+    expect(wrapper.text()).toContain('下書きに戻す');
+    wrapper.unmount();
+  });
+
+  it('タイトルが空ならアンケートを保存も送信もしない', async () => {
+    const { wrapper, click } = await mountForm({ title: ' ' });
+    await click('一時保存');
+    await click('送信');
+    expect(mockPatchQuestionnaireById).not.toHaveBeenCalled();
+    expect(mockAddToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'error' }));
+    wrapper.unmount();
+  });
+
+  it('送信に失敗したら画面に留まり、再試行に成功すると詳細へ移動する', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { wrapper, click, title } = await mountForm();
+    await title.setValue('公開する設問');
+    mockPatchQuestionnaireById.mockRejectedValueOnce(new Error('offline'));
+    await click('送信');
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(mockAddToast).toHaveBeenCalledWith(expect.objectContaining({ summary: 'アンケートの送信に失敗しました' }));
+
+    await click('送信');
+    expect(mockPatchQuestionnaireById).toHaveBeenLastCalledWith(
+      77,
+      expect.objectContaining({
+        is_published: true,
+        questions: [expect.objectContaining({ question_id: 500, title: '公開する設問' })],
+      }),
+    );
+    expect(mockNavigate).toHaveBeenCalledWith({ path: '/questionnaires/77' });
+    expect(mockAddToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'success' }));
+    wrapper.unmount();
   });
 });

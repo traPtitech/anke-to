@@ -2,24 +2,11 @@ import { useUsers } from '~/composables/type-fetch/anke-to/client';
 
 export const useTraqId = () => {
   const { data: users } = useUsers();
-  const traqIdToUserIdMap = new Map<string, string>();
-  const userIdToTraqIdMap = new Map<string, string>();
-
-  for (const user of users.value ?? []) {
-    traqIdToUserIdMap.set(user.name, user.id);
-    userIdToTraqIdMap.set(user.id, user.name);
-  }
-
-  const getUserIDFromTraqID = (traqID: string) => {
-    return traqIdToUserIdMap.get(traqID);
-  };
-
-  const getTraqIDFromUserID = (userID: string) => {
-    return userIdToTraqIdMap.get(userID);
-  };
+  const byName = computed(() => new Map(users.value?.map(({ name, id }) => [name, id])));
+  const byId = computed(() => new Map(users.value?.map(({ name, id }) => [id, name])));
 
   return {
-    getUserIDFromTraqID,
-    getTraqIDFromUserID,
+    getUserIDFromTraqID: (traqID: string) => byName.value.get(traqID),
+    getTraqIDFromUserID: (userID: string) => byId.value.get(userID),
   };
 };

@@ -7,6 +7,7 @@ import type { ResponseFormState } from './store';
 
 const props = defineProps<{
   questionnaire: GatewayQuestionnaire;
+  disabled: boolean;
 }>();
 
 const state = defineModel<ResponseFormState>({ required: true });
@@ -56,9 +57,9 @@ const dueDateString = computed(() => {
       </div>
     </div>
 
-    <div class="question-elements">
+    <fieldset class="question-elements" :disabled="disabled" :inert="disabled">
       <QuestionElement v-for="(_, i) in state.body" :key="i" v-model="state.body[i]" :mode="'edit'" />
-    </div>
+    </fieldset>
 
     <div class="form-action-buttons-container">
       <div class="form-action-buttons">
@@ -160,6 +161,10 @@ const dueDateString = computed(() => {
 }
 
 .question-elements {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;

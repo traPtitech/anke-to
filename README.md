@@ -30,6 +30,20 @@ make dev
 ```
 make test
 ```
+#### カバレッジ
+
+リポジトリ直下でCIと同じテストを実行できます。サーバーはGoとDockerが必要です。実行ごとにテスト専用のMariaDBを作成し、終了時に削除します。
+
+```sh
+./scripts/coverage.sh
+go tool cover -html=coverage.out
+pnpm --dir client test:coverage
+```
+
+クライアントのHTMLレポートは `coverage/client/index.html` に出力されます。実行されなかったVueとTypeScriptのファイルも集計します。サーバーはパッケージをまたぐ呼び出しも集計します。生成したOpenAPI、Wire、モックのコードは集計対象外です。
+
+Codecovでは `server` と `client` を別々に比較します。変更行の目標は100%で、未達の箇所はレビューで確認します。CIではサーバーの文カバレッジ96%以上と `domain` の全関数の文カバレッジ100%を検査します。クライアントの下限は [Vitest設定](client/vitest.config.ts) で管理します。
+
 ### クライアント
 Node.js v24 と pnpm (Corepack) が必要です。詳しくは [client/README.md](client/README.md) を参照してください。
 ```
@@ -49,7 +63,7 @@ make generate-client   # TypeScript の型のみ (client/ で pnpm openapi:anke-
 ### リリース
 `v*.*.*` タグを打つと、サーバー (`ghcr.io/traptitech/anke-to`) とクライアント (`ghcr.io/traptitech/anke-to-ui`) の両方のイメージがビルドされます。`main` への push では、変更のあった側のイメージだけが `latest` として更新されます。
 
-注意：本サービスはユーザー認証機能を持ちません。リバースプロキシなどを利用して、外部の認証サービスで取得したユーザーIDをHTTPヘッダーのX-Forwarded-UserにユーザーIDを設定した上で、本サービスにリクエストを転送してください
+認証はリバースプロキシ側で行い、認証済みのユーザーIDで `X-Forwarded-User` を上書きしてから転送してください。ヘッダーが未指定、空、空白のみ、または `-` の場合、APIは401を返します。
 
 ## 必要な環境変数
 ```

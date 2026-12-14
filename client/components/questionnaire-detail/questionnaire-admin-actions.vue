@@ -12,9 +12,7 @@ const closeLoading = ref(false);
 
 const canEdit = computed(() => props.detail.admins.includes(me.value?.name ?? ''));
 
-const canAnswer = computed(
-  () => props.detail.response_due_date_time === undefined || new Date(props.detail.response_due_date_time) > new Date(),
-);
+const { isDueOver } = useResponseDeadline(() => props.detail.response_due_date_time);
 
 const handleClose = async () => {
   if (closeLoading.value) return;
@@ -42,7 +40,7 @@ const handleClose = async () => {
       <Button
         severity="secondary"
         outlined
-        :disabled="!canEdit || !canAnswer || closeLoading"
+        :disabled="!canEdit || isDueOver || closeLoading"
         title="締め切る"
         aria-label="締め切る"
         :aria-busy="closeLoading ? 'true' : undefined"

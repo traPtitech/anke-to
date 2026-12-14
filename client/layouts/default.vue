@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import { getQueryValue } from '~/components/explorer/filter-query';
+import { useExplorerSearch } from '~/composables/explorer/use-explorer-search';
 import { setRouteQueryParams } from '~/components/explorer/filter-route';
 import { explorerQueryKeys } from '~/composables/explorer/query-params';
 import Header from '~/components/layout-elements/header.vue';
@@ -7,11 +7,6 @@ import Header from '~/components/layout-elements/header.vue';
 const router = useRouter();
 const route = useRoute();
 const isExplorerRoute = computed(() => route.path.startsWith('/explorer'));
-const SEARCH_DEBOUNCE_MS = 300;
-
-const searchInputText = ref(getQueryValue(route.query[explorerQueryKeys.search]) ?? '');
-let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
 const applySearchToQuery = (value: string) => {
   const normalized = value.trim();
 
@@ -35,40 +30,7 @@ const applySearchToQuery = (value: string) => {
   });
 };
 
-const applySearchWithDebounce = (value: string) => {
-  if (searchDebounceTimer) {
-    clearTimeout(searchDebounceTimer);
-  }
-
-  searchDebounceTimer = setTimeout(() => {
-    applySearchToQuery(value);
-  }, SEARCH_DEBOUNCE_MS);
-};
-
-watch(
-  () => route.query[explorerQueryKeys.search],
-  (searchQuery) => {
-    const normalized = getQueryValue(searchQuery) ?? '';
-
-    if (normalized !== searchInputText.value) {
-      searchInputText.value = normalized;
-    }
-  },
-);
-
-onBeforeUnmount(() => {
-  if (searchDebounceTimer) {
-    clearTimeout(searchDebounceTimer);
-  }
-});
-
-const headerSearchText = computed<string>({
-  get: () => searchInputText.value,
-  set: (value) => {
-    searchInputText.value = value;
-    applySearchWithDebounce(value);
-  },
-});
+const headerSearchText = useExplorerSearch(applySearchToQuery);
 </script>
 
 <template>

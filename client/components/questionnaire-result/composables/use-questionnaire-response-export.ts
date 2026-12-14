@@ -1,3 +1,4 @@
+import { computed, toValue } from 'vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
 import type { GatewayQuestion } from '~/models/question';
@@ -59,7 +60,7 @@ const sanitizeFileName = (value: string): string => {
 
 const escapeCsvCell = (value: unknown): string => {
   const text = value === undefined ? '' : String(value);
-  if (text.includes(',') || text.includes('"') || text.includes('\n')) {
+  if (text.includes(',') || text.includes('"') || text.includes('\n') || text.includes('\r')) {
     return `"${text.replaceAll('"', '""')}"`;
   }
 
@@ -69,7 +70,7 @@ const escapeCsvCell = (value: unknown): string => {
 const escapeMarkdownCell = (value: unknown): string => {
   return String(value ?? '')
     .replaceAll('|', '\\|')
-    .replaceAll('\n', '<br>');
+    .replace(/\r\n?|\n/g, '<br>');
 };
 
 const toMarkdownTable = (headers: string[], rows: string[][]): string => {

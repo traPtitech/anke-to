@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "client/**"
+      - "codecov.yml"
       - "docs/swagger/**"
       - ".github/workflows/client-ci.yml"
   push:
@@ -11,6 +12,7 @@ on:
       - main
     paths:
       - "client/**"
+      - "codecov.yml"
       - "docs/swagger/**"
       - ".github/workflows/client-ci.yml"
 
@@ -60,7 +62,20 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm test
+      - run: pnpm test:coverage
+      - name: Make LCOV paths relative to the repository root
+        run: sed -i 's|^SF:|SF:client/|' ../coverage/client/lcov.info
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: client-coverage
+          path: coverage/client/lcov.info
+      - name: Upload coverage data
+        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+        with:
+          files: ./coverage/client/lcov.info
+          disable_search: true
+          flags: client
+          token: ${{ secrets.CODECOV_TOKEN }}
 
   typecheck:
     name: Client Typecheck

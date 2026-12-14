@@ -2,9 +2,7 @@ import { ref } from 'vue';
 
 export const setTime = (date: Date, hours: number, minutes: number, seconds: number) => {
   const newDate = new Date(date);
-  newDate.setHours(hours);
-  newDate.setMinutes(minutes);
-  newDate.setSeconds(seconds);
+  newDate.setHours(hours, minutes, seconds, 0);
   return newDate;
 };
 
@@ -83,7 +81,7 @@ export const toISOStringWithTZ = (date: Date): string => {
   const sec = pad(date.getSeconds().toString());
   const tz = -date.getTimezoneOffset();
   const sign = tz >= 0 ? '+' : '-';
-  const tzHour = pad((tz / 60).toString());
-  const tzMin = pad((tz % 60).toString());
+  const tzHour = pad(Math.floor(Math.abs(tz) / 60).toString());
+  const tzMin = pad((Math.abs(tz) % 60).toString());
   return `${year}-${month}-${day}T${hour}:${min}:${sec}${sign}${tzHour}:${tzMin}`;
 };

@@ -15,6 +15,14 @@ const { data: me } = useMe();
 const saveLoading = ref(false);
 const sendLoading = ref(false);
 const isSubmitting = computed(() => saveLoading.value || sendLoading.value);
+const idempotencyKey = useIdempotencyKey();
+// 失敗後の再送で同じアンケートを重複作成しないよう、同じ内容には同じ Idempotency-Key を付ける
+const postQuestionnaire = async (isPublished: boolean) => {
+  const body = convertToBody({ ...state.value, is_published: isPublished });
+  const result = await postNewQuestionnaire(body, idempotencyKey.keyFor(body));
+  idempotencyKey.settle();
+  return result;
+};
 
 watch(
   me,
@@ -45,7 +53,7 @@ const handleSave = async () => {
 
   saveLoading.value = true;
   try {
-    const result = await postNewQuestionnaire(convertToBody({ ...state.value, is_published: false }));
+    const result = await postQuestionnaire(false);
     if (!result) {
       throw new Error('Failed to create questionnaire');
     }
@@ -76,7 +84,7 @@ const handleSend = async () => {
 
   sendLoading.value = true;
   try {
-    const result = await postNewQuestionnaire(convertToBody({ ...state.value, is_published: true }));
+    const result = await postQuestionnaire(true);
     if (!result) {
       throw new Error('Failed to create questionnaire');
     }

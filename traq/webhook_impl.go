@@ -55,11 +55,7 @@ func (*Webhook) PostMessage(message string) error {
 	}
 
 	req.Header.Set(echo.HeaderContentType, echo.MIMETextPlainCharsetUTF8)
-	messageHMAC, err := calcHMACSHA1(message)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("X-TRAQ-Signature", messageHMAC)
+	req.Header.Set("X-TRAQ-Signature", calcHMACSHA1(message))
 
 	query := netUrl.Values{}
 	query.Add("embed", "1")
@@ -87,11 +83,9 @@ func (*Webhook) PostMessage(message string) error {
 	return nil
 }
 
-func calcHMACSHA1(message string) (string, error) {
+func calcHMACSHA1(message string) string {
 	mac := hmac.New(sha1.New, []byte(os.Getenv("TRAQ_WEBHOOK_SECRET")))
-	_, err := mac.Write([]byte(message))
-	if err != nil {
-		return "", fmt.Errorf("failed to write message to mac: %w", err)
-	}
-	return hex.EncodeToString(mac.Sum(nil)), nil
+	// hash.Hash の Write はエラーを返さない
+	mac.Write([]byte(message))
+	return hex.EncodeToString(mac.Sum(nil))
 }

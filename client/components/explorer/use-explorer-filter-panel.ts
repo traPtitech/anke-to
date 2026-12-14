@@ -8,7 +8,7 @@ import {
   tabFilterPresets,
   tabs,
 } from './filter-domain';
-import { buildFilterSignature, buildListQuery, buildTabCountQuery } from './filter-payload';
+import { useExplorerSearch } from '~/composables/explorer/use-explorer-search';
 import {
   buildSortMenuLabel,
   getSortDirectionIcon,
@@ -19,7 +19,6 @@ import {
 import {
   DEFAULT_SORT_DIRECTION,
   type ExplorerAdvancedFilterState,
-  type ExplorerFilterPayload,
   type FilterKey,
   type SortCategory,
   type SortDirection,
@@ -30,13 +29,11 @@ import { useExplorerFilterUrlSync } from './use-explorer-filter-url-sync';
 type UseExplorerFilterPanelParams = {
   tabCounts: Ref<Partial<Record<TabKey, number | string>>>;
   tabCountsLoading: Ref<boolean>;
-  onChange: (payload: ExplorerFilterPayload) => void;
 };
 
-export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading, onChange }: UseExplorerFilterPanelParams) => {
+export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading }: UseExplorerFilterPanelParams) => {
   const {
     filterSet: currentFilterSet,
-    searchQuery,
     sortState,
     setFilterSet,
     setSearchQuery,
@@ -44,39 +41,7 @@ export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading, onChange }
   } = useExplorerFilterUrlSync();
 
   const isFilterExpanded = ref(false);
-  const searchInputText = ref(searchQuery.value);
-  const SEARCH_DEBOUNCE_MS = 300;
-  let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
-
-  const applySearchWithDebounce = (value: string) => {
-    if (searchDebounceTimer) {
-      clearTimeout(searchDebounceTimer);
-    }
-
-    searchDebounceTimer = setTimeout(() => {
-      void setSearchQuery(value);
-    }, SEARCH_DEBOUNCE_MS);
-  };
-
-  watch(searchQuery, (nextQuery) => {
-    if (nextQuery !== searchInputText.value) {
-      searchInputText.value = nextQuery;
-    }
-  });
-
-  onBeforeUnmount(() => {
-    if (searchDebounceTimer) {
-      clearTimeout(searchDebounceTimer);
-    }
-  });
-
-  const mobileSearchText = computed<string>({
-    get: () => searchInputText.value,
-    set: (value) => {
-      searchInputText.value = value;
-      applySearchWithDebounce(value);
-    },
-  });
+  const mobileSearchText = useExplorerSearch(setSearchQuery);
 
   const dateSortDirectionPreference = ref<SortDirection>(DEFAULT_SORT_DIRECTION);
   const titleSortDirectionPreference = ref<SortDirection>('asc');
@@ -210,39 +175,6 @@ export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading, onChange }
 
     void setFilterSet(nextSet);
   };
-
-  const listQuery = computed(() =>
-    buildListQuery({
-      searchQuery: searchQuery.value,
-      filters: currentFilterSet.value,
-      sortCategory: sortCategory.value,
-      sortDirection: sortDirection.value,
-    }),
-  );
-
-  const tabCountQuery = computed(() =>
-    buildTabCountQuery({
-      searchQuery: searchQuery.value,
-      filters: currentFilterSet.value,
-    }),
-  );
-
-  const signature = computed(() =>
-    buildFilterSignature({
-      filters: currentFilterSet.value,
-      searchQuery: searchQuery.value,
-      sortCategory: sortCategory.value,
-      sortDirection: sortDirection.value,
-    }),
-  );
-
-  watchEffect(() => {
-    onChange({
-      signature: signature.value,
-      listQuery: listQuery.value,
-      tabCountQuery: tabCountQuery.value,
-    });
-  });
 
   return {
     tabs,

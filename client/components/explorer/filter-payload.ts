@@ -1,4 +1,6 @@
-import { parseAdvancedFilterState, serializeFilterSet } from './filter-domain';
+import { getQueryValue, parseFilterSet, parseSortState } from './filter-query';
+import { explorerQueryKeys } from '~/composables/explorer/query-params';
+import { parseAdvancedFilterState } from './filter-domain';
 import { toApiSort } from './filter-sort';
 import type { ExplorerFilterPayload, FilterKey, SortCategory, SortDirection } from './filter-types';
 
@@ -26,12 +28,7 @@ export const buildListQuery = ({
     notOverDue: filters.has('due') ? true : undefined,
     hasMyResponse: responseScope === 'answered' ? true : responseScope === 'unanswered' ? false : undefined,
     hasMyDraft: advancedFilter.draftScope === 'hasMyDraft' ? true : undefined,
-    isDraft:
-      administrationScope === 'draft'
-        ? true
-        : responseScope === 'unanswered'
-          ? false
-          : undefined,
+    isDraft: administrationScope === 'draft' ? true : responseScope === 'unanswered' ? false : undefined,
   };
 };
 
@@ -50,20 +47,12 @@ export const buildTabCountQuery = ({
   };
 };
 
-export const buildFilterSignature = ({
-  filters,
-  searchQuery,
-  sortCategory,
-  sortDirection,
-}: {
-  filters: Set<FilterKey>;
-  searchQuery: string;
-  sortCategory: SortCategory;
-  sortDirection: SortDirection;
-}): string => {
-  return JSON.stringify({
-    filter: serializeFilterSet(filters) ?? '',
-    search: searchQuery.trim(),
-    sort: `${sortCategory}:${sortDirection}`,
-  });
+export const buildExplorerPayload = (query: Record<string, unknown>): ExplorerFilterPayload => {
+  const filters = parseFilterSet(query);
+  const searchQuery = getQueryValue(query[explorerQueryKeys.search]) ?? '';
+  const { category: sortCategory, direction: sortDirection } = parseSortState(query);
+  return {
+    listQuery: buildListQuery({ filters, searchQuery, sortCategory, sortDirection }),
+    tabCountQuery: buildTabCountQuery({ filters, searchQuery }),
+  };
 };

@@ -4,7 +4,7 @@ import QuestionElement from '~/components/ui/question-element/question-element.v
 import UserChip from '~/components/ui/user-chip.vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
-import { useResponseBodies } from './composables/use-question-responses';
+import { buildQuestionElements } from '~/components/ui/question-element/answers';
 
 const props = withDefaults(
   defineProps<{
@@ -22,18 +22,11 @@ const props = withDefaults(
   },
 );
 
-const { bodies } = useResponseBodies(props.questionnaire, props.response);
+const bodies = computed(() => buildQuestionElements(props.questionnaire.questions, props.response));
 
 const isDraft = computed(() => props.response.is_draft);
 const respondent = computed(() => props.response.respondent);
-const isDueOver = computed(() => {
-  const due = props.questionnaire.response_due_date_time;
-  if (due === undefined) {
-    return false;
-  }
-
-  return new Date(due).getTime() < Date.now();
-});
+const { isDueOver } = useResponseDeadline(() => props.questionnaire.response_due_date_time);
 
 const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.questionnaire.questionnaire_id}`);
 </script>
@@ -68,7 +61,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
     </div>
 
     <div class="question-elements">
-      <QuestionElement v-for="(body, index) in bodies" :key="index" :model-value="body" :mode="'view'" />
+      <QuestionElement v-for="body in bodies" :key="body.question_id" :model-value="body" :mode="'view'" />
     </div>
 
     <div v-if="props.showEditAction" class="response-detail-footer">

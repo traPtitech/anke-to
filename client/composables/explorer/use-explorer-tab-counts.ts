@@ -6,9 +6,8 @@ import {
 } from '~/composables/type-fetch/anke-to/client';
 
 const fetchQuestionnaireCount = async (option: GetQuestionnairesOption, signal: AbortSignal) => {
-  const firstPage = await fetchQuestionnaires(option, signal);
-
-  return firstPage.total_records;
+  const { total_records } = await fetchQuestionnaires({ ...option, countOnly: true }, signal);
+  return total_records;
 };
 
 export const useExplorerTabCounts = ({ activeFilterPayload }: { activeFilterPayload: Ref<ExplorerFilterPayload> }) => {

@@ -130,3 +130,38 @@ func TestRollOutUsersAndGroupsUsesBatchEndpoints(t *testing.T) {
 	assert.Equal(t, int32(1), groupMembersCalls.Load())
 	assert.Equal(t, int32(1), userByIDCalls.Load())
 }
+
+func TestGroupNamesResolveMissingGroupsWithoutReordering(t *testing.T) {
+	t.Parallel()
+	known, missing, deleted := uuid.New(), uuid.New(), uuid.New()
+	group := func(id uuid.UUID, name string) map[string]any {
+		return map[string]any{
+			"id": id, "name": name, "description": "", "type": "", "icon": uuid.Nil,
+			"members": []string{}, "admins": []string{},
+			"createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z",
+		}
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/groups":
+			_ = json.NewEncoder(w).Encode([]any{group(known, "運営")})
+		case "/groups/" + missing.String():
+			_ = json.NewEncoder(w).Encode(group(missing, "新入生"))
+		case "/groups/" + deleted.String():
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			t.Errorf("unexpected lookup: %s", r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+	client := traqAPI.NewTraqAPIClientWithCacheTTL(server.URL, 0)
+	names, err := uuid2GroupNames(t.Context(), client, []uuid.UUID{missing, known})
+	require.NoError(t, err)
+	assert.Equal(t, []string{"新入生", "運営"}, names)
+
+	names, err = uuid2GroupNames(t.Context(), client, []uuid.UUID{known, deleted})
+	require.Error(t, err)
+	assert.Nil(t, names, "do not publish a partial recipient list")
+}

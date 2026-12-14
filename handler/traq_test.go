@@ -13,6 +13,7 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/openapi"
 	traqAPI "github.com/traPtitech/anke-to/traq"
 )
@@ -186,4 +187,58 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 		require.NoError(t, uncached.GetTraqUsers(e.NewContext(httptest.NewRequest(http.MethodGet, "/api/traq/users", nil), rec)))
 	}
 	assert.Equal(t, beforeUncached+2, usersHits.Load())
+}
+
+func TestCurrentUserIsScopedToForwardedIdentity(t *testing.T) {
+	t.Parallel()
+	alice, bob, icon := uuid.New(), uuid.New(), uuid.New()
+	user := func(id uuid.UUID, name string) map[string]any {
+		return map[string]any{"id": id, "name": name, "displayName": name, "iconFileId": icon, "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"}
+	}
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Query().Get("name") {
+		case "alice":
+			_ = json.NewEncoder(w).Encode([]any{user(alice, "alice")})
+		case "bob":
+			_ = json.NewEncoder(w).Encode([]any{user(bob, "bob")})
+		case "absent":
+			_ = json.NewEncoder(w).Encode([]any{})
+		case "offline":
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case "malformed":
+			row := user(alice, "malformed")
+			row["iconFileId"] = "invalid"
+			_ = json.NewEncoder(w).Encode([]any{row})
+		default:
+			t.Errorf("unexpected lookup %s", r.URL)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer upstream.Close()
+	mw := &controller.Middleware{}
+	h := &Handler{Middleware: mw, TraqClient: traqAPI.NewTraqAPIClientWithCacheTTL(upstream.URL, time.Minute)}
+	e := echo.New()
+	e.Use(mw.SetUserIDMiddleware, mw.TraPMemberAuthenticate)
+	openapi.RegisterHandlersWithBaseURL(e, h, "/api")
+	for _, tc := range []struct {
+		name   string
+		status int
+		id     uuid.UUID
+	}{
+		{"alice", 200, alice}, {"bob", 200, bob}, {"absent", 404, uuid.Nil}, {"malformed", 500, uuid.Nil}, {"offline", 500, uuid.Nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/api/traq/users/me", nil)
+			req.Header.Set("X-Forwarded-User", tc.name)
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			require.Equal(t, tc.status, rec.Code)
+			if tc.status == http.StatusOK {
+				var got openapi.TraqUser
+				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
+				assert.Equal(t, openapi.TraqUser{Id: tc.id, Name: tc.name, IconFileId: icon}, got)
+			}
+		})
+	}
 }

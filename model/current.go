@@ -11,6 +11,8 @@ func Migrations() []*gormigrate.Migration {
 		v3_1(),
 		migrationValidationMaxLength(),
 		migrationMetricsIndexes(),
+		migrationSchemaDrift(),
+		migrationIdempotencyKeys(),
 	}
 }
 
@@ -30,5 +32,6 @@ func AllTables() []interface{} {
 		&TargetGroups{},
 		&ReminderTargets{},
 		&Validations{},
+		&IdempotencyKeys{},
 	}
 }

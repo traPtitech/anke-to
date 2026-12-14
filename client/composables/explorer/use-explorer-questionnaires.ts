@@ -76,18 +76,9 @@ export const useExplorerQuestionnaires = ({
     void refresh();
   };
 
-  watch(
-    () => activeFilterPayload.value.signature,
-    () => {
-      if (currentPage.value !== 1) {
-        currentPage.value = 1;
-      }
-    },
-  );
-
-  watch(pageMax, (max) => {
-    if (currentPage.value > max) {
-      currentPage.value = max;
+  watch(questionnairePage, (page) => {
+    if (page && currentPage.value > pageMax.value) {
+      currentPage.value = pageMax.value;
     }
   });
 

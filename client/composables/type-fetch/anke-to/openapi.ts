@@ -14,7 +14,11 @@ export interface paths {
     /** @description 与えられた条件を満たす20件以下のアンケートのリストを取得します。 */
     get: operations['getQuestionnaires'];
     put?: never;
-    /** @description 新しいアンケートを作成します。 */
+    /**
+     * @description 新しいアンケートを作成します。
+     *     Idempotency-Key ヘッダーを付けると、同じキーでの再送 (応答の喪失や 500 後のリトライ) で
+     *     アンケートを重複作成せず、最初に作成したアンケートを 201 で返します (traQ への通知も再送しません)。
+     */
     post: operations['postQuestionnaire'];
     delete?: never;
     options?: never;
@@ -86,7 +90,11 @@ export interface paths {
     /** @description アンケートの全ての回答を取得します。匿名回答の場合はrespondentを返しません。 */
     get: operations['getQuestionnaireResponses'];
     put?: never;
-    /** @description 新しい回答を作成します。 */
+    /**
+     * @description 新しい回答を作成します。
+     *     Idempotency-Key ヘッダーを付けると、同じキーでの再送 (応答の喪失や 500 後のリトライ) で
+     *     回答を重複作成せず、最初に作成した回答を 201 で返します。
+     */
     post: operations['postQuestionnaireResponse'];
     delete?: never;
     options?: never;
@@ -611,9 +619,9 @@ export interface components {
   };
   responses: never;
   parameters: {
-    /** @description 並び順 (作成日時が新しい "created_at", 作成日時が古い "-created_at", タイトルの昇順 "title", タイトルの降順 "-title", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" ) */
+    /** @description 作成日時 (created_at)、更新日時 (modified_at)、タイトル (title) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。 */
     sortInQuery: components['schemas']['SortType'];
-    /** @description 並び順 (作成日時が新しい "submitted_at", 作成日時が古い "-submitted_at", TraqIDの昇順 "traqid", TraqIDの降順 "-traqid", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" ) */
+    /** @description 提出日時 (submitted_at)、更新日時 (modified_at)、traQ ID (traqid) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。 */
     responseSortInQuery: components['schemas']['ResponseSortType'];
     /** @description タイトルの検索 */
     searchInQuery: string;
@@ -644,7 +652,7 @@ export interface components {
     /**
      * @description trueの場合、自分が管理者である下書き（未公開）のアンケートのみを取得する。
      *     falseの場合、公開済みのアンケートのみを取得する。
-     *     存在しない場合、公開済みのアンケートと自分が管理者である下書きのアンケートをすべて取得する。
+     *     省略時は公開済みのアンケートのみを取得する。ただし、onlyAdministratedByMe=true の場合は、自分が管理する公開済みと下書きの両方を取得する。
      */
     questionnaireisDraftInQuery: boolean;
     /** @description trueの場合、questionnaires は空配列で返し、件数情報のみ取得する。page は無視される。 */
@@ -653,6 +661,14 @@ export interface components {
     questionnaireIDsInQuery: number[];
     /** @description アンケートID */
     questionnaireIDInPath: number;
+    /**
+     * @description 作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+     *     推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+     *     24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+     *     同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+     *     同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+     */
+    idempotencyKeyInHeader: string;
     /** @description 回答ID */
     responseIDInPath: number;
   };
@@ -665,7 +681,7 @@ export interface operations {
   getQuestionnaires: {
     parameters: {
       query?: {
-        /** @description 並び順 (作成日時が新しい "created_at", 作成日時が古い "-created_at", タイトルの昇順 "title", タイトルの降順 "-title", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" ) */
+        /** @description 作成日時 (created_at)、更新日時 (modified_at)、タイトル (title) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。 */
         sort?: components['parameters']['sortInQuery'];
         /** @description タイトルの検索 */
         search?: components['parameters']['searchInQuery'];
@@ -692,7 +708,7 @@ export interface operations {
         /**
          * @description trueの場合、自分が管理者である下書き（未公開）のアンケートのみを取得する。
          *     falseの場合、公開済みのアンケートのみを取得する。
-         *     存在しない場合、公開済みのアンケートと自分が管理者である下書きのアンケートをすべて取得する。
+         *     省略時は公開済みのアンケートのみを取得する。ただし、onlyAdministratedByMe=true の場合は、自分が管理する公開済みと下書きの両方を取得する。
          */
         isDraft?: components['parameters']['questionnaireisDraftInQuery'];
         /** @description trueの場合、questionnaires は空配列で返し、件数情報のみ取得する。page は無視される。 */
@@ -739,7 +755,16 @@ export interface operations {
   postQuestionnaire: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /**
+         * @description 作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+         *     推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+         *     24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+         *     同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+         *     同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+         */
+        'Idempotency-Key'?: components['parameters']['idempotencyKeyInHeader'];
+      };
       path?: never;
       cookie?: never;
     };
@@ -758,7 +783,7 @@ export interface operations {
           'application/json': components['schemas']['QuestionnaireDetail'];
         };
       };
-      /** @description 与えられた情報の形式が異なります */
+      /** @description 与えられた情報の形式が異なります (Idempotency-Key の形式が不正な場合を含む) */
       400: {
         headers: {
           [name: string]: unknown;
@@ -767,6 +792,13 @@ export interface operations {
       };
       /** @description リクエストボディのサイズが上限 (2MB) を超えています */
       413: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 同じ Idempotency-Key が別の内容のリクエストですでに使われています */
+      422: {
         headers: {
           [name: string]: unknown;
         };
@@ -1055,7 +1087,7 @@ export interface operations {
   getQuestionnaireResponses: {
     parameters: {
       query?: {
-        /** @description 並び順 (作成日時が新しい "submitted_at", 作成日時が古い "-submitted_at", TraqIDの昇順 "traqid", TraqIDの降順 "-traqid", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" ) */
+        /** @description 提出日時 (submitted_at)、更新日時 (modified_at)、traQ ID (traqid) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。 */
         sort?: components['parameters']['responseSortInQuery'];
         /** @description 自分の回答のみ取得 (true), 自分の回答以外も含めてすべて取得 (false)。デフォルトはfalse。 */
         onlyMyResponse?: components['parameters']['onlyMyResponseInQuery'];
@@ -1106,7 +1138,16 @@ export interface operations {
   postQuestionnaireResponse: {
     parameters: {
       query?: never;
-      header?: never;
+      header?: {
+        /**
+         * @description 作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+         *     推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+         *     24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+         *     同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+         *     同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+         */
+        'Idempotency-Key'?: components['parameters']['idempotencyKeyInHeader'];
+      };
       path: {
         /** @description アンケートID */
         questionnaireID: components['parameters']['questionnaireIDInPath'];
@@ -1156,7 +1197,10 @@ export interface operations {
         };
         content?: never;
       };
-      /** @description アンケートが非公開、または回答期限が過ぎているため回答できません */
+      /**
+       * @description アンケートが非公開、または回答期限が過ぎているため回答できません。
+       *     または、同じ Idempotency-Key が別の内容のリクエストですでに使われています。
+       */
       422: {
         headers: {
           [name: string]: unknown;

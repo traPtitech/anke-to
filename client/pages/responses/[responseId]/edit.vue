@@ -1,5 +1,5 @@
 <script lang="ts" setup>
-import EditResponseForm from '~/components/response-form/edit-response-form.vue';
+import ResponseForm from '~/components/response-form/response-form.vue';
 import DetailLoadingIndicator from '~/components/ui/page-state/detail-loading-indicator.vue';
 import ErrorStatePanel from '~/components/ui/page-state/error-state-panel.vue';
 import { usePageSeo } from '~/composables/use-page-seo';
@@ -25,7 +25,7 @@ usePageSeo({
       @retry="refresh"
     />
     <DetailLoadingIndicator v-else-if="!questionnaire || !response" variant="response" />
-    <EditResponseForm v-else :questionnaire="questionnaire" :response="response" />
+    <ResponseForm v-else :key="response.response_id" :questionnaire="questionnaire" :response="response" />
   </div>
 </template>
 

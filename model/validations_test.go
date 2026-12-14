@@ -957,3 +957,34 @@ func TestCheckTextValidationMaxLengthAndBackfill(t *testing.T) {
 		assert.ErrorIs(t, validationImpl.CheckTextValidation(drifted, strings.Repeat("あ", 201)), ErrTextMatching)
 	})
 }
+
+func TestParseLegacyMaxLengthRegex(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		pattern string
+		want    int
+		wantOK  bool
+	}{
+		{pattern: "^.{0,1}$", want: 1, wantOK: true},
+		{pattern: "^.{0,1200}$", want: 1200, wantOK: true},
+		{pattern: "^.{0,2147483647}$", want: 2147483647, wantOK: true},
+		{pattern: "^.{0,0}$"},
+		{pattern: "^.{0,2147483648}$"},
+		{pattern: "^.{0,999999999999999999999999999999}$"},
+		{pattern: "^.{1,10}$"},
+		{pattern: "^.{0,10}"},
+		{pattern: ".{0,10}$"},
+		{pattern: "^[a-z]{0,10}$"},
+		{pattern: "^.{0,-1}$"},
+		{pattern: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.pattern, func(t *testing.T) {
+			t.Parallel()
+			got, ok := ParseLegacyMaxLengthRegex(tc.pattern)
+			assert.Equal(t, tc.wantOK, ok)
+			assert.Equal(t, tc.want, got)
+		})
+	}
+}

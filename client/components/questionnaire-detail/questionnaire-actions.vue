@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import { findLatestDraft } from '~/models/response';
 import ButtonLink from '~/components/ui/button-link.vue';
 import { useGetMyRemindStatus, useMe } from '~/composables/type-fetch/anke-to/client';
 import { useQuestionnaireActions } from './action';
@@ -17,28 +18,15 @@ const { data: me } = useMe();
 const { actionRespondLater, actionNotRespond } = useQuestionnaireActions();
 const { data: myRemindStatus } = useGetMyRemindStatus(props.detail.questionnaire_id);
 
-const latestDraft = computed(() => {
-  const drafts = props.myResponses.filter((r) => r.is_draft);
-  if (drafts.length === 0) return null;
-  return drafts.reduce(
-    (latest, current) => (new Date(current.modified_at) > new Date(latest.modified_at) ? current : latest),
-    drafts[0],
-  );
-});
-
+const latestDraft = computed(() => findLatestDraft(props.myResponses));
 const hasSubmittedResponse = computed(() => props.myResponses.some((response) => !response.is_draft));
-
-const canRespond = computed(() => {
-  if (!props.detail.is_published) return false;
-
-  if (!props.detail.is_duplicate_answer_allowed && hasSubmittedResponse.value) return false;
-
-  if (props.detail.response_due_date_time === undefined) return true;
-
-  const now = new Date();
-  const due = new Date(props.detail.response_due_date_time);
-  return now < due;
-});
+const { isDueOver } = useResponseDeadline(() => props.detail.response_due_date_time);
+const canRespond = computed(
+  () =>
+    props.detail.is_published &&
+    !isDueOver.value &&
+    (props.detail.is_duplicate_answer_allowed || !hasSubmittedResponse.value),
+);
 
 const canViewResult = computed(() => {
   const isAdmin = props.detail.admins.includes(me.value?.name ?? '');

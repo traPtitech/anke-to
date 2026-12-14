@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
@@ -53,11 +54,7 @@ var adminUserIDs = []string{"ryoha", "xxarupakaxx", "kaitoyama", "cp20", "itzmeo
 // SetUserIDMiddleware X-Forwarded-UserからユーザーIDを取得しセットする
 func (m *Middleware) SetUserIDMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c echo.Context) error {
-		userID := c.Request().Header.Get("X-Forwarded-User")
-		if userID == "" {
-			userID = "mds_boy"
-		}
-
+		userID := strings.TrimSpace(c.Request().Header.Get("X-Forwarded-User"))
 		c.Set(userIDKey, userID)
 
 		return next(c)
@@ -74,7 +71,7 @@ func (m *Middleware) TraPMemberAuthenticate(next echo.HandlerFunc) echo.HandlerF
 		}
 
 		// トークンを持たないユーザはアクセスできない
-		if userID == "-" {
+		if userID == "" || userID == "-" {
 			c.Logger().Info("not logged in")
 			return echo.NewHTTPError(http.StatusUnauthorized, "You are not logged in")
 		}
