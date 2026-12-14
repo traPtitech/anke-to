@@ -37,7 +37,7 @@
     "globals": "17.11.0",
     "happy-dom": "20.11.6",
     "msw": "2.15.0",
-    "nuxt": "4.5.2",
+    "nuxt": "4.7.1",
     "openapi-typescript": "7.13.0",
     "pinia": "4.0.3",
     "pinia-plugin-persistedstate": "4.7.1",
