@@ -1,11 +1,13 @@
 package model
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
 	"gorm.io/driver/mysql"
@@ -60,11 +62,73 @@ func EstablishConnection(env string) error {
 		return fmt.Errorf("failed to connect to DB: %w", err)
 	}
 
+	sqlDB, err := conn.DB()
+	if err != nil {
+		return fmt.Errorf("failed to get *sql.DB: %w", err)
+	}
+	loadPoolConfig(os.Getenv).apply(sqlDB)
+
 	// Set が返すインスタンスは連鎖のたびに自分の Statement を書き換えるため、
 	// 共有接続として使えるよう Session で「連鎖ごとに新しい Statement を作る」インスタンスにする
 	db = conn.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci").Session(&gorm.Session{})
 
 	return nil
+}
+
+// 小さなマシンで MariaDB とアプリのメモリを食い潰さないよう、接続数に上限を設ける。
+// 回答一覧のストリーミングは送信が終わるまで接続を1本保持するため、遅い回線の閲覧者が数人いても詰まらない程度にする。
+// database/sql のデフォルトは接続数無制限・待機接続2本
+const (
+	defaultDBMaxOpenConns    = 20
+	defaultDBMaxIdleConns    = 5
+	defaultDBConnMaxIdleTime = 5 * time.Minute
+	defaultDBConnMaxLifetime = time.Hour
+)
+
+// poolConfig DB接続プールの設定
+type poolConfig struct {
+	maxOpenConns    int
+	maxIdleConns    int
+	connMaxIdleTime time.Duration
+	connMaxLifetime time.Duration
+}
+
+// loadPoolConfig 環境変数 DB_MAX_OPEN_CONNS, DB_MAX_IDLE_CONNS (正の整数)、
+// DB_CONN_MAX_IDLE_TIME, DB_CONN_MAX_LIFETIME (time.ParseDuration の形式で正の値) を読む。
+// 不正な値・未指定ならデフォルト値を使う
+func loadPoolConfig(getenv func(string) string) poolConfig {
+	cfg := poolConfig{
+		maxOpenConns:    positiveIntOr(getenv("DB_MAX_OPEN_CONNS"), defaultDBMaxOpenConns),
+		maxIdleConns:    positiveIntOr(getenv("DB_MAX_IDLE_CONNS"), defaultDBMaxIdleConns),
+		connMaxIdleTime: positiveDurationOr(getenv("DB_CONN_MAX_IDLE_TIME"), defaultDBConnMaxIdleTime),
+		connMaxLifetime: positiveDurationOr(getenv("DB_CONN_MAX_LIFETIME"), defaultDBConnMaxLifetime),
+	}
+	// 上限を超える待機接続は保持できないので、上限に揃える
+	cfg.maxIdleConns = min(cfg.maxIdleConns, cfg.maxOpenConns)
+	return cfg
+}
+
+func (cfg poolConfig) apply(sqlDB *sql.DB) {
+	sqlDB.SetMaxOpenConns(cfg.maxOpenConns)
+	sqlDB.SetMaxIdleConns(cfg.maxIdleConns)
+	sqlDB.SetConnMaxIdleTime(cfg.connMaxIdleTime)
+	sqlDB.SetConnMaxLifetime(cfg.connMaxLifetime)
+}
+
+func positiveIntOr(raw string, fallback int) int {
+	parsed, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
+}
+
+func positiveDurationOr(raw string, fallback time.Duration) time.Duration {
+	parsed, err := time.ParseDuration(strings.TrimSpace(raw))
+	if err != nil || parsed <= 0 {
+		return fallback
+	}
+	return parsed
 }
 
 const defaultMetricsRefreshInterval uint32 = 60

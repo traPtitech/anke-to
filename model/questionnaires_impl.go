@@ -662,6 +662,30 @@ func (*Questionnaire) GetResponseIsAnonymousByQuestionnaireID(ctx context.Contex
 	return isAnonymous, nil
 }
 
+// GetQuestionnaireIsPublished アンケートが公開されているかを取得する。
+// 削除済み・存在しないアンケートは GetQuestionnaireInfo と同様に ErrRecordNotFound を返す
+func (*Questionnaire) GetQuestionnaireIsPublished(ctx context.Context, questionnaireID int) (bool, error) {
+	db, err := getTx(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to get tx: %w", err)
+	}
+
+	var isPublished bool
+	err = db.
+		Table("questionnaires").
+		Where("questionnaires.id = ? AND questionnaires.deleted_at IS NULL", questionnaireID).
+		Select("questionnaires.is_published").
+		Take(&isPublished).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return false, ErrRecordNotFound
+	}
+	if err != nil {
+		return false, fmt.Errorf("failed to get is_published: %w", err)
+	}
+
+	return isPublished, nil
+}
+
 func setQuestionnairesOrder(query *gorm.DB, sort string) (*gorm.DB, error) {
 	switch sort {
 	case "created_at":

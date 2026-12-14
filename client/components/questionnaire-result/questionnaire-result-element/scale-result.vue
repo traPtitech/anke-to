@@ -21,7 +21,7 @@ const aggregatedResponses = computed(() =>
 </script>
 
 <template>
-  <DataTable :value="aggregatedResponses" sort-field="answer" :sort-order="1" scrollable scrollable-height="500px">
+  <DataTable :value="aggregatedResponses" sort-field="answer" :sort-order="1" scrollable>
     <Column field="answer" header="回答" sortable />
     <Column field="count" header="回答数・回答率" sortable>
       <template #body="{ data }">

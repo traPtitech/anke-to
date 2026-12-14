@@ -35,7 +35,7 @@ const answerModel = computed({
     class="question-element-number"
     placeholder="回答を入力"
     :max-fraction-digits="10"
-    :input-props="{ required: question.is_required }"
+    :required="question.is_required"
     :class="{ 'p-invalid': showError }"
   />
 </template>

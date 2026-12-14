@@ -1,0 +1,23 @@
+// nuxt.config の primevue.components.include。theme/preset.ts のトークンと対応させるため共有する
+export const primeVueComponents = [
+  'Button',
+  'Checkbox',
+  'CheckboxGroup',
+  'Column',
+  'DataTable',
+  'DatePicker',
+  'Dialog',
+  'InputNumber',
+  'InputText',
+  'Menu',
+  'MultiSelect',
+  'Paginator',
+  'ProgressSpinner',
+  'RadioButton',
+  'Rating',
+  'Select',
+  'SelectButton',
+  'Textarea',
+  'Toast',
+  'ToggleSwitch',
+];

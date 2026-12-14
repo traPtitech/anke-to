@@ -2,7 +2,6 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { DOMWrapper, flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ref } from 'vue';
 import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import QuestionnaireResult from './questionnaire-result.vue';
 
@@ -49,11 +48,10 @@ const responses = [
   }),
 ];
 
-// 本物の描画器は shiki などを読み込むため、未初期化 (プレーンテキスト表示) のまま使う
+// 本物の描画器は traQ の一覧などを読み込むため、未初期化 (プレーンテキスト表示) のまま使う
 const markdownRenderer = {
-  initialized: ref(false),
-  initializationError: ref(),
-  initialize: () => {},
+  isReadyFor: () => false,
+  initialize: async () => undefined,
   renderToHtml: (content: string) => content,
 };
 const global = { stubs: { Icon: true, teleport: true }, provide: { markdownRenderer } };
@@ -65,6 +63,14 @@ const mount = async (override = {}, list = responses) => {
     props: { questionnaire: { ...questionnaire, ...override }, responses: list },
     global,
   });
+  // 設問や回答は少しずつ描画されるので、すべて表示されるまで待つ
+  // カバレッジ計測で並列に走らせると遅くなるため、待ち時間を長めにとる
+  await vi.waitFor(
+    () => expect(wrapper.findAll('.question-result-card')).toHaveLength(questionnaire.questions.length),
+    {
+      timeout: 10_000,
+    },
+  );
 };
 const card = (title: string) => {
   const match = wrapper.findAll('.question-result-card').find((c) => c.get('.question-result-title').text() === title);

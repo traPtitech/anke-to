@@ -98,28 +98,28 @@ func TestQuestionnaireReadAuthenticateDecisions(t *testing.T) {
 			description: "missing questionnaire is 404", userID: ptr("user1"), id: "3", status: http.StatusNotFound,
 			setup: func(m middlewareMocks) {
 				m.admin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "user1", 3).Return(false, nil)
-				m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 3).Return(nil, nil, nil, nil, nil, nil, nil, nil, model.ErrRecordNotFound)
+				m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 3).Return(false, model.ErrRecordNotFound)
 			},
 		},
 		{
 			description: "questionnaire lookup failure is 500", userID: ptr("user1"), id: "4", status: http.StatusInternalServerError,
 			setup: func(m middlewareMocks) {
 				m.admin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "user1", 4).Return(false, nil)
-				m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 4).Return(nil, nil, nil, nil, nil, nil, nil, nil, errInjected)
+				m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 4).Return(false, errInjected)
 			},
 		},
 		{
 			description: "non-admin cannot read an unpublished questionnaire", userID: ptr("user1"), id: "5", status: http.StatusForbidden,
 			setup: func(m middlewareMocks) {
 				m.admin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "user1", 5).Return(false, nil)
-				m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 5).Return(&model.Questionnaires{ID: 5, IsPublished: false}, nil, nil, nil, nil, nil, nil, nil, nil)
+				m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 5).Return(false, nil)
 			},
 		},
 		{
 			description: "anyone may read a published questionnaire", userID: ptr("user1"), id: "6", status: http.StatusOK, questionnaireID: 6,
 			setup: func(m middlewareMocks) {
 				m.admin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "user1", 6).Return(false, nil)
-				m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 6).Return(&model.Questionnaires{ID: 6, IsPublished: true}, nil, nil, nil, nil, nil, nil, nil, nil)
+				m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 6).Return(true, nil)
 			},
 		},
 	}

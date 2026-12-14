@@ -24,6 +24,7 @@
     "openapi:anke-to": "openapi-typescript ../docs/swagger/swagger.yaml --output ./composables/type-fetch/anke-to/openapi.ts && prettier --write ./composables/type-fetch/anke-to/openapi.ts"
   },
   "devDependencies": {
+    "@iconify-json/mdi": "1.2.3",
     "@nuxt/devtools": "3.4.2",
     "@nuxt/eslint-config": "1.17.0",
     "@nuxt/icon": "2.5.1",

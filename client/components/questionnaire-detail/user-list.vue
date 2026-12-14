@@ -62,7 +62,14 @@ const hiddenUserCount = computed(() => userCounts.value.length - visibleUserCoun
           class="dialog-user-item"
           :class="{ 'dialog-user-item-me': me?.name === user }"
         >
-          <img class="dialog-user-avatar" :src="getUserAvatarUrl(user)" aria-hidden="true" />
+          <img
+            class="dialog-user-avatar"
+            :src="getUserAvatarUrl(user)"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            aria-hidden="true"
+          />
           <span class="dialog-user-name">{{ '@' + user }}</span>
           <span v-if="count > 1" class="dialog-user-count">({{ count }})</span>
         </div>

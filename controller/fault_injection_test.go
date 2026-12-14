@@ -139,6 +139,13 @@ func (r faultyQuestionnaireRepo) GetResponseIsAnonymousByQuestionnaireID(ctx con
 	return r.IQuestionnaire.GetResponseIsAnonymousByQuestionnaireID(ctx, questionnaireID)
 }
 
+func (r faultyQuestionnaireRepo) GetQuestionnaireIsPublished(ctx context.Context, questionnaireID int) (bool, error) {
+	if err := r.p.check("GetQuestionnaireIsPublished"); err != nil {
+		return false, err
+	}
+	return r.IQuestionnaire.GetQuestionnaireIsPublished(ctx, questionnaireID)
+}
+
 func (r faultyQuestionnaireRepo) UpdateQuestionnaireLimit(ctx context.Context, questionnaireID int, resTimeLimit null.Time) error {
 	if err := r.p.check("UpdateQuestionnaireLimit"); err != nil {
 		return err
@@ -163,6 +170,13 @@ func (r faultyTargetRepo) DeleteTargets(ctx context.Context, questionnaireID int
 		return err
 	}
 	return r.ITarget.DeleteTargets(ctx, questionnaireID)
+}
+
+func (r faultyTargetRepo) GetTargets(ctx context.Context, questionnaireIDs []int) ([]model.Targets, error) {
+	if err := r.p.check("GetTargets"); err != nil {
+		return nil, err
+	}
+	return r.ITarget.GetTargets(ctx, questionnaireIDs)
 }
 
 type faultyTargetUserRepo struct {

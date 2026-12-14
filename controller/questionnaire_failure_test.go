@@ -369,7 +369,7 @@ func TestMyRemindStatusRepositoryFailures(t *testing.T) {
 	t.Parallel()
 	detail := createQuestionnaireFor(t, "fremind", "fremindtarget", true)
 
-	for _, step := range []string{"GetQuestionnaireInfo", "GetReminderTarget"} {
+	for _, step := range []string{"GetQuestionnaireIsPublished", "GetTargets", "GetReminderTarget"} {
 		t.Run("reading the status fails with 500 when "+step+" fails", func(t *testing.T) {
 			t.Parallel()
 			controller, _ := newFaultyControllers(failOn(step), &recordingWebhook{})
@@ -377,7 +377,7 @@ func TestMyRemindStatusRepositoryFailures(t *testing.T) {
 			requireHTTPStatus(t, err, http.StatusInternalServerError)
 		})
 	}
-	for _, step := range []string{"GetQuestionnaireInfo", "UpsertReminderTarget"} {
+	for _, step := range []string{"GetQuestionnaireIsPublished", "UpsertReminderTarget"} {
 		t.Run("updating the status fails with 500 and keeps the old status when "+step+" fails", func(t *testing.T) {
 			t.Parallel()
 			user := "fremind" + strings.ToLower(step[:6])

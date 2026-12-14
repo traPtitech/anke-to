@@ -193,6 +193,9 @@ func allRepositoryCalls() []repositoryCall {
 		{"GetResponseIsAnonymousByQuestionnaireID", func(ctx context.Context) error {
 			return ignoreValue(questionnaireImpl.GetResponseIsAnonymousByQuestionnaireID(ctx, 1))
 		}},
+		{"GetQuestionnaireIsPublished", func(ctx context.Context) error {
+			return ignoreValue(questionnaireImpl.GetQuestionnaireIsPublished(ctx, 1))
+		}},
 		{"GetReminderTarget", func(ctx context.Context) error {
 			return ignoreValue(NewReminderTarget().GetReminderTarget(ctx, 1, userOne))
 		}},
@@ -307,5 +310,23 @@ func TestTransactionDo(t *testing.T) {
 				assert.ErrorIs(t, err, ErrRecordNotFound)
 			}
 		})
+	}
+}
+
+// TestTransactionDoHonorsContext は打ち切られたリクエストのトランザクションが、
+// 接続を取りに行かずにエラーで終わることを確認する
+func TestTransactionDoHonorsContext(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	for _, txOption := range []*sql.TxOptions{nil, {ReadOnly: true}} {
+		called := false
+		err := NewTransaction().Do(ctx, txOption, func(context.Context) error {
+			called = true
+			return nil
+		})
+		assert.ErrorIs(t, err, context.Canceled)
+		assert.False(t, called)
 	}
 }

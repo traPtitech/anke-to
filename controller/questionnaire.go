@@ -60,6 +60,14 @@ func (q *Questionnaire) reminderTargetRepo() reminderTargetRepository {
 	return q.reminderTargets
 }
 
+// targetRepo NewQuestionnaire を通さずに作られた値 (ハンドラのテストなど) でも対象者を DB から読めるようにする
+func (q *Questionnaire) targetRepo() model.ITarget {
+	if q.ITarget == nil {
+		return model.NewTarget()
+	}
+	return q.ITarget
+}
+
 func NewQuestionnaire(
 	questionnaire model.IQuestionnaire,
 	target model.ITarget,
@@ -559,6 +567,9 @@ func (q *Questionnaire) createQuestionnaire(c echo.Context, params openapi.PostQ
 		return 0, echo.NewHTTPError(http.StatusBadRequest, "invalid title")
 	}
 
+	params.Target = uniqueUsersAndGroups(params.Target)
+	params.Admin = uniqueUsersAndGroups(params.Admin)
+
 	parsedQuestions, err := parseNewQuestions(c, params.Questions, q.IValidation)
 	if err != nil {
 		return 0, err
@@ -696,6 +707,15 @@ func (q *Questionnaire) GetQuestionnaire(ctx echo.Context, questionnaireID int) 
 
 func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, params openapi.EditQuestionnaireJSONRequestBody) error {
 	reqCtx := c.Request().Context()
+	// 呼び出し元の値を書き換えないよう、重複を除いたコピーを指す
+	if params.Admin != nil {
+		admin := uniqueUsersAndGroups(*params.Admin)
+		params.Admin = &admin
+	}
+	if params.Target != nil {
+		target := uniqueUsersAndGroups(*params.Target)
+		params.Target = &target
+	}
 	questionnaireBeforeEdit, targetsBeforeEdit, _, targetGroupsBeforeEdit, adminsBeforeEdit, _, adminGroupsBeforeEdit, _, err := q.GetQuestionnaireInfo(reqCtx, questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
@@ -1105,12 +1125,19 @@ func (q *Questionnaire) CloseQuestionnaire(c echo.Context, questionnaireID int) 
 }
 
 func (q *Questionnaire) GetQuestionnaireMyRemindStatus(c echo.Context, questionnaireID int, userID string) (bool, error) {
-	questionnaire, _, _, _, _, _, _, _, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+	// 存在確認と対象者だけ分かればよいので、回答者一覧まで取る GetQuestionnaireInfo は使わない
+	_, err := q.GetQuestionnaireIsPublished(c.Request().Context(), questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			return false, echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
 		}
 		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
+		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
+	}
+
+	targets, err := q.targetRepo().GetTargets(c.Request().Context(), []int{questionnaireID})
+	if err != nil {
+		c.Logger().Errorf("failed to get targets: %+v", err)
 		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
 	}
 
@@ -1123,12 +1150,13 @@ func (q *Questionnaire) GetQuestionnaireMyRemindStatus(c echo.Context, questionn
 		return false, echo.NewHTTPError(http.StatusInternalServerError, "failed to check remind status")
 	}
 
-	targetUsers, enabledUsers, disabledUsers := classifyReminderOverrides(questionnaire.Targets, overrides)
+	targetUsers, enabledUsers, disabledUsers := classifyReminderOverrides(targets, overrides)
 	return domain.IsRemindEnabledForUser(userID, targetUsers, enabledUsers, disabledUsers), nil
 }
 
 func (q *Questionnaire) EditQuestionnaireMyRemindStatus(c echo.Context, questionnaireID int, userID string, isRemindEnabled bool) error {
-	_, _, _, _, _, _, _, _, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+	// 存在確認だけできればよい
+	_, err := q.GetQuestionnaireIsPublished(c.Request().Context(), questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			return echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
