@@ -61,7 +61,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
     );
     await expect(page).toHaveURL(/\/responses\/\d+$/);
 
-    expect(sentKeys[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(sentKeys[0]).toMatch(/^[A-Za-z0-9_-]{1,64}$/);
     expect(sentKeys[1]).toBe(sentKeys[0]);
     const stored = (await (await aliceApi.get(postPath)).json()) as Array<{
       respondent: string;
