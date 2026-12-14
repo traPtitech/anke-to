@@ -11,6 +11,10 @@ import (
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/traq"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var jst = func() *time.Location {
@@ -352,8 +356,17 @@ func (re *Reminder) reminderAction(questionnaireID int, leftTimeText string) err
 		}
 		now = re.nowTime()
 	}
-	return executeReminderAction(
-		context.Background(),
+	// リマインダーはリクエストの外で動くので、送信ごとに独立したトレースにする
+	ctx, span := otel.Tracer("github.com/traPtitech/anke-to/controller").Start(context.Background(), "reminder.send",
+		trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithAttributes(
+			attribute.Int("anke_to.questionnaire.id", questionnaireID),
+			attribute.String("anke_to.reminder.left_time", leftTimeText),
+		),
+	)
+	defer span.End()
+	err := executeReminderAction(
+		ctx,
 		questionnaires,
 		model.NewReminderTarget().GetReminderTargets,
 		func(ctx context.Context) ([]string, error) {
@@ -364,6 +377,11 @@ func (re *Reminder) reminderAction(questionnaireID int, leftTimeText string) err
 		questionnaireID,
 		leftTimeText,
 	)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
 }
 
 func ExecuteReminderOnce(

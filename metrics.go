@@ -54,17 +54,7 @@ func prometheusMiddleware() echo.MiddlewareFunc {
 				path = "unmatched"
 			}
 
-			statusCode := c.Response().Status
-			if err != nil {
-				var httpErr *echo.HTTPError
-				if errors.As(err, &httpErr) {
-					statusCode = httpErr.Code
-				} else if statusCode == 0 || statusCode == http.StatusOK {
-					statusCode = http.StatusInternalServerError
-				}
-			}
-
-			status := strconv.Itoa(statusCode)
+			status := strconv.Itoa(responseStatusCode(c, err))
 			method := normalizeHTTPMethod(c.Request().Method)
 
 			echoRequestsTotal.WithLabelValues(method, path, status).Inc()
@@ -73,6 +63,20 @@ func prometheusMiddleware() echo.MiddlewareFunc {
 			return err
 		}
 	}
+}
+
+// responseStatusCode はハンドラーの戻り値から、エラーハンドラーが最終的に返すステータスを求める
+func responseStatusCode(c echo.Context, err error) int {
+	statusCode := c.Response().Status
+	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			statusCode = httpErr.Code
+		} else if statusCode == 0 || statusCode == http.StatusOK {
+			statusCode = http.StatusInternalServerError
+		}
+	}
+	return statusCode
 }
 
 func normalizeHTTPMethod(method string) string {
