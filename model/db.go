@@ -25,6 +25,8 @@ var dbEnvKeys = map[string][5]string{
 	"":            {"MARIADB_USERNAME", "MARIADB_PASSWORD", "MARIADB_HOSTNAME", "MARIADB_PORT", "MARIADB_DATABASE"},
 }
 
+const tableOptions = "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+
 // dsnFromEnv 環境変数から接続文字列を組み立てる
 func dsnFromEnv(env string) (string, error) {
 	keys, ok := dbEnvKeys[env]
@@ -74,7 +76,7 @@ func EstablishConnection(env string) error {
 
 	// Set が返すインスタンスは連鎖のたびに自分の Statement を書き換えるため、
 	// 共有接続として使えるよう Session で「連鎖ごとに新しい Statement を作る」インスタンスにする
-	db = conn.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci").Session(&gorm.Session{})
+	db = conn.Set("gorm:table_options", tableOptions).Session(&gorm.Session{})
 
 	return nil
 }

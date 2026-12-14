@@ -36,7 +36,7 @@ func openScratchDatabase(t *testing.T) *gorm.DB {
 	t.Cleanup(func() { _ = sqlDB.Close() })
 
 	// Set はチェーン用のインスタンスを返すため、使い回せるよう Session にしておく
-	return conn.Set("gorm:table_options", "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci").Session(&gorm.Session{})
+	return conn.Set("gorm:table_options", tableOptions).Session(&gorm.Session{})
 }
 
 func execAll(t *testing.T, conn *gorm.DB, statements ...string) {
@@ -333,4 +333,52 @@ func TestMigrateFixesSchemaDriftOfEarlierFreshInstalls(t *testing.T) {
 		assert.GreaterOrEqual(t, elapsed, int64(0))
 		assert.Less(t, elapsed, int64(60))
 	})
+}
+
+func TestMemberCollations(t *testing.T) {
+	conn := openScratchDatabase(t)
+	_, err := migrate(conn)
+	require.NoError(t, err)
+	check := func(want int) {
+		t.Helper()
+		var count int
+		require.NoError(t, conn.Raw(`SELECT COUNT(*) FROM information_schema.COLUMNS
+			WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME IN
+			('target_users','administrator_users','target_groups','administrator_groups','administrators','respondents','targets')
+			AND COLUMN_NAME IN ('user_traqid','group_id') AND COLLATION_NAME = 'utf8mb4_unicode_ci'`).Scan(&count).Error)
+		require.Equal(t, want, count)
+	}
+	check(7)
+	for _, table := range []string{"target_users", "administrator_users", "target_groups", "administrator_groups"} {
+		execAll(t, conn, "ALTER TABLE "+table+" CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
+	}
+	q := Questionnaires{Title: "collation", ResSharedTo: "administrators"}
+	require.NoError(t, conn.Create(&q).Error)
+	execAll(t, conn, "DELETE FROM migrations WHERE id = '3.5_member_collations'")
+	require.NoError(t, conn.Exec("INSERT INTO administrator_users (questionnaire_id,user_traqid) VALUES (?, 'ß'), (?, 'ss')", q.ID, q.ID).Error)
+	var members []struct{ Kind, Value string }
+	load := func() error {
+		return conn.Raw(questionnaireMembersQuery, q.ID, q.ID, q.ID, q.ID, q.ID, q.ID).Scan(&members).Error
+	}
+	require.ErrorContains(t, load(), "1271")
+	_, err = migrate(conn)
+	require.ErrorContains(t, err, "primary key collision in administrator_users")
+	check(3)
+	execAll(t, conn, "DELETE FROM administrator_users WHERE user_traqid = 'ss'")
+	_, err = migrate(conn)
+	require.NoError(t, err)
+	check(7)
+	require.NoError(t, load())
+	require.Len(t, members, 1)
+	assert.Equal(t, "ß", members[0].Value)
+
+	// 旧版で新規構築した DB では、未回答者の判定に使う targets も general_ci。
+	for _, table := range []string{"target_users", "administrator_users", "target_groups", "administrator_groups", "targets", "administrators", "respondents"} {
+		execAll(t, conn, "ALTER TABLE "+table+" CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci")
+	}
+	execAll(t, conn, "DELETE FROM migrations WHERE id = '3.5_member_collations'")
+	_, err = migrate(conn)
+	require.NoError(t, err)
+	check(7)
+	require.NoError(t, load())
 }
