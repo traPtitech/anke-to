@@ -76,8 +76,6 @@ func get(t *testing.T, url string, header http.Header) (int, string) {
 	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 	require.NoError(t, err)
 	req.Header = header
-	// OpenAPI バリデータは spec の servers に載ったホストでしか経路を解決しない
-	req.Host = "localhost:1323"
 	resp, err := http.DefaultClient.Do(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()
@@ -215,4 +213,13 @@ func TestServeHTTP(t *testing.T) {
 		assert.Equal(t, result{http.StatusOK, "finished"}, <-resCh)
 		assert.NoError(t, <-done)
 	})
+}
+
+func TestValidationSpecIgnoresHost(t *testing.T) {
+	t.Parallel()
+
+	swagger, err := validationSpec()
+	require.NoError(t, err)
+	require.Len(t, swagger.Servers, 1)
+	assert.Equal(t, "/api", swagger.Servers[0].URL)
 }

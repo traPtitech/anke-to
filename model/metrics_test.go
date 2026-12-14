@@ -208,10 +208,12 @@ func TestMetricsCollectorAndIndexes(t *testing.T) {
 		assert.True(t, matchedTarget, "%s EXPLAIN did not contain table %s", q.name, q.expectTable)
 	}
 
-	scaleQuestion := Questions{QuestionnaireID: qActive.ID, PageNum: 1, QuestionNum: 2, Type: "LinearScale", Body: "scale", IsRequired: false}
+	// 他のテストが作った質問に数が左右されないよう、このテストでしか使わない種類で数える
+	const metricsOnlyType = "MetricsTestOnly"
+	scaleQuestion := Questions{QuestionnaireID: qActive.ID, PageNum: 1, QuestionNum: 2, Type: metricsOnlyType, Body: "scale", IsRequired: false}
 	require.NoError(t, sessionDB().Create(&scaleQuestion).Error)
 	mc.collect(p)
-	assert.Equal(t, float64(1), readGauge(mc.questionGauge.WithLabelValues("active", "LinearScale", "optional")))
+	assert.Equal(t, float64(1), readGauge(mc.questionGauge.WithLabelValues("active", metricsOnlyType, "optional")))
 
 	require.NoError(t, sessionDB().Unscoped().Where("id = ?", scaleQuestion.ID).Delete(&Questions{}).Error)
 	require.NoError(t, sessionDB().Unscoped().Where("questionnaire_id IN ? AND user_traqid = ?", createdQIDs, adminUser).Delete(&Administrators{}).Error)
@@ -244,7 +246,7 @@ func TestMetricsCollectorAndIndexes(t *testing.T) {
 	assert.Equal(t, baseAdminAssignments, readGauge(mc.administratorGauge.WithLabelValues("assignments")))
 	assert.Equal(t, baseAdminDistinctUsers, readGauge(mc.administratorGauge.WithLabelValues("distinct_users")))
 	for _, labels := range collectLabels(mc.questionGauge) {
-		assert.False(t, labels["status"] == "active" && labels["type"] == "LinearScale" && labels["required"] == "optional")
+		assert.False(t, labels["status"] == "active" && labels["type"] == metricsOnlyType && labels["required"] == "optional")
 	}
 
 	lastSuccessBeforeErr := readGauge(mc.lastSuccessTimestamp)
