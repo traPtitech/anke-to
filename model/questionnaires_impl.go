@@ -384,6 +384,21 @@ func (*Questionnaire) GetAdminQuestionnaires(ctx context.Context, userID string)
 	return questionnaires, nil
 }
 
+// questionnaireMembersTable は questionnaireMembersQuery の結果につける名前。
+// トレースのスパン名や、テストで特定の問い合わせだけを失敗させるときに使う
+const questionnaireMembersTable = "questionnaire_members"
+
+// questionnaireMembersQuery は、アンケートの対象者・管理者・回答者の一覧をまとめて取る。
+// 各表の主キー (またはインデックス) の先頭が questionnaire_id なので、どの分岐もインデックスだけで引ける
+const questionnaireMembersQuery = `
+SELECT 'target_user' AS kind, user_traqid AS value FROM target_users WHERE questionnaire_id = ?
+UNION ALL SELECT 'target_group', group_id FROM target_groups WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator', user_traqid FROM administrators WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator_user', user_traqid FROM administrator_users WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator_group', group_id FROM administrator_groups WHERE questionnaire_id = ?
+UNION ALL SELECT 'respondent', user_traqid FROM respondents WHERE questionnaire_id = ? AND deleted_at IS NULL AND submitted_at IS NOT NULL
+ORDER BY kind, value`
+
 // GetQuestionnaireInfo アンケートの詳細な情報取得
 func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*Questionnaires, []string, []string, []uuid.UUID, []string, []string, []uuid.UUID, []string, error) {
 	db, err := getTx(ctx)
@@ -411,67 +426,47 @@ func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID 
 		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get a questionnaire: %w", err)
 	}
 
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("targets").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("user_traqid", &targets).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get targets: %w", err)
+	// 対象者は Preload 済みの questionnaire.Targets (リマインダーが使う) から取り、同じ表を2度引かない
+	for _, target := range questionnaire.Targets {
+		targets = append(targets, target.UserTraqid)
 	}
 
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("target_users").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("user_traqid", &targetUsers).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get target users: %w", err)
+	// 残りの一覧は1往復で取る。表ごとに問い合わせると、詳細を1回開くたびに往復が6回増える
+	var members []struct {
+		Kind  string
+		Value string
 	}
-
 	err = db.
 		Session(&gorm.Session{NewDB: true}).
-		Table("target_groups").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("group_id", &targetGroups).Error
+		Table(questionnaireMembersTable).
+		Raw(questionnaireMembersQuery, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID).
+		Find(&members).Error
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get target groups: %w", err)
+		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get targets, administrators and respondents: %w", err)
 	}
-
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("administrators").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("user_traqid", &administrators).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get administrators: %w", err)
-	}
-
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("administrator_users").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("user_traqid", &administratorUsers).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get administrator users: %w", err)
-	}
-
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("administrator_groups").
-		Where("questionnaire_id = ?", questionnaire.ID).
-		Pluck("group_id", &administoratorGroups).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get administrator groups: %w", err)
-	}
-
-	err = db.
-		Session(&gorm.Session{NewDB: true}).
-		Table("respondents").
-		Where("questionnaire_id = ? AND deleted_at IS NULL AND submitted_at IS NOT NULL", questionnaire.ID).
-		Pluck("user_traqid", &respondents).Error
-	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get respondents: %w", err)
+	for _, member := range members {
+		switch member.Kind {
+		case "target_user":
+			targetUsers = append(targetUsers, member.Value)
+		case "target_group":
+			groupID, err := uuid.Parse(member.Value)
+			if err != nil {
+				return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to parse target group id %q: %w", member.Value, err)
+			}
+			targetGroups = append(targetGroups, groupID)
+		case "administrator":
+			administrators = append(administrators, member.Value)
+		case "administrator_user":
+			administratorUsers = append(administratorUsers, member.Value)
+		case "administrator_group":
+			groupID, err := uuid.Parse(member.Value)
+			if err != nil {
+				return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to parse administrator group id %q: %w", member.Value, err)
+			}
+			administoratorGroups = append(administoratorGroups, groupID)
+		case "respondent":
+			respondents = append(respondents, member.Value)
+		}
 	}
 
 	return &questionnaire, targets, targetUsers, targetGroups, administrators, administratorUsers, administoratorGroups, respondents, nil

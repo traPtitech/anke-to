@@ -89,12 +89,7 @@ func TestMultiStepOperationsPropagateLaterFailures(t *testing.T) {
 		call  func(ctx context.Context) error
 	}{
 		{"GetQuestionnaireInfo targets", opQuery, "targets", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo target users", opQuery, "target_users", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo target groups", opQuery, "target_groups", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo administrators", opQuery, "administrators", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo administrator users", opQuery, "administrator_users", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo administrator groups", opQuery, "administrator_groups", getQuestionnaireInfo},
-		{"GetQuestionnaireInfo respondents", opQuery, "respondents", getQuestionnaireInfo},
+		{"GetQuestionnaireInfo members", opQuery, questionnaireMembersTable, getQuestionnaireInfo},
 		{"UpdateQuestionnaireLimit update", opUpdate, "questionnaires", func(ctx context.Context) error {
 			return questionnaireImpl.UpdateQuestionnaireLimit(ctx, questionnaireID, null.TimeFrom(time.Now().Add(time.Hour)))
 		}},
