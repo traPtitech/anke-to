@@ -18,6 +18,9 @@ services:
       TRAQ_WEBHOOK_SECRET:
       TZ: Asia/Tokyo
       GO111MODULE: "on"
+      METRICS_PORT: :9100
+      # docs/observability.md の手順で lgtm を起動したときだけトレースを送る
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "1323:1323"
     volumes:
@@ -33,3 +36,12 @@ services:
       MYSQL_DATABASE: anke-to
     expose:
       - "3306"
+
+  # トレース・メトリクス・ログをまとめて見られる Grafana 一式 (http://localhost:3000)
+  lgtm:
+    image: grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5
+    profiles: [o11y]
+    ports:
+      - "3000:3000"
+    expose:
+      - "4318"

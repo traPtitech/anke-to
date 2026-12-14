@@ -1,0 +1,567 @@
+{
+  "title": "anke-to",
+  "uid": "anke-to-overview",
+  "schemaVersion": 39,
+  "editable": true,
+  "tags": [
+    "anke-to"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "metrics",
+        "label": "Metrics",
+        "type": "datasource",
+        "query": "prometheus"
+      },
+      {
+        "name": "logs",
+        "label": "Logs",
+        "type": "datasource",
+        "query": "loki"
+      },
+      {
+        "name": "traces",
+        "label": "Traces",
+        "type": "datasource",
+        "query": "tempo"
+      },
+      {
+        "name": "namespace",
+        "label": "環境",
+        "type": "custom",
+        "query": "production : anke-to,development : anke-to-dev",
+        "description": "表示名が環境 (Faro・トレースの environment)、値が Kubernetes の namespace",
+        "current": {
+          "text": "production",
+          "value": "anke-to"
+        },
+        "options": [
+          {
+            "text": "production",
+            "value": "anke-to",
+            "selected": true
+          },
+          {
+            "text": "development",
+            "value": "anke-to-dev",
+            "selected": false
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "type": "row",
+      "title": "API (バックエンド)",
+      "id": 1,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "リクエスト数 (ルート別)",
+      "id": 2,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (method, path) (rate(echo_requests_total{namespace=\"$namespace\", service=\"anke-to-server-service\"}[$__rate_interval]))",
+          "legendFormat": "{{method}} {{path}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "5xx の割合",
+      "id": 3,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 1,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum(rate(echo_requests_total{namespace=\"$namespace\", service=\"anke-to-server-service\", status=~\"5..\"}[$__rate_interval])) / sum(rate(echo_requests_total{namespace=\"$namespace\", service=\"anke-to-server-service\"}[$__rate_interval]))",
+          "legendFormat": "5xx",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "応答時間 p95 (ルート別)",
+      "id": 4,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 1,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum by (le, method, path) (rate(echo_request_duration_seconds_bucket{namespace=\"$namespace\", service=\"anke-to-server-service\"}[$__rate_interval])))",
+          "legendFormat": "{{method}} {{path}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "遅いルートを見つけたら、下の「遅いリクエスト」から該当のトレースを開く",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "DB 接続プール",
+      "id": 5,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "gorm_dbstats_in_use{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "使用中",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "gorm_dbstats_idle{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "待機",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "rate(gorm_dbstats_wait_count{namespace=\"$namespace\", service=\"anke-to-server-service\"}[$__rate_interval])",
+          "legendFormat": "接続待ち/s",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "description": "接続待ちが増えていれば、プールの上限 (DB_MAX_OPEN_CONNS) かクエリの遅さを疑う"
+    },
+    {
+      "type": "timeseries",
+      "title": "メモリ",
+      "id": 6,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 9,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "go_memstats_heap_inuse_bytes{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "heap in use",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "process_resident_memory_bytes{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "RSS",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "max(kube_pod_container_resource_limits{namespace=\"$namespace\", container=\"anke-to-server\", resource=\"memory\"})",
+          "legendFormat": "limit",
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "goroutine と処理中のリクエスト",
+      "id": 7,
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${metrics}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 9,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "go_goroutines{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "goroutines",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        },
+        {
+          "expr": "echo_requests_in_flight{namespace=\"$namespace\", service=\"anke-to-server-service\"}",
+          "legendFormat": "in flight",
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${metrics}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "画面 (フロントエンド)",
+      "id": 8,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "LCP p75 (ページ別)",
+      "id": 9,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.75, {service_name=\"anke-to-ui\"} | json | app_environment=\"${namespace:text}\" | kind=\"measurement\" | type=\"web-vitals\" | value_lcp != \"\" | unwrap value_lcp [$__auto]) by (view_name)",
+          "legendFormat": "{{view_name}}",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "Web Vitals の目安: LCP 2500ms 以下、INP 200ms 以下、CLS 0.1 以下",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "INP p75 (ページ別)",
+      "id": 10,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.75, {service_name=\"anke-to-ui\"} | json | app_environment=\"${namespace:text}\" | kind=\"measurement\" | type=\"web-vitals\" | value_inp != \"\" | unwrap value_inp [$__auto]) by (view_name)",
+          "legendFormat": "{{view_name}}",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "Web Vitals の目安: LCP 2500ms 以下、INP 200ms 以下、CLS 0.1 以下",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "CLS p75 (ページ別)",
+      "id": 11,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "quantile_over_time(0.75, {service_name=\"anke-to-ui\"} | json | app_environment=\"${namespace:text}\" | kind=\"measurement\" | type=\"web-vitals\" | value_cls != \"\" | unwrap value_cls [$__auto]) by (view_name)",
+          "legendFormat": "{{view_name}}",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "Web Vitals の目安: LCP 2500ms 以下、INP 200ms 以下、CLS 0.1 以下",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "画面のエラー数",
+      "id": 12,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "sum by (value) (count_over_time({service_name=\"anke-to-ui\"} | json | app_environment=\"${namespace:text}\" | kind=\"exception\" [$__auto]))",
+          "legendFormat": "{{value}}",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "画面のエラー",
+      "id": 13,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 26,
+        "w": 16,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "{service_name=\"anke-to-ui\"} | json | app_environment=\"${namespace:text}\" | kind=\"exception\"",
+          "legendFormat": "",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "トレースとログ",
+      "id": 14,
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "遅いリクエスト (500ms 以上)",
+      "id": 15,
+      "datasource": {
+        "type": "tempo",
+        "uid": "${traces}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "queryType": "traceql",
+          "query": "{resource.service.name=\"anke-to\" && resource.deployment.environment.name=\"${namespace:text}\" && kind=server && duration > 500ms}",
+          "limit": 20,
+          "tableType": "traces",
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${traces}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "失敗したリクエスト",
+      "id": 16,
+      "datasource": {
+        "type": "tempo",
+        "uid": "${traces}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 35,
+        "w": 12,
+        "h": 10
+      },
+      "targets": [
+        {
+          "queryType": "traceql",
+          "query": "{resource.service.name=\"anke-to\" && resource.deployment.environment.name=\"${namespace:text}\" && status=error}",
+          "limit": 20,
+          "tableType": "traces",
+          "refId": "A",
+          "datasource": {
+            "type": "tempo",
+            "uid": "${traces}"
+          }
+        }
+      ]
+    },
+    {
+      "type": "logs",
+      "title": "サーバーのエラーログ",
+      "id": 17,
+      "datasource": {
+        "type": "loki",
+        "uid": "${logs}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 45,
+        "w": 24,
+        "h": 10
+      },
+      "targets": [
+        {
+          "expr": "{namespace=\"$namespace\", container=\"anke-to-server\"} | json | level=\"ERROR\"",
+          "legendFormat": "",
+          "queryType": "range",
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "${logs}"
+          }
+        }
+      ],
+      "description": "trace_id からトレースへ移るには、Loki データソースの Derived fields に trace_id を設定する (docs/observability.md)"
+    }
+  ]
+}
