@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
+	"go.opentelemetry.io/otel"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -55,8 +56,11 @@ func EstablishConnection(env string) error {
 		logLevel = logger.Silent
 	}
 
+	tracing := newTracingPlugin(otel.GetTracerProvider())
 	conn, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logLevel),
+		// リクエストのトレースに、どのクエリにどれだけかかったかを載せる
+		Plugins: map[string]gorm.Plugin{tracing.Name(): tracing},
 	})
 	if err != nil {
 		return fmt.Errorf("failed to connect to DB: %w", err)

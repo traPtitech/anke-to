@@ -9,7 +9,7 @@ export default defineVitestConfig({
       thresholds: { lines: 88, statements: 86, functions: 87, branches: 77 },
       include: [
         'app.vue',
-        '{components,composables,middleware,models,modules,pages,plugins,theme,utils}/**/*.{ts,vue}',
+        '{components,composables,middleware,models,modules,pages,plugins,telemetry,theme,utils}/**/*.{ts,vue}',
       ],
       exclude: ['**/*.test.ts', '**/*.d.ts', 'composables/type-fetch/anke-to/openapi.ts'],
       reporter: ['text-summary', 'html', 'lcovonly', 'json-summary'],

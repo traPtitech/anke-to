@@ -14,6 +14,7 @@ import (
 	"time"
 
 	traq "github.com/traPtitech/go-traq"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -98,8 +99,9 @@ func NewTraqAPIClientWithCacheTTL(baseURL string, cacheTTL time.Duration) *APICl
 		cfg.Servers = traq.ServerConfigurations{{URL: baseURL}}
 	}
 	cfg.HTTPClient = &http.Client{
-		Timeout:   30 * time.Second,
-		Transport: newETagCacheTransport(http.DefaultTransport, cacheTTL),
+		Timeout: 30 * time.Second,
+		// キャッシュに当たったリクエストは traQ へ送らないので、スパンも作らない
+		Transport: newETagCacheTransport(otelhttp.NewTransport(http.DefaultTransport), cacheTTL),
 	}
 
 	return &APIClient{

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -32,7 +33,9 @@ const responseGzipLevel = gzip.BestSpeed
 const responseGzipMinLength = 1024
 
 func configureBaseMiddlewares(e *echo.Echo) {
-	e.Use(middleware.RequestLogger())
+	e.Use(newRequestLogger(slog.Default()))
+	// Recover より外側に置き、panic も 500 としてスパンに記録する
+	e.Use(traceRouteMiddleware())
 	e.Use(middleware.Recover())
 	// Recover より内側に置き、ストリーミング中の panic(http.ErrAbortHandler) でも圧縮器を後始末させる
 	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
@@ -111,7 +114,21 @@ const idempotencyKeyCleanupInterval = time.Hour
 
 // run は ctx がキャンセルされるか API サーバーが停止するまでサービスを提供し、
 // 処理中のリクエストとリマインダー送信を待ってから戻る。
-func run(ctx context.Context, cfg config) error {
+func run(ctx context.Context, cfg config) (err error) {
+	// DB への接続より前に設定し、gorm のトレース用プラグインが送信先を持つプロバイダーを使うようにする
+	shutdownTracing, err := setupTracing(ctx, os.LookupEnv)
+	if err != nil {
+		return fmt.Errorf("failed to set up tracing: %w", err)
+	}
+	defer func() {
+		// 終了直前のリクエストのスパンも送り切る
+		flushCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if flushErr := shutdownTracing(flushCtx); flushErr != nil {
+			slog.Warn("failed to flush traces", slog.Any("error", flushErr))
+		}
+	}()
+
 	if err := model.EstablishConnection(cfg.env); err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
@@ -165,22 +182,24 @@ func run(ctx context.Context, cfg config) error {
 		})
 	}()
 
+	// echo.Start はハンドラーを echo 自身に固定するため、スパンを開始するハンドラーで包んで自前で提供する
 	serveErr := make(chan error, 1)
-	go func() { serveErr <- e.Start(cfg.port) }()
+	go func() { serveErr <- serveHTTP(ctx, cfg.port, newAPIHandler(e)) }()
+	slog.Info("api server started", slog.String("address", cfg.port))
 
-	var err error
 	select {
 	case <-ctx.Done():
-	case startErr := <-serveErr:
-		err = fmt.Errorf("api server stopped: %w", startErr)
+		// serveHTTP は ctx のキャンセルで処理中のリクエストを待ってから戻る
+		if serveStopErr := <-serveErr; serveStopErr != nil {
+			err = fmt.Errorf("failed to shut down api server: %w", serveStopErr)
+		}
+	case serveStopErr := <-serveErr:
+		// キャンセルと同時に正常終了した場合は nil が届く
+		if serveStopErr != nil {
+			err = fmt.Errorf("api server stopped: %w", serveStopErr)
+		}
 	}
 	cancel()
-
-	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancelShutdown()
-	if shutdownErr := e.Shutdown(shutdownCtx); shutdownErr != nil && err == nil {
-		err = fmt.Errorf("failed to shut down api server: %w", shutdownErr)
-	}
 	background.Wait()
 	api.Reminder.Wg.Wait()
 	return err
@@ -191,6 +210,8 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	// log パッケージの出力もこのロガーを通る
+	slog.SetDefault(newLogger(cfg.env, os.Stderr))
 	if limit, ok := configureMemoryLimit(os.LookupEnv, cgroupMemoryLimitFiles, debug.SetMemoryLimit); ok {
 		log.Printf("set Go memory limit to %d bytes from cgroup memory limit", limit)
 	}
