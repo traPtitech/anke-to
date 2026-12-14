@@ -1,6 +1,7 @@
 package main
 
 import (
+	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"syscall"
@@ -22,9 +24,21 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 )
 
+// 非力なマシンでも CPU を食わないよう、圧縮率より速度を優先する。
+// BestSpeed は他のレベルより圧縮器1つあたりのメモリも小さい
+const responseGzipLevel = gzip.BestSpeed
+
+// これより小さいレスポンスは圧縮しても通信量がほとんど減らないので、そのまま返す
+const responseGzipMinLength = 1024
+
 func configureBaseMiddlewares(e *echo.Echo) {
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
+	// Recover より内側に置き、ストリーミング中の panic(http.ErrAbortHandler) でも圧縮器を後始末させる
+	e.Use(middleware.GzipWithConfig(middleware.GzipConfig{
+		Level:     responseGzipLevel,
+		MinLength: responseGzipMinLength,
+	}))
 	e.Use(middleware.BodyLimit("2M"))
 
 	swagger, err := openapi.GetSwagger()
@@ -176,6 +190,9 @@ func main() {
 	cfg, err := loadConfig(os.LookupEnv)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if limit, ok := configureMemoryLimit(os.LookupEnv, cgroupMemoryLimitFiles, debug.SetMemoryLimit); ok {
+		log.Printf("set Go memory limit to %d bytes from cgroup memory limit", limit)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

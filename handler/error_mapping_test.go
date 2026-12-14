@@ -135,6 +135,9 @@ func TestQuestionnaireEndpointsPropagateNotFoundAndFailures(t *testing.T) {
 		m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 1).
 			Return(nil, nil, nil, nil, nil, nil, nil, nil, model.ErrRecordNotFound)
 	}
+	notFoundIsPublished := func(m handlerMocks) {
+		m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 1).Return(false, model.ErrRecordNotFound)
+	}
 	for _, tc := range []struct {
 		name         string
 		method, path string
@@ -154,8 +157,8 @@ func TestQuestionnaireEndpointsPropagateNotFoundAndFailures(t *testing.T) {
 		{"delete storage failure", http.MethodDelete, "/api/questionnaires/1", "", func(m handlerMocks) {
 			m.questionnaire.EXPECT().DeleteQuestionnaire(gomock.Any(), 1).Return(errors.New("db down"))
 		}, http.StatusInternalServerError},
-		{"remind status of missing questionnaire", http.MethodGet, "/api/questionnaires/1/myRemindStatus", "", notFoundInfo, http.StatusNotFound},
-		{"edit remind status of missing questionnaire", http.MethodPatch, "/api/questionnaires/1/myRemindStatus", `{"is_remind_enabled":false}`, notFoundInfo, http.StatusNotFound},
+		{"remind status of missing questionnaire", http.MethodGet, "/api/questionnaires/1/myRemindStatus", "", notFoundIsPublished, http.StatusNotFound},
+		{"edit remind status of missing questionnaire", http.MethodPatch, "/api/questionnaires/1/myRemindStatus", `{"is_remind_enabled":false}`, notFoundIsPublished, http.StatusNotFound},
 		{"respond to missing questionnaire", http.MethodPost, "/api/questionnaires/1/responses", `{"is_draft":false,"body":[]}`, func(m handlerMocks) {
 			m.questionnaire.EXPECT().GetResponseReadPrivilegeInfoByQuestionnaireID(gomock.Any(), "alice", 1).Return(nil, model.ErrRecordNotFound)
 		}, http.StatusNotFound},

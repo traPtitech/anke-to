@@ -2620,6 +2620,35 @@ func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
 	assert.ErrorIs(t, err, ErrRecordNotFound)
 }
 
+func TestGetQuestionnaireIsPublished(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	limit := null.NewTime(time.Now().Add(24*time.Hour), true)
+
+	publishedID, err := questionnaireImpl.InsertQuestionnaire(ctx, "is published test", "desc", limit, "public", true, false, false)
+	require.NoError(t, err)
+	draftID, err := questionnaireImpl.InsertQuestionnaire(ctx, "is not published test", "desc", limit, "public", false, false, false)
+	require.NoError(t, err)
+
+	isPublished, err := questionnaireImpl.GetQuestionnaireIsPublished(ctx, publishedID)
+	require.NoError(t, err)
+	assert.True(t, isPublished)
+
+	isPublished, err = questionnaireImpl.GetQuestionnaireIsPublished(ctx, draftID)
+	require.NoError(t, err)
+	assert.False(t, isPublished)
+
+	_, err = questionnaireImpl.GetQuestionnaireIsPublished(ctx, -1)
+	assert.ErrorIs(t, err, ErrRecordNotFound)
+
+	// 削除済みのアンケートは GetQuestionnaireInfo と同じく存在しない扱いにする
+	require.NoError(t, questionnaireImpl.DeleteQuestionnaire(ctx, publishedID))
+	_, err = questionnaireImpl.GetQuestionnaireIsPublished(ctx, publishedID)
+	assert.ErrorIs(t, err, ErrRecordNotFound)
+	_, _, _, _, _, _, _, _, err = questionnaireImpl.GetQuestionnaireInfo(ctx, publishedID)
+	assert.ErrorIs(t, err, ErrRecordNotFound)
+}
+
 func TestGetQuestionnairesAllMentionIsNotAdministrator(t *testing.T) {
 	t.Parallel()
 

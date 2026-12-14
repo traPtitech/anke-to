@@ -2,10 +2,12 @@ package model
 
 import (
 	"context"
+	"database/sql"
 	"maps"
 	"os"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/prometheus/client_golang/prometheus"
@@ -167,6 +169,73 @@ func TestMetricsRefreshInterval(t *testing.T) {
 			assert.Equal(t, tc.want, metricsRefreshInterval(tc.raw))
 		})
 	}
+}
+
+func TestLoadPoolConfig(t *testing.T) {
+	t.Parallel()
+
+	defaults := poolConfig{
+		maxOpenConns:    20,
+		maxIdleConns:    5,
+		connMaxIdleTime: 5 * time.Minute,
+		connMaxLifetime: time.Hour,
+	}
+	tests := []struct {
+		name string
+		env  map[string]string
+		want poolConfig
+	}{
+		{name: "未指定ならデフォルト", env: nil, want: defaults},
+		{
+			name: "指定した値を使う",
+			env: map[string]string{
+				"DB_MAX_OPEN_CONNS":     " 30 ",
+				"DB_MAX_IDLE_CONNS":     "8",
+				"DB_CONN_MAX_IDLE_TIME": "30s",
+				"DB_CONN_MAX_LIFETIME":  "10m",
+			},
+			want: poolConfig{maxOpenConns: 30, maxIdleConns: 8, connMaxIdleTime: 30 * time.Second, connMaxLifetime: 10 * time.Minute},
+		},
+		{
+			name: "不正な値・0以下はデフォルト",
+			env: map[string]string{
+				"DB_MAX_OPEN_CONNS":     "abc",
+				"DB_MAX_IDLE_CONNS":     "-1",
+				"DB_CONN_MAX_IDLE_TIME": "5",
+				"DB_CONN_MAX_LIFETIME":  "0s",
+			},
+			want: defaults,
+		},
+		{
+			name: "待機接続数は最大接続数を超えない",
+			env:  map[string]string{"DB_MAX_OPEN_CONNS": "3"},
+			want: poolConfig{maxOpenConns: 3, maxIdleConns: 3, connMaxIdleTime: 5 * time.Minute, connMaxLifetime: time.Hour},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, loadPoolConfig(func(key string) string { return tc.env[key] }))
+		})
+	}
+}
+
+func TestPoolConfigApply(t *testing.T) {
+	t.Parallel()
+
+	// sql.Open は接続しないので、DB がなくても設定の反映を確かめられる
+	sqlDB, err := sql.Open("mysql", "user:pass@tcp(127.0.0.1:1)/db")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+
+	poolConfig{maxOpenConns: 7, maxIdleConns: 2, connMaxIdleTime: time.Minute, connMaxLifetime: time.Hour}.apply(sqlDB)
+	assert.Equal(t, 7, sqlDB.Stats().MaxOpenConnections)
+}
+
+func TestEstablishConnectionLimitsPool(t *testing.T) {
+	sqlDB, err := db.DB()
+	require.NoError(t, err)
+	assert.Equal(t, loadPoolConfig(os.Getenv).maxOpenConns, sqlDB.Stats().MaxOpenConnections)
 }
 
 func TestRegisterDBMetrics(t *testing.T) {

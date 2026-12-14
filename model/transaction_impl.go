@@ -33,14 +33,16 @@ func (*Transaction) Do(ctx context.Context, txOption *sql.TxOptions, f func(ctx 
 		return nil
 	}
 
+	// 接続プールが埋まっているときに、リクエストが打ち切られても空き接続を待ち続けないよう ctx を渡す
+	conn := db.WithContext(ctx)
 	if txOption == nil {
-		err := db.Transaction(fc)
+		err := conn.Transaction(fc)
 		if err != nil {
 			// fmt.Errorfで包むとecho.HTTPError型周りが面倒なので、そのまま返す
 			return err
 		}
 	} else {
-		err := db.Transaction(fc, txOption)
+		err := conn.Transaction(fc, txOption)
 		if err != nil {
 			// fmt.Errorfで包むとecho.HTTPError型周りが面倒なので、そのまま返す
 			return err

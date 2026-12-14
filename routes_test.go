@@ -9,7 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/handler"
-	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
@@ -44,10 +43,7 @@ func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 		}
 
 		mockAdmin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "alice", 10).Return(false, nil)
-		mockQuestionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 10).Return(
-			&model.Questionnaires{ID: 10, IsPublished: false},
-			nil, nil, nil, nil, nil, nil, nil, nil,
-		)
+		mockQuestionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 10).Return(false, nil)
 		req := httptest.NewRequest(method, "/api/questionnaires/10/myRemindStatus", nil)
 		req.Header.Set("X-Forwarded-User", "alice")
 		rec := httptest.NewRecorder()
@@ -56,10 +52,7 @@ func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 		assert.False(t, called)
 
 		mockAdmin.EXPECT().CheckQuestionnaireAdmin(gomock.Any(), "alice", 11).Return(false, nil)
-		mockQuestionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 11).Return(
-			&model.Questionnaires{ID: 11, IsPublished: true},
-			nil, nil, nil, nil, nil, nil, nil, nil,
-		)
+		mockQuestionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 11).Return(true, nil)
 		req = httptest.NewRequest(method, "/api/questionnaires/11/myRemindStatus", nil)
 		req.Header.Set("X-Forwarded-User", "alice")
 		rec = httptest.NewRecorder()

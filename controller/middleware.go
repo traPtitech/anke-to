@@ -134,7 +134,8 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 		}
 
 		// 公開されたらOK
-		questionnaire, _, _, _, _, _, _, _, err := m.IQuestionnaire.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+		// 公開状態だけ分かればよいので、対象者・回答者一覧まで取る GetQuestionnaireInfo は使わない
+		isPublished, err := m.IQuestionnaire.GetQuestionnaireIsPublished(c.Request().Context(), questionnaireID)
 		if errors.Is(err, model.ErrRecordNotFound) {
 			c.Logger().Infof("questionnaire not found: %+v", err)
 			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found:%d", questionnaireID))
@@ -144,7 +145,7 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire read privilege info: %w", err))
 		}
 		decision := domain.AuthorizeQuestionnaireRead(
-			domain.QuestionnaireAccess{IsPublished: questionnaire.IsPublished},
+			domain.QuestionnaireAccess{IsPublished: isPublished},
 			domain.ActorRole{UserID: userID, IsAdmin: isAdmin},
 		)
 		if decision != domain.DecisionAllowed {

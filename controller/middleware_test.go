@@ -880,17 +880,14 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 				EXPECT().
 				CheckQuestionnaireAdmin(c.Request().Context(), userID, questionnaireID).
 				Return(false, nil)
-			var info *model.Questionnaires
 			var infoErr error
 			if testCase.args.questionnaireNotFnd {
 				infoErr = model.ErrRecordNotFound
-			} else {
-				info = &model.Questionnaires{IsPublished: testCase.args.isPublished}
 			}
 			mockQuestionnaire.
 				EXPECT().
-				GetQuestionnaireInfo(c.Request().Context(), questionnaireID).
-				Return(info, nil, nil, nil, nil, nil, nil, nil, infoErr)
+				GetQuestionnaireIsPublished(c.Request().Context(), questionnaireID).
+				Return(testCase.args.isPublished, infoErr)
 		} else {
 			mockQuestionnaire.
 				EXPECT().
