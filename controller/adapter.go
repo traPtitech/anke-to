@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"sort"
 	"strconv"
 
 	"github.com/google/uuid"
@@ -419,123 +418,88 @@ func respondentDetail2Response(ctx echo.Context, respondentDetail model.Responde
 	return respondentDetail2ResponseWithMetadata(ctx, respondentDetail, respondent, isAnonymous)
 }
 
+// errUnknownStoredQuestionType 保存済みの設問の種別が不明なとき (リクエストではなくデータの不整合) に返す
+var errUnknownStoredQuestionType = errors.New("unknown stored question type")
+
 func responseBody2ResponseMetas(body []openapi.NewResponseBody, questions []model.Questions, optionsByQuestion map[int][]model.Options) ([]*model.ResponseMeta, error) {
-	res := []*model.ResponseMeta{}
-
-	questionIDMap := make(map[int]int, len(questions))
-	for i, question := range questions {
-		questionIDMap[question.ID] = i
+	types := make(map[int]string, len(questions))
+	for _, q := range questions {
+		types[q.ID] = q.Type
 	}
-	seenQuestionIDs := make(map[int]bool, len(body))
-	for _, b := range body {
-		if seenQuestionIDs[b.QuestionId] {
-			return nil, fmt.Errorf("duplicate question_id: %d", b.QuestionId)
-		}
-		seenQuestionIDs[b.QuestionId] = true
-		i, ok := questionIDMap[b.QuestionId]
+	result := make([]*model.ResponseMeta, 0, len(body))
+	for _, item := range body {
+		id := item.QuestionId
+		kind, ok := types[id]
 		if !ok {
-			return nil, errors.New("question not found")
+			return nil, fmt.Errorf("unknown or duplicate question_id: %d", id)
 		}
-		switch questions[i].Type {
-		case "Text":
-			bText, err := b.AsResponseBodyText()
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, &model.ResponseMeta{
-				QuestionID: questions[i].ID,
-				Data:       bText.Answer,
-			})
-		case "TextArea":
-			bTextLong, err := b.AsResponseBodyTextLong()
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, &model.ResponseMeta{
-				QuestionID: questions[i].ID,
-				Data:       bTextLong.Answer,
-			})
-		case "Number":
-			bNumber, err := b.AsResponseBodyNumber()
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, &model.ResponseMeta{
-				QuestionID: questions[i].ID,
-				Data:       strconv.FormatFloat(bNumber.Answer, 'f', -1, 64),
-			})
-		case "MultipleChoice":
-			bSingleChoice, err := b.AsResponseBodySingleChoice()
-			if err != nil {
-				return nil, err
-			}
-			options := optionsByQuestion[questions[i].ID]
-			isOptionExists := false
-			for _, option := range options {
-				if option.Body == bSingleChoice.Answer {
-					isOptionExists = true
-					break
-				}
-			}
-			if !isOptionExists {
-				return nil, errors.New("invalid single choice answer")
-			}
-			res = append(res, &model.ResponseMeta{
-				QuestionID: questions[i].ID,
-				Data:       bSingleChoice.Answer,
-			})
-		case "Checkbox":
-			bMultipleChoices, err := b.AsResponseBodyMultipleChoice()
-			if err != nil {
-				return nil, err
-			}
-			options := optionsByQuestion[questions[i].ID]
-			if len(bMultipleChoices.Answer) == 0 {
-				return nil, errors.New("no multiple choice answers provided")
-			}
-
-			optionBodies := make([]string, len(options))
-			for j, option := range options {
-				optionBodies[j] = option.Body
-			}
-			sort.Strings(optionBodies)
-
-			sortedAnswers := make([]string, len(bMultipleChoices.Answer))
-			copy(sortedAnswers, bMultipleChoices.Answer)
-			sort.Strings(sortedAnswers)
-
-			optionIdx, answerIdx := 0, 0
-			for answerIdx < len(sortedAnswers) {
-				if optionIdx >= len(optionBodies) {
-					return nil, errors.New("invalid multiple choice answer")
-				}
-				if sortedAnswers[answerIdx] == optionBodies[optionIdx] {
-					answerIdx++
-				} else if sortedAnswers[answerIdx] > optionBodies[optionIdx] {
-					optionIdx++
-				} else {
-					return nil, errors.New("invalid multiple choice answer")
-				}
-			}
-
-			for _, bMultipleChoice := range bMultipleChoices.Answer {
-				res = append(res, &model.ResponseMeta{
-					QuestionID: questions[i].ID,
-					Data:       bMultipleChoice,
-				})
-			}
-		case "LinearScale":
-			bScale, err := b.AsResponseBodyScale()
-			if err != nil {
-				return nil, err
-			}
-			res = append(res, &model.ResponseMeta{
-				QuestionID: questions[i].ID,
-				Data:       strconv.FormatInt(int64(bScale.Answer), 10),
-			})
+		delete(types, id)
+		answers, err := decodeAnswers(item, kind, optionsByQuestion[id])
+		if err != nil {
+			return nil, fmt.Errorf("question %d: %w", id, err)
+		}
+		for _, answer := range answers {
+			result = append(result, &model.ResponseMeta{QuestionID: id, Data: answer})
 		}
 	}
-	return res, nil
+	return result, nil
+}
+
+// The generated AsResponseBody methods decode JSON but do not validate the
+// discriminator. Several question types use the same JSON representation.
+func decodeAnswers(item openapi.NewResponseBody, kind string, options []model.Options) ([]string, error) {
+	var selected []string
+	switch kind {
+	case "Text":
+		v, err := item.AsResponseBodyText()
+		if err != nil || v.QuestionType != "Text" {
+			return nil, errors.New("expected Text answer")
+		}
+		return []string{v.Answer}, nil
+	case "TextArea":
+		v, err := item.AsResponseBodyTextLong()
+		if err != nil || v.QuestionType != "TextLong" {
+			return nil, errors.New("expected TextLong answer")
+		}
+		return []string{v.Answer}, nil
+	case "Number":
+		v, err := item.AsResponseBodyNumber()
+		if err != nil || v.QuestionType != "Number" {
+			return nil, errors.New("expected Number answer")
+		}
+		return []string{strconv.FormatFloat(v.Answer, 'f', -1, 64)}, nil
+	case "LinearScale":
+		v, err := item.AsResponseBodyScale()
+		if err != nil || v.QuestionType != "Scale" {
+			return nil, errors.New("expected Scale answer")
+		}
+		return []string{strconv.Itoa(v.Answer)}, nil
+	case "MultipleChoice":
+		v, err := item.AsResponseBodySingleChoice()
+		if err != nil || v.QuestionType != "SingleChoice" {
+			return nil, errors.New("expected SingleChoice answer")
+		}
+		selected = []string{v.Answer}
+	case "Checkbox":
+		v, err := item.AsResponseBodyMultipleChoice()
+		if err != nil || v.QuestionType != "MultipleChoice" || len(v.Answer) == 0 {
+			return nil, errors.New("expected non-empty MultipleChoice answer")
+		}
+		selected = v.Answer
+	default:
+		return nil, fmt.Errorf("%w: %s", errUnknownStoredQuestionType, kind)
+	}
+	remaining := make(map[string]struct{}, len(options))
+	for _, option := range options {
+		remaining[option.Body] = struct{}{}
+	}
+	for _, answer := range selected {
+		if _, ok := remaining[answer]; !ok {
+			return nil, errors.New("invalid or duplicate choice")
+		}
+		delete(remaining, answer)
+	}
+	return selected, nil
 }
 
 func resolveQuestionMaxLength(validationsByQuestionID map[int]model.Validations, questionID int) *int {

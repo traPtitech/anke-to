@@ -19,6 +19,10 @@ import (
 )
 
 func TestParseCacheTTL(t *testing.T) {
+	t.Run("seconds beyond duration range fall back like invalid durations", func(t *testing.T) {
+		t.Setenv("TRAQ_CACHE_TTL", "9223372037")
+		assert.Equal(t, time.Minute, ParseCacheTTL())
+	})
 	t.Run("default when empty", func(t *testing.T) {
 		t.Setenv("TRAQ_CACHE_TTL", "")
 		assert.Equal(t, 60*time.Second, ParseCacheTTL())

@@ -233,20 +233,23 @@ func mapTargetSelection(sel itfVariant, mapActor func(string) string) []string {
 	}
 }
 
-func TestSpecConformanceITFTraces(t *testing.T) {
+var prepareTestDB = sync.OnceValue(func() error {
+	if err := model.EstablishConnection("test"); err != nil {
+		return err
+	}
+	_, err := model.Migrate()
+	return err
+})
+
+type apiRequest func(method, path, user string, body any) *httptest.ResponseRecorder
+
+// newTestServer 本番と同じミドルウェア構成で実DBにつないだ API サーバーを作る
+func newTestServer(t *testing.T) (*echo.Echo, *specRecordingWebhook) {
+	t.Helper()
 	if strings.TrimSpace(os.Getenv("MARIADB_HOSTNAME")) == "" {
 		t.Skip("MARIADB_HOSTNAME is not set")
 	}
-
-	require.NoError(t, model.EstablishConnection("test"))
-	_, err := model.Migrate()
-	require.NoError(t, err)
-
-	traceFiles, err := filepath.Glob("spec/traces/*.itf.json")
-	require.NoError(t, err)
-	require.NotEmpty(t, traceFiles, "expected generated ITF trace files under spec/traces/")
-	sort.Strings(traceFiles)
-
+	require.NoError(t, prepareTestDB())
 	webhook := &specRecordingWebhook{}
 	qRepo := model.NewQuestionnaire()
 	rRepo := model.NewRespondent()
@@ -284,6 +287,13 @@ func TestSpecConformanceITFTraces(t *testing.T) {
 	e.Use(newMiddlewareSwitcher(mw).ApplyMiddlewares)
 	openapi.RegisterHandlersWithBaseURL(e, api, "/api")
 
+	return e, webhook
+}
+
+func newTestAPI(t *testing.T) (apiRequest, *specRecordingWebhook) {
+	t.Helper()
+	e, webhook := newTestServer(t)
+
 	doReq := func(method, path, user string, body any) *httptest.ResponseRecorder {
 		var bodyReader *bytes.Reader
 		if body != nil {
@@ -302,6 +312,17 @@ func TestSpecConformanceITFTraces(t *testing.T) {
 		e.ServeHTTP(rec, req)
 		return rec
 	}
+
+	return doReq, webhook
+}
+
+func TestSpecConformanceITFTraces(t *testing.T) {
+	doReq, webhook := newTestAPI(t)
+	qRepo := model.NewQuestionnaire()
+	traceFiles, err := filepath.Glob("spec/traces/*.itf.json")
+	require.NoError(t, err)
+	require.NotEmpty(t, traceFiles, "expected generated ITF trace files under spec/traces/")
+	sort.Strings(traceFiles)
 
 	knownActors := []string{"admin", "target", "other"}
 

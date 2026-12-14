@@ -1,9 +1,7 @@
 <script lang="ts" setup>
 import ExplorerFilterPanel from '~/components/explorer/explorer-filter-panel.vue';
 import ExplorerLoadingSkeleton from '~/components/explorer/explorer-loading-skeleton.vue';
-import { toApiSort } from '~/components/explorer/filter-sort';
-import type { ExplorerFilterPayload } from '~/components/explorer/filter-types';
-import { DEFAULT_SORT_CATEGORY, DEFAULT_SORT_DIRECTION } from '~/components/explorer/filter-types';
+import { buildExplorerPayload } from '~/components/explorer/filter-payload';
 import QuestionnaireList from '~/components/ui/questionnaire-list/questionnaire-list.vue';
 import ErrorStatePanel from '~/components/ui/page-state/error-state-panel.vue';
 import { EXPLORER_PAGE_SIZE, useExplorerQuestionnaires } from '~/composables/explorer/use-explorer-questionnaires';
@@ -17,17 +15,8 @@ useSeoMeta({
   description: '公開中・回答済み・管理中などの条件でアンケートを検索できます。',
 });
 
-const activeFilterPayload = ref<ExplorerFilterPayload>({
-  signature: 'initial',
-  listQuery: {
-    sort: toApiSort(DEFAULT_SORT_CATEGORY, DEFAULT_SORT_DIRECTION),
-  },
-  tabCountQuery: {},
-});
-
-const handleFilterChange = (payload: ExplorerFilterPayload) => {
-  activeFilterPayload.value = payload;
-};
+const route = useRoute();
+const activeFilterPayload = computed(() => buildExplorerPayload(route.query));
 
 const { currentPage, questionnairePage, error, pending, totalRecordsForPaginator, handlePageChange, handleRetry } =
   useExplorerQuestionnaires({
@@ -43,11 +32,7 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
 
 <template>
   <div class="explorer-page">
-    <ExplorerFilterPanel
-      :tab-counts="normalizedTabCounts"
-      :tab-counts-loading="tabCountsLoading"
-      @change="handleFilterChange"
-    />
+    <ExplorerFilterPanel :tab-counts="normalizedTabCounts" :tab-counts-loading="tabCountsLoading" />
 
     <ErrorStatePanel
       v-if="error"

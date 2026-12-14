@@ -9,18 +9,6 @@ export const useResolveUserSpecifier = (
   const { getTraqIDFromUserID } = useTraqId();
   const { allUserNames } = useAllUsers();
 
-  const restUsers = computed(() => {
-    if (specifier.users.includes(ALL_MENTION_USER)) return [];
-
-    const _groupMemberIds = specifier.groups.flatMap((group) => getGroupMembersFromGroupID(group));
-    const groupMemberIds = excludeFalsy(_groupMemberIds);
-    const _groupMemberNames = groupMemberIds.map((id) => getTraqIDFromUserID(id));
-    const groupMemberNames = excludeFalsy(_groupMemberNames);
-    const groupMemberNamesSet = new Set(groupMemberNames);
-
-    return actualUsers.filter((user) => !groupMemberNamesSet.has(user));
-  });
-
   const groups = computed(() => {
     const groups = specifier.groups.map((group) => {
       const name = getGroupNameFromGroupID(group);
@@ -46,6 +34,12 @@ export const useResolveUserSpecifier = (
     }
 
     return excludeFalsy(groups);
+  });
+
+  const restUsers = computed(() => {
+    if (specifier.users.includes(ALL_MENTION_USER)) return [];
+    const members = new Set(groups.value.flatMap((group) => group.members));
+    return actualUsers.filter((user) => !members.has(user));
   });
 
   return {

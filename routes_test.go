@@ -8,8 +8,10 @@ import (
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/controller"
+	"github.com/traPtitech/anke-to/handler"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
+	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
 )
 
@@ -68,5 +70,31 @@ func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 			assert.Equal(t, http.StatusNoContent, rec.Code)
 		}
 		assert.True(t, called)
+	}
+}
+
+func TestQuestionnaireListRequiresForwardedIdentity(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		header []string
+	}{
+		{"missing", nil}, {"empty", []string{""}}, {"whitespace", []string{" \t "}}, {"logged out", []string{"-"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := echo.New()
+			mw := &controller.Middleware{}
+			e.Use(mw.SetUserIDMiddleware)
+			e.Use(newMiddlewareSwitcher(mw).ApplyMiddlewares)
+			repo := mock_model.NewMockIQuestionnaire(gomock.NewController(t))
+			openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{Middleware: mw, Questionnaire: &controller.Questionnaire{IQuestionnaire: repo}}, "/api")
+			req := httptest.NewRequest(http.MethodGet, "/api/questionnaires", nil)
+			for _, value := range tc.header {
+				req.Header.Add("X-Forwarded-User", value)
+			}
+			rec := httptest.NewRecorder()
+			e.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusUnauthorized, rec.Code)
+		})
 	}
 }

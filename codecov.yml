@@ -1,0 +1,23 @@
+coverage:
+  status:
+    project:
+      default: false
+      server:
+        flags: [server]
+        target: auto
+      client:
+        flags: [client]
+        target: auto
+    patch:
+      default:
+        target: 100%
+        informational: true
+
+flags:
+  server:
+    paths:
+      - "**/*.go"
+  client:
+    paths:
+      - client/
+    carryforward: true

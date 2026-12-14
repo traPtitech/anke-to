@@ -523,7 +523,7 @@ func (*Questionnaire) GetTargettedQuestionnaires(ctx context.Context, userID str
 	return questionnaires, nil
 }
 
-// GetQuestionnairesInfoForReminder 回答期限が7日以内のアンケートの詳細情報の取得
+// GetQuestionnairesInfoForReminder 再起動時に今後の通知を再構築するため、期限が残っている公開アンケートを取得する
 func (*Questionnaire) GetQuestionnairesInfoForReminder(ctx context.Context) ([]Questionnaires, error) {
 	db, err := getTx(ctx)
 	if err != nil {
@@ -532,7 +532,8 @@ func (*Questionnaire) GetQuestionnairesInfoForReminder(ctx context.Context) ([]Q
 
 	questionnaires := []Questionnaires{}
 	err = db.
-		Where("deleted_at IS NULL AND is_published IS TRUE AND res_time_limit > ? AND res_time_limit < ?", time.Now(), time.Now().AddDate(0, 0, 7)).
+		Select("id", "res_time_limit").
+		Where("deleted_at IS NULL AND is_published IS TRUE AND res_time_limit > ?", time.Now()).
 		Find(&questionnaires).Error
 	if err != nil {
 		return nil, fmt.Errorf("failed to get the questionnaires: %w", err)

@@ -42,7 +42,6 @@ export type ExplorerTabItem = {
 };
 
 export type ExplorerFilterPayload = {
-  signature: string;
   listQuery: Omit<QuestionnairesQuery, 'page'>;
   tabCountQuery: Partial<Pick<QuestionnairesQuery, 'search' | 'notOverDue'>>;
 };

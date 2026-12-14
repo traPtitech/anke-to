@@ -39,6 +39,25 @@ type Questionnaire struct {
 	TraqClient *traq.APIClient
 	*Response
 	*Reminder
+	reminderTargets reminderTargetRepository
+	idempotencyKeys idempotencyKeyRepository
+}
+
+// reminderTargetRepository is the subset of model.ReminderTarget the controller
+// uses; it is injected so that failure paths can be tested.
+type reminderTargetRepository interface {
+	GetReminderTarget(ctx context.Context, questionnaireID int, userID string) (*model.ReminderTargets, error)
+	UpsertReminderTarget(ctx context.Context, questionnaireID int, userID string, isCanceled bool) error
+	DeleteReminderTargets(ctx context.Context, questionnaireID int) error
+}
+
+// reminderTargetRepo falls back to the DB-backed repository so that
+// Questionnaire values built as struct literals keep working.
+func (q *Questionnaire) reminderTargetRepo() reminderTargetRepository {
+	if q.reminderTargets == nil {
+		return model.NewReminderTarget()
+	}
+	return q.reminderTargets
 }
 
 func NewQuestionnaire(
@@ -78,6 +97,8 @@ func NewQuestionnaire(
 		TraqClient:          traqClient,
 		Response:            response,
 		Reminder:            reminder,
+		reminderTargets:     model.NewReminderTarget(),
+		idempotencyKeys:     model.NewIdempotencyKey(),
 	}
 }
 
@@ -445,7 +466,81 @@ func isRequiredResponseFilled(questionType, data string) bool {
 	}
 }
 
+// writeWithReminder はDBのコミット成功後にだけ通知予約を差し替える。
+// 同じアンケートへの書き込みはDBの行ロックで直列化される。行ロックを
+// 解放する直前から予約反映までの順序も維持し、古い期限での上書きを防ぐ。
+// 作成時は write 内で初めてIDが決まる。
+func (q *Questionnaire) writeWithReminder(ctx context.Context, id *int, published bool, limit *time.Time, write func(context.Context) error) error {
+	var unlock func()
+	defer func() {
+		if unlock != nil {
+			unlock()
+		}
+	}()
+	err := q.ITransaction.Do(ctx, nil, func(tx context.Context) error {
+		if err := write(tx); err != nil {
+			return err
+		}
+		lock := &q.commitLocks[uint(*id)%uint(len(q.commitLocks))]
+		lock.Lock()
+		unlock = lock.Unlock
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if !published {
+		limit = nil
+	}
+	q.replaceSchedule(*id, limit)
+	return nil
+}
+
+// PostQuestionnaire Idempotency-Key なしでアンケートを作成する
 func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody) (openapi.QuestionnaireDetail, error) {
+	return q.PostQuestionnaireWithIdempotencyKey(c, params, "", "")
+}
+
+// PostQuestionnaireWithIdempotencyKey アンケートを作成する。idempotencyKey が空でなければ、
+// userID が同じキーで同じ内容をすでに送っていた場合は作成せずにそのアンケートを返す。
+// 作成のコミット後に読み出しが失敗しても、同じキーで再送すれば重複せずに取得できる。
+func (q *Questionnaire) PostQuestionnaireWithIdempotencyKey(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody, userID string, idempotencyKey string) (openapi.QuestionnaireDetail, error) {
+	idem, err := newIdempotentCreation(q.idempotencyKeys, userID, idempotencyScopePostQuestionnaire, idempotencyKey, params)
+	if err != nil {
+		return openapi.QuestionnaireDetail{}, err
+	}
+	questionnaireID, err := idem.run(c.Request().Context(), func() (int, error) {
+		return q.createQuestionnaire(c, params, idem)
+	})
+	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return openapi.QuestionnaireDetail{}, httpErr
+		}
+		c.Logger().Errorf("failed to create a questionnaire: %+v", err)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to create a questionnaire")
+	}
+
+	questionnaireInfo, targets, targetUsers, targetGroups, admins, adminUsers, adminGroups, respondents, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
+	if errors.Is(err, model.ErrRecordNotFound) {
+		// 同じキーでの再送時に、作成済みのアンケートがすでに削除されていた
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
+	}
+	if err != nil {
+		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info")
+	}
+
+	questionnaireDetail, err := questionnaire2QuestionnaireDetail(c.Request().Context(), *questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
+	if err != nil {
+		c.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
+		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
+	}
+	return questionnaireDetail, nil
+}
+
+// createQuestionnaire アンケートを作成してコミットし、公開時は通知を送って、作成したIDを返す
+func (q *Questionnaire) createQuestionnaire(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody, idem *idempotentCreation) (int, error) {
 	responseDueDateTime := null.Time{}
 	if params.ResponseDueDateTime != nil {
 		responseDueDateTime.Valid = true
@@ -453,7 +548,7 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 	}
 	if responseDueDateTime.Valid && responseDueDateTime.Time.Before(time.Now()) {
 		c.Logger().Infof("invalid resTimeLimit: %+v", responseDueDateTime)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "invalid resTimeLimit")
+		return 0, echo.NewHTTPError(http.StatusBadRequest, "invalid resTimeLimit")
 	}
 
 	questionnaireID := 0
@@ -461,52 +556,59 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 
 	if len(params.Title) == 0 || len(params.Title) > MaxTitleLength {
 		c.Logger().Infof("invalid title: %+v", params.Title)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "invalid title")
+		return 0, echo.NewHTTPError(http.StatusBadRequest, "invalid title")
 	}
 
 	parsedQuestions, err := parseNewQuestions(c, params.Questions, q.IValidation)
 	if err != nil {
-		return openapi.QuestionnaireDetail{}, err
+		return 0, err
 	}
 
 	reqCtx := c.Request().Context()
 	allTargetUsers, err := rollOutUsersAndGroups(reqCtx, q.TraqClient, params.Target.Users, params.Target.Groups)
 	if err != nil {
 		c.Logger().Errorf("failed to roll out users and groups: %+v", err)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
+		return 0, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
 	}
 	allAdminUsers, err := rollOutUsersAndGroups(traq.WithBypassCache(reqCtx), q.TraqClient, params.Admin.Users, params.Admin.Groups)
 	if err != nil {
 		c.Logger().Errorf("failed to roll out administrators: %+v", err)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
+		return 0, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
 	}
 	if len(allAdminUsers) == 0 {
 		c.Logger().Errorf("no administrators")
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusBadRequest, "no administrators")
+		return 0, echo.NewHTTPError(http.StatusBadRequest, "no administrators")
 	}
 	if decision := domain.ValidateAdministrators(allAdminUsers); decision != domain.DecisionAllowed {
 		c.Logger().Errorf("invalid administrators: %v", allAdminUsers)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(decision.HTTPStatus(), "invalid administrator: traP cannot be an administrator")
+		return 0, echo.NewHTTPError(decision.HTTPStatus(), "invalid administrator: traP cannot be an administrator")
 	}
 	var targetGroupNames, adminGroupNames []string
 	if params.IsPublished {
 		targetGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, params.Target.Groups)
 		if err != nil {
 			c.Logger().Errorf("failed to get group names: %+v", err)
-			return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
+			return 0, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
 		}
 		adminGroupNames, err = uuid2GroupNames(reqCtx, q.TraqClient, params.Admin.Groups)
 		if err != nil {
 			c.Logger().Errorf("failed to get group names: %+v", err)
-			return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
+			return 0, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
 		}
 	}
 
 	var notificationMessages []string
-	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+	err = q.writeWithReminder(c.Request().Context(), &questionnaireID, params.IsPublished, params.ResponseDueDateTime, func(ctx context.Context) error {
+		if err := idem.reserve(ctx); err != nil {
+			return err
+		}
 		questionnaireID, err = q.InsertQuestionnaire(ctx, params.Title, params.Description, responseDueDateTime, convertResponseViewableBy(params.ResponseViewableBy), params.IsPublished, params.IsAnonymous, params.IsDuplicateAnswerAllowed)
 		if err != nil {
 			c.Logger().Errorf("failed to insert questionnaire: %+v", err)
+			return err
+		}
+		if err := idem.complete(ctx, questionnaireID); err != nil {
+			c.Logger().Errorf("failed to record idempotency key: %+v", err)
 			return err
 		}
 		err = q.InsertTargets(ctx, questionnaireID, allTargetUsers)
@@ -561,24 +663,11 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 			)
 		}
 
-		if params.ResponseDueDateTime != nil && params.IsPublished {
-			dueDateTime := responseDueDateTime.Time
-			err = q.PushReminder(questionnaireID, &dueDateTime)
-			if err != nil {
-				c.Logger().Errorf("failed to push reminder: %+v", err)
-				return err
-			}
-		}
-
 		return nil
 	})
 	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) {
-			return openapi.QuestionnaireDetail{}, httpErr
-		}
-		c.Logger().Errorf("failed to create a questionnaire: %+v", err)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to create a questionnaire")
+		// 一意制約違反 (ErrDuplicatedIdempotencyKey) は呼び出し元で作成済みのアンケートに読み替えるため、そのまま返す
+		return 0, err
 	}
 
 	// Send traQ notifications after the DB transaction commits.
@@ -589,19 +678,9 @@ func (q *Questionnaire) PostQuestionnaire(c echo.Context, params openapi.PostQue
 		}
 	}
 
-	questionnaireInfo, targets, targetUsers, targetGroups, admins, adminUsers, adminGroups, respondents, err := q.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
-	if err != nil {
-		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info")
-	}
-
-	questionnaireDetail, err := questionnaire2QuestionnaireDetail(c.Request().Context(), *questionnaireInfo, admins, adminUsers, adminGroups, targets, targetUsers, targetGroups, respondents)
-	if err != nil {
-		c.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
-		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
-	}
-	return questionnaireDetail, nil
+	return questionnaireID, nil
 }
+
 func (q *Questionnaire) GetQuestionnaire(ctx echo.Context, questionnaireID int) (openapi.QuestionnaireDetail, error) {
 	questionnaireInfo, targets, targetUsers, targetGroups, admins, adminUsers, adminGroups, respondents, err := q.GetQuestionnaireInfo(ctx.Request().Context(), questionnaireID)
 	if err != nil {
@@ -706,7 +785,7 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 	}
 
 	var shouldNotifyPublish bool
-	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+	err = q.writeWithReminder(c.Request().Context(), &questionnaireID, params.IsPublished, params.ResponseDueDateTime, func(ctx context.Context) error {
 		lockedQuestionnaire, err := q.LockQuestionnaireForUpdate(ctx, questionnaireID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
@@ -853,20 +932,6 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 			}
 		}
 
-		err = q.DeleteReminder(questionnaireID)
-		if err != nil {
-			c.Logger().Errorf("failed to delete reminder: %+v", err)
-			return err
-		}
-		if params.ResponseDueDateTime != nil && params.IsPublished {
-			dueDateTime := responseDueDateTime.Time
-			err = q.PushReminder(questionnaireID, &dueDateTime)
-			if err != nil {
-				c.Logger().Errorf("failed to push reminder: %+v", err)
-				return err
-			}
-		}
-
 		shouldNotifyPublish = domain.ShouldNotifyPublished(lockedQuestionnaire.IsPublished, params.IsPublished)
 
 		return nil
@@ -912,7 +977,7 @@ func (q *Questionnaire) EditQuestionnaire(c echo.Context, questionnaireID int, p
 }
 
 func (q *Questionnaire) DeleteQuestionnaire(c echo.Context, questionnaireID int) error {
-	err := q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+	err := q.writeWithReminder(c.Request().Context(), &questionnaireID, false, nil, func(ctx context.Context) error {
 		err := q.IQuestionnaire.DeleteQuestionnaire(ctx, questionnaireID)
 		if err != nil {
 			c.Logger().Errorf("failed to delete questionnaire: %+v", err)
@@ -999,15 +1064,9 @@ func (q *Questionnaire) DeleteQuestionnaire(c echo.Context, questionnaireID int)
 			return err
 		}
 
-		err = model.NewReminderTarget().DeleteReminderTargets(ctx, questionnaireID)
+		err = q.reminderTargetRepo().DeleteReminderTargets(ctx, questionnaireID)
 		if err != nil {
 			c.Logger().Errorf("failed to delete reminder targets: %+v", err)
-			return err
-		}
-
-		err = q.DeleteReminder(questionnaireID)
-		if err != nil {
-			c.Logger().Errorf("failed to delete reminder: %+v", err)
 			return err
 		}
 
@@ -1027,7 +1086,7 @@ func (q *Questionnaire) DeleteQuestionnaire(c echo.Context, questionnaireID int)
 
 func (q *Questionnaire) CloseQuestionnaire(c echo.Context, questionnaireID int) error {
 	now := null.TimeFrom(time.Now())
-	err := q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+	err := q.writeWithReminder(c.Request().Context(), &questionnaireID, false, nil, func(ctx context.Context) error {
 		err := q.UpdateQuestionnaireLimit(ctx, questionnaireID, now)
 		if err != nil {
 			c.Logger().Errorf("failed to update questionnaire limit: %+v", err)
@@ -1041,9 +1100,6 @@ func (q *Questionnaire) CloseQuestionnaire(c echo.Context, questionnaireID int) 
 		}
 		c.Logger().Errorf("failed to close questionnaire: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to close questionnaire")
-	}
-	if err := q.DeleteReminder(questionnaireID); err != nil {
-		c.Logger().Errorf("failed to delete reminder: %+v", err)
 	}
 	return nil
 }
@@ -1059,7 +1115,7 @@ func (q *Questionnaire) GetQuestionnaireMyRemindStatus(c echo.Context, questionn
 	}
 
 	var overrides []model.ReminderTargets
-	reminderTarget, err := model.NewReminderTarget().GetReminderTarget(c.Request().Context(), questionnaireID, userID)
+	reminderTarget, err := q.reminderTargetRepo().GetReminderTarget(c.Request().Context(), questionnaireID, userID)
 	if err == nil {
 		overrides = []model.ReminderTargets{*reminderTarget}
 	} else if !errors.Is(err, model.ErrRecordNotFound) {
@@ -1081,7 +1137,7 @@ func (q *Questionnaire) EditQuestionnaireMyRemindStatus(c echo.Context, question
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update remind status")
 	}
 
-	err = model.NewReminderTarget().UpsertReminderTarget(c.Request().Context(), questionnaireID, userID, !isRemindEnabled)
+	err = q.reminderTargetRepo().UpsertReminderTarget(c.Request().Context(), questionnaireID, userID, !isRemindEnabled)
 	if err != nil {
 		c.Logger().Errorf("failed to update remind status: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update remind status")
@@ -1163,33 +1219,65 @@ func (q *Questionnaire) GetQuestionnaireResponses(c echo.Context, questionnaireI
 	return res, nil
 }
 
+// PostQuestionnaireResponse Idempotency-Key なしで回答を作成する
 func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireID int, params openapi.PostQuestionnaireResponseJSONRequestBody, userID string) (openapi.Response, error) {
-	res := openapi.Response{}
+	return q.PostQuestionnaireResponseWithIdempotencyKey(c, questionnaireID, params, userID, "")
+}
 
+// PostQuestionnaireResponseWithIdempotencyKey 回答を作成する。idempotencyKey が空でなければ、
+// userID が同じキーで同じアンケートに同じ内容をすでに送っていた場合は作成せずにその回答を返す。
+// 作成のコミット後に読み出しが失敗しても、同じキーで再送すれば重複せずに取得できる。
+func (q *Questionnaire) PostQuestionnaireResponseWithIdempotencyKey(c echo.Context, questionnaireID int, params openapi.PostQuestionnaireResponseJSONRequestBody, userID string, idempotencyKey string) (openapi.Response, error) {
+	request := struct {
+		QuestionnaireID int                                              `json:"questionnaire_id"`
+		Body            openapi.PostQuestionnaireResponseJSONRequestBody `json:"body"`
+	}{questionnaireID, params}
+	idem, err := newIdempotentCreation(q.idempotencyKeys, userID, idempotencyScopePostQuestionnaireResponse, idempotencyKey, request)
+	if err != nil {
+		return openapi.Response{}, err
+	}
+	responseID, err := idem.run(c.Request().Context(), func() (int, error) {
+		return q.createQuestionnaireResponse(c, questionnaireID, params, userID, idem)
+	})
+	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return openapi.Response{}, httpErr
+		}
+		c.Logger().Errorf("failed to insert response: %+v", err)
+		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to insert response: %w", err))
+	}
+
+	// GetResponse は見つからなければ 404 (同じキーでの再送時に回答が削除済み) 、その他は 500 の HTTPError を返す
+	return q.GetResponse(c, responseID)
+}
+
+// createQuestionnaireResponse 回答を作成してコミットし、作成した回答IDを返す
+func (q *Questionnaire) createQuestionnaireResponse(c echo.Context, questionnaireID int, params openapi.PostQuestionnaireResponseJSONRequestBody, userID string, idem *idempotentCreation) (int, error) {
 	privInfo, err := q.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			c.Logger().Info("questionnaire not found")
-			return res, echo.NewHTTPError(http.StatusNotFound, err)
+			return 0, echo.NewHTTPError(http.StatusNotFound, err)
 		}
 		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
+		return 0, echo.NewHTTPError(http.StatusInternalServerError, err)
 	}
 	if decision := domain.AuthorizeResponseCreate(
 		domain.QuestionnaireAccess{IsPublished: privInfo.IsPublished},
 		domain.ActorRole{UserID: userID, IsAdmin: true},
 	); decision != domain.DecisionCreated {
-		return res, echo.NewHTTPError(decision.HTTPStatus(), errors.New("unpublished questionnaire"))
+		return 0, echo.NewHTTPError(decision.HTTPStatus(), errors.New("unpublished questionnaire"))
 	}
 
 	limit, err := q.GetQuestionnaireLimit(c.Request().Context(), questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			c.Logger().Info("questionnaire not found")
-			return res, echo.NewHTTPError(http.StatusNotFound, err)
+			return 0, echo.NewHTTPError(http.StatusNotFound, err)
 		}
 		c.Logger().Errorf("failed to get questionnaire limit: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, err)
+		return 0, echo.NewHTTPError(http.StatusInternalServerError, err)
 	}
 
 	if decision := domain.AuthorizeResponseCreate(
@@ -1200,7 +1288,7 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		domain.ActorRole{UserID: userID, IsAdmin: true},
 	); decision != domain.DecisionCreated {
 		c.Logger().Info("expired questionnaire")
-		return res, echo.NewHTTPError(decision.HTTPStatus(), errors.New("expired questionnaire"))
+		return 0, echo.NewHTTPError(decision.HTTPStatus(), errors.New("expired questionnaire"))
 	}
 
 	var submittedAt time.Time
@@ -1212,6 +1300,9 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 
 	var responseID int
 	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+		if err := idem.reserve(ctx); err != nil {
+			return err
+		}
 		lockedQ, err := q.LockQuestionnaireForUpdate(ctx, questionnaireID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
@@ -1257,6 +1348,10 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 			c.Logger().Errorf("failed to insert respondant: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, err)
 		}
+		if err := idem.complete(ctx, responseID); err != nil {
+			c.Logger().Errorf("failed to record idempotency key: %+v", err)
+			return err
+		}
 
 		if len(responseMetas) > 0 {
 			err = q.InsertResponses(ctx, responseID, responseMetas)
@@ -1269,21 +1364,11 @@ func (q *Questionnaire) PostQuestionnaireResponse(c echo.Context, questionnaireI
 		return nil
 	})
 	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) {
-			return res, httpErr
-		}
-		c.Logger().Errorf("failed to insert response: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to insert response: %w", err))
+		// 一意制約違反 (ErrDuplicatedIdempotencyKey) は呼び出し元で作成済みの回答に読み替えるため、そのまま返す
+		return 0, err
 	}
 
-	response, err := q.GetResponse(c, responseID)
-	if err != nil {
-		c.Logger().Errorf("failed to get response: %+v", err)
-		return res, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response: %w", err))
-	}
-
-	return response, nil
+	return responseID, nil
 }
 
 func createQuestionnaireMessage(questionnaireID int, title string, description string, administrators []string, resTimeLimit null.Time, targets []string) []string {

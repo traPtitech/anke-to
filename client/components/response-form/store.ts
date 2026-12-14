@@ -4,54 +4,17 @@ import {
   type QuestionElement,
 } from '~/components/ui/question-element/composables';
 import type { PostNewResponseBody } from '~/composables/type-fetch/anke-to/client';
-import type { GatewayQuestion } from '~/models/question';
+import { buildQuestionElements } from '~/components/ui/question-element/answers';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayNewResponseBody, GatewayResponse } from '~/models/response';
 
-export type ResponseFormState = { body: QuestionElement[] } & Pick<GatewayResponse, 'questionnaire_id' | 'response_id'>;
+export type ResponseFormState = { body: QuestionElement[] };
 
-const getDefaultQuestionValue = (question: GatewayQuestion): QuestionElement => {
-  switch (question.question_type) {
-    case 'Text':
-      return { ...question, answer: '' };
-    case 'TextLong':
-      return { ...question, answer: '' };
-    case 'Number':
-      return { ...question, answer: undefined };
-    case 'SingleChoice':
-      return { ...question, answer: undefined };
-    case 'MultipleChoice':
-      return { ...question, answer: [] };
-    case 'Scale':
-      return { ...question, answer: undefined };
-    default: {
-      const _: never = question;
-      throw new Error(`Unsupported question: ${question}`);
-    }
-  }
-};
-
-export const getInitialResponseFormState = (questionnaire: GatewayQuestionnaire): ResponseFormState => ({
-  questionnaire_id: questionnaire.questionnaire_id,
-  response_id: createId(),
-  body: questionnaire.questions.map((question) => {
-    return getDefaultQuestionValue(question);
-  }),
-});
-
-export const getExistingResponseFormState = (
+export const getResponseFormState = (
   questionnaire: GatewayQuestionnaire,
-  response: GatewayResponse,
+  response?: GatewayResponse,
 ): ResponseFormState => ({
-  questionnaire_id: questionnaire.questionnaire_id,
-  response_id: response.response_id,
-  body: questionnaire.questions.map((question) => {
-    const existingAnswer = response.body.find((answer) => answer.question_id === question.question_id);
-    if (existingAnswer) {
-      return { ...question, answer: existingAnswer.answer } as QuestionElement;
-    }
-    return getDefaultQuestionValue(question);
-  }),
+  body: buildQuestionElements(questionnaire.questions, response),
 });
 
 export const useResponseFormStore = (initialState: ResponseFormState) => {

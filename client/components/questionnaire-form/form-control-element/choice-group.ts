@@ -64,9 +64,11 @@ export const useChoiceGroupFromControl = (options: Ref<string[]>) => {
     internalOptions.value.splice(index, 1);
   };
 
-  const moveOption = (oldIndex: number, newIndex: number) => {
-    const option = internalOptions.value.splice(oldIndex, 1)[0];
-    internalOptions.value.splice(newIndex, 0, option);
+  const moveOption = (oldIndex: number | null, newIndex: number | null) => {
+    // 最後の行は新規入力用。ドラッグ先がその行でも、実際の選択肢の末尾に挿入する。
+    const placeholder = internalOptions.value.length - 1;
+    if (oldIndex === null || newIndex === null || oldIndex >= placeholder) return;
+    internalOptions.value = moveInArray(internalOptions.value, oldIndex, Math.min(newIndex, placeholder - 1));
   };
 
   return {

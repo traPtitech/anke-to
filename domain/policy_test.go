@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -106,4 +107,42 @@ func TestAllMentionAndReminderPolicy(t *testing.T) {
 	assert.True(t, ShouldNotifyReminder(recs))
 	assert.False(t, ShouldNotifyReminder(ReminderRecipients(ReminderInput{IsPublished: true, HasDueDate: true, IsDueOver: true, Targets: []string{AllMentionUser}, AllMembers: []string{"charlie"}})))
 	assert.False(t, ShouldNotifyReminder(ReminderRecipients(ReminderInput{IsPublished: false, HasDueDate: true, Targets: []string{AllMentionUser}, AllMembers: []string{"charlie"}})))
+}
+
+func TestDeletedQuestionnaireHidesResultsEvenFromAdmin(t *testing.T) {
+	q := QuestionnaireAccess{IsDeleted: true, IsPublished: true, ResponseViewableBy: ViewableByAnyone}
+	admin := ActorRole{IsAdmin: true}
+	decision, err := AuthorizeResultRead(q, admin)
+	require.NoError(t, err)
+	assert.Equal(t, DecisionNotFound, decision)
+	decision, err = AuthorizeResponseRead(q, ResponseAccess{IsOwner: true, IsSubmitted: true}, admin)
+	require.NoError(t, err)
+	assert.Equal(t, DecisionNotFound, decision)
+	assert.Equal(t, DecisionNotFound, AuthorizeResponseCreate(q, admin))
+}
+
+func TestSubmittedResponseFollowsResultVisibility(t *testing.T) {
+	q := QuestionnaireAccess{IsPublished: true, ResponseViewableBy: ViewableByRespondents}
+	r := ResponseAccess{IsSubmitted: true}
+	decision, err := AuthorizeResponseRead(q, r, ActorRole{})
+	require.NoError(t, err)
+	assert.Equal(t, DecisionForbidden, decision)
+	decision, err = AuthorizeResponseRead(q, r, ActorRole{HasSubmittedResponse: true})
+	require.NoError(t, err)
+	assert.Equal(t, DecisionAllowed, decision)
+	r.IsDeleted = true
+	decision, err = AuthorizeResponseRead(q, r, ActorRole{IsAdmin: true})
+	require.NoError(t, err)
+	assert.Equal(t, DecisionNotFound, decision)
+}
+
+func TestInvalidVisibilityIsAnErrorRegardlessOfPublication(t *testing.T) {
+	for _, published := range []bool{false, true} {
+		_, err := AuthorizeResultRead(QuestionnaireAccess{IsPublished: published, ResponseViewableBy: "unknown"}, ActorRole{})
+		require.ErrorIs(t, err, ErrInvalidResponseViewableBy)
+	}
+}
+
+func TestUnknownDecisionNeverReturnsSuccess(t *testing.T) {
+	assert.Equal(t, http.StatusInternalServerError, Decision(-1).HTTPStatus())
 }

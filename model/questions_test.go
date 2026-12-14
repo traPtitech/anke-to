@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 )
 
@@ -1036,4 +1038,24 @@ func checkQuestionNumTest(t *testing.T) {
 
 		assertion.Equal(testCase.expect.exists, exists, testCase.description, "questionNumAlreadyExists")
 	}
+}
+
+func TestUpdateQuestionWithoutChanges(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "update without changes", "", null.Time{}, "public", true, false, false)
+	require.NoError(t, err)
+	questionID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "title", "description", true)
+	require.NoError(t, err)
+
+	// 同じ値での更新は「変更なし」として ErrNoRecordUpdated を返す (呼び出し側はこれを成功扱いできる)
+	err = questionImpl.UpdateQuestion(ctx, questionnaireID, 1, 1, "Text", "title", "description", true, questionID)
+	assert.ErrorIs(t, err, ErrNoRecordUpdated)
+
+	require.NoError(t, questionImpl.UpdateQuestion(ctx, questionnaireID, 1, 1, "Text", "changed", "description", true, questionID))
+	questions, err := questionImpl.GetQuestions(ctx, questionnaireID)
+	require.NoError(t, err)
+	require.Len(t, questions, 1)
+	assert.Equal(t, "changed", questions[0].Body)
 }

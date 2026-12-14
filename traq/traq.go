@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"strconv"
@@ -71,7 +72,7 @@ func ParseCacheTTL() time.Duration {
 		}
 		return ttl
 	}
-	if secs, err := strconv.Atoi(raw); err == nil && secs >= 0 {
+	if secs, err := strconv.ParseInt(raw, 10, 64); err == nil && secs >= 0 && secs <= math.MaxInt64/int64(time.Second) {
 		return time.Duration(secs) * time.Second
 	}
 	return defaultCacheTTL

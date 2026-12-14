@@ -265,6 +265,9 @@ func validateAndConvertResponseBody(
 
 	responseMetas, err := responseBody2ResponseMetas(body, questions, optionMap)
 	if err != nil {
+		if errors.Is(err, errUnknownStoredQuestionType) {
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, err)
+		}
 		ctx.Logger().Infof("invalid response body: %+v", err)
 		return nil, echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid response body: %w", err))
 	}

@@ -20,6 +20,7 @@
     "stylelint": "stylelint --cache --cache-location .cache/stylelint/.stylelintcache --cache-strategy content \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
     "stylelint:fix": "stylelint --fix \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
     "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
     "openapi:anke-to": "openapi-typescript ../docs/swagger/swagger.yaml --output ./composables/type-fetch/anke-to/openapi.ts && prettier --write ./composables/type-fetch/anke-to/openapi.ts"
   },
   "devDependencies": {
@@ -29,6 +30,7 @@
     "@nuxt/test-utils": "4.1.0",
     "@pinia/nuxt": "1.0.2",
     "@primevue/nuxt-module": "4.5.5",
+    "@vitest/coverage-v8": "4.1.11",
     "@vue/devtools-api": "8.2.1",
     "@vue/test-utils": "2.4.11",
     "eslint": "10.9.1",

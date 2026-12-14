@@ -9,17 +9,12 @@ const props = defineProps<{
 }>();
 
 const deleting = ref<number | null>(null);
-const isDueOver = computed(() => {
-  const due = props.detail.response_due_date_time;
-  if (due === undefined) {
-    return false;
-  }
-
-  return new Date(due).getTime() < Date.now();
-});
+const { isDueOver, refresh } = useResponseDeadline(() => props.detail.response_due_date_time);
 
 const handleDelete = async (responseId: number) => {
   if (!confirm('この回答を削除します。よろしいですか？')) return;
+  refresh();
+  if (isDueOver.value || deleting.value !== null) return;
   deleting.value = responseId;
   try {
     await deleteResponse(responseId, props.detail.questionnaire_id);
@@ -67,7 +62,7 @@ const handleDelete = async (responseId: number) => {
             class="action-btn delete-btn"
             title="削除する"
             aria-label="削除する"
-            :disabled="deleting === response.response_id"
+            :disabled="deleting !== null"
             @click="handleDelete(response.response_id)"
           >
             <Icon name="mdi:delete-outline" size="16px" />

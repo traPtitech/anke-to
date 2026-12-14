@@ -13,6 +13,8 @@ import type {
   QuestionSettingsTextLong,
 } from './type';
 
+export const MAX_TEXT_LENGTH = 2147483647;
+
 const getDefaultQuestionnaireFormSettings = (adminUser?: string): QuestionnaireFormSettings => ({
   title: '',
   description: '',
@@ -163,7 +165,7 @@ export const addQuestion = (
 ): number => {
   const newQuestion = {
     ...createDefaultQuestionSettingsBase(),
-    ...defaultQuestionSettingsByType[type],
+    ...structuredClone(defaultQuestionSettingsByType[type]),
   };
 
   if (index === undefined) {
@@ -273,10 +275,10 @@ export const getValidationErrors = (state: QuestionnaireFormSettings): Error[] =
       (q) =>
         (q.question_type === 'Text' || q.question_type === 'TextLong') &&
         q.max_length !== undefined &&
-        q.max_length <= 0,
+        (!Number.isInteger(q.max_length) || q.max_length <= 0 || q.max_length > MAX_TEXT_LENGTH),
     )
   ) {
-    errors.push({ message: '最大文字数は1以上を指定してください' });
+    errors.push({ message: `最大文字数は1以上${MAX_TEXT_LENGTH}以下の整数を指定してください` });
   }
 
   if (

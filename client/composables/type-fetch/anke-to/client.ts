@@ -93,7 +93,8 @@ export const fetchQuestionnaires = async (option?: GetQuestionnairesOption, sign
   return res.data;
 };
 
-export const useGetQuestionnaire = (id: number) => useAsyncData(questionnaireDetailKey(id), () => fetchQuestionnaire(id));
+export const useGetQuestionnaire = (id: number) =>
+  useAsyncData(questionnaireDetailKey(id), () => fetchQuestionnaire(id));
 
 export const fetchQuestionnaire = async (questionnaireID: number) => {
   const res = await client.GET('/questionnaires/{questionnaireID}', {
@@ -119,8 +120,12 @@ export const useGetMyRemindStatus = (questionnaireID: number) =>
   useAsyncData(questionnaireRemindStatusKey(questionnaireID), async () => fetchMyRemindStatus(questionnaireID));
 
 export type PostQuestionnaireBody = paths['/questionnaires']['post']['requestBody']['content']['application/json'];
-export const postNewQuestionnaire = async (data: PostQuestionnaireBody) => {
-  const res = await client.POST('/questionnaires', { body: data });
+// idempotencyKey: 同じ作成操作の再送で同じ値を渡すと、サーバーは重複作成せず最初に作成したものを返す
+export const postNewQuestionnaire = async (data: PostQuestionnaireBody, idempotencyKey?: string) => {
+  const res = await client.POST('/questionnaires', {
+    params: { header: { 'Idempotency-Key': idempotencyKey } },
+    body: data,
+  });
   if (res.data === undefined) {
     throw new Error('No data returned from the API');
   }
@@ -241,7 +246,8 @@ export const useGetResponseWithQuestionnaire = (responseID: number) => {
     error: questionnaireError,
     refresh: refreshQuestionnaire,
   } = useAsyncData(
-    () => (questionnaireID.value !== undefined ? questionnaireDetailKey(questionnaireID.value) : pendingQuestionnaireKey),
+    () =>
+      questionnaireID.value !== undefined ? questionnaireDetailKey(questionnaireID.value) : pendingQuestionnaireKey,
     async () => {
       resolvedQuestionnaireID = questionnaireID.value ?? resolvedQuestionnaireID;
       return resolvedQuestionnaireID === undefined ? null : fetchQuestionnaire(resolvedQuestionnaireID);
@@ -266,9 +272,10 @@ export const useGetResponseWithQuestionnaire = (responseID: number) => {
 
 export type PostNewResponseBody =
   paths['/questionnaires/{questionnaireID}/responses']['post']['requestBody']['content']['application/json'];
-export const postNewResponse = async (questionnaireID: number, data: PostNewResponseBody) => {
+// idempotencyKey: 同じ回答の再送で同じ値を渡すと、サーバーは重複作成せず最初に作成したものを返す
+export const postNewResponse = async (questionnaireID: number, data: PostNewResponseBody, idempotencyKey?: string) => {
   const res = await client.POST('/questionnaires/{questionnaireID}/responses', {
-    params: { path: { questionnaireID } },
+    params: { path: { questionnaireID }, header: { 'Idempotency-Key': idempotencyKey } },
     body: data,
   });
 

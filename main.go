@@ -1,10 +1,17 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
+	"time"
 	_ "time/tzdata"
 
 	"github.com/labstack/echo/v4"
@@ -55,64 +62,124 @@ func newMiddlewareSwitcher(mw *controller.Middleware) *MiddlewareSwitcher {
 	return mws
 }
 
-func main() {
-	env, ok := os.LookupEnv("ENV")
-	if !ok {
-		panic("no ENV")
-	}
+// config はプロセス起動時に環境変数から読み取る設定。
+type config struct {
+	env         string
+	port        string
+	metricsPort string
+	pprofPort   string
+}
 
-	err := model.EstablishConnection(env)
-	if err != nil {
-		panic(err)
+func loadConfig(lookup func(string) (string, bool)) (config, error) {
+	var cfg config
+	var ok bool
+	if cfg.env, ok = lookup("ENV"); !ok {
+		return config{}, errors.New("no ENV")
 	}
-
-	_, err = model.Migrate()
-	if err != nil {
-		panic(err)
+	if cfg.port, ok = lookup("PORT"); !ok {
+		return config{}, errors.New("no PORT")
 	}
+	// traQ クライアントはトークンを環境変数から直接読むため、ここでは存在確認だけを行う
+	if token, ok := lookup("TRAQ_BOT_TOKEN"); !ok || strings.TrimSpace(token) == "" {
+		return config{}, errors.New("no TRAQ_BOT_TOKEN")
+	}
+	metricsPort, _ := lookup("METRICS_PORT")
+	cfg.metricsPort = strings.TrimSpace(metricsPort)
+	pprofPort, _ := lookup("PPROF_PORT")
+	cfg.pprofPort = strings.TrimSpace(pprofPort)
+	return cfg, nil
+}
 
+const shutdownTimeout = 10 * time.Second
+
+// idempotencyKeyCleanupInterval 期限切れの冪等キーを削除する間隔。有効期間に比べて十分短くする
+const idempotencyKeyCleanupInterval = time.Hour
+
+// run は ctx がキャンセルされるか API サーバーが停止するまでサービスを提供し、
+// 処理中のリクエストとリマインダー送信を待ってから戻る。
+func run(ctx context.Context, cfg config) error {
+	if err := model.EstablishConnection(cfg.env); err != nil {
+		return fmt.Errorf("failed to connect to database: %w", err)
+	}
+	if _, err := model.Migrate(); err != nil {
+		return fmt.Errorf("failed to migrate database: %w", err)
+	}
 	if err := model.RegisterDBMetrics(); err != nil {
-		panic(err)
+		return fmt.Errorf("failed to register database metrics: %w", err)
 	}
 
-	port, ok := os.LookupEnv("PORT")
-	if !ok {
-		panic("no PORT")
-	}
-	traqBotToken, ok := os.LookupEnv("TRAQ_BOT_TOKEN")
-	if !ok || strings.TrimSpace(traqBotToken) == "" {
-		panic("no TRAQ_BOT_TOKEN")
-	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	e := echo.New()
-	if metricsPort := strings.TrimSpace(os.Getenv("METRICS_PORT")); metricsPort != "" {
+	var background sync.WaitGroup
+	startAuxServer := func(name, addr string, handler http.Handler) {
+		background.Add(1)
+		go func() {
+			defer background.Done()
+			// 補助サーバーの失敗で API を止めない
+			if err := serveHTTP(ctx, addr, handler); err != nil {
+				e.Logger.Errorf("%s server failed: %+v", name, err)
+			}
+		}()
+	}
+	if cfg.metricsPort != "" {
 		e.Use(prometheusMiddleware())
-		go startMetricsServer(metricsPort, e.Logger)
+		startAuxServer("metrics", cfg.metricsPort, newMetricsHandler())
 	}
-	if pprofPort := strings.TrimSpace(os.Getenv("PPROF_PORT")); pprofPort != "" {
-		go startPprofServer(pprofPort, e.Logger)
+	if cfg.pprofPort != "" {
+		startAuxServer("pprof", cfg.pprofPort, newPprofHandler())
 	}
+
 	api := InjectAPIServer()
+	configureBaseMiddlewares(e)
+	e.Use(api.Middleware.SetUserIDMiddleware)
+	e.Use(newMiddlewareSwitcher(api.Middleware).ApplyMiddlewares)
+	openapi.RegisterHandlersWithBaseURL(e, api, "/api")
 
-	api.Reminder.Wg.Add(1)
+	background.Add(1)
 	go func() {
-		configureBaseMiddlewares(e)
-
-		e.Use(api.Middleware.SetUserIDMiddleware)
-		e.Use(newMiddlewareSwitcher(api.Middleware).ApplyMiddlewares)
-
-		openapi.RegisterHandlersWithBaseURL(e, api, "/api")
-
-		e.Logger.Fatal(e.Start(port))
-
-		api.Reminder.Wg.Done()
+		defer background.Done()
+		api.Reminder.ReminderWorkerWithContext(ctx)
 	}()
 
-	api.Reminder.Wg.Add(1)
+	background.Add(1)
 	go func() {
-		api.Reminder.ReminderWorker()
-		api.Reminder.Wg.Done()
+		defer background.Done()
+		model.RunIdempotencyKeyCleanup(ctx, idempotencyKeyCleanupInterval, func(err error) {
+			e.Logger.Errorf("failed to clean up expired idempotency keys: %+v", err)
+		})
 	}()
 
+	serveErr := make(chan error, 1)
+	go func() { serveErr <- e.Start(cfg.port) }()
+
+	var err error
+	select {
+	case <-ctx.Done():
+	case startErr := <-serveErr:
+		err = fmt.Errorf("api server stopped: %w", startErr)
+	}
+	cancel()
+
+	shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancelShutdown()
+	if shutdownErr := e.Shutdown(shutdownCtx); shutdownErr != nil && err == nil {
+		err = fmt.Errorf("failed to shut down api server: %w", shutdownErr)
+	}
+	background.Wait()
 	api.Reminder.Wg.Wait()
+	return err
+}
+
+func main() {
+	cfg, err := loadConfig(os.LookupEnv)
+	if err != nil {
+		log.Fatal(err)
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, cfg); err != nil {
+		log.Fatal(err)
+	}
 }

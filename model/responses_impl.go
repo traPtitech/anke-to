@@ -22,19 +22,12 @@ type Responses struct {
 	ResponseID int            `json:"-" gorm:"type:int(11);not null"`
 	QuestionID int            `json:"-" gorm:"type:int(11);not null"`
 	Body       null.String    `json:"response" gorm:"type:text;default:NULL"`
-	ModifiedAt time.Time      `json:"-" gorm:"type:timestamp;not null;dafault:CURRENT_TIMESTAMP"`
+	ModifiedAt time.Time      `json:"-" gorm:"type:timestamp;not null;default:CURRENT_TIMESTAMP"`
 	DeletedAt  gorm.DeletedAt `json:"-" gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_responses_deleted_at"`
 }
 
 // BeforeCreate insert時に自動でmodifiedAt更新
 func (r *Responses) BeforeCreate(_ *gorm.DB) error {
-	r.ModifiedAt = time.Now()
-
-	return nil
-}
-
-// BeforeUpdate Update時に自動でmodified_atを現在時刻に
-func (r *Responses) BeforeUpdate(_ *gorm.DB) error {
 	r.ModifiedAt = time.Now()
 
 	return nil

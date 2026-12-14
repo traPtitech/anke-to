@@ -97,7 +97,7 @@ const createMarkdownRenderer = () => {
       .then(([{ traQMarkdownIt }]) => {
         const resourceError = [meError, usersError, channelsError, groupsError, stampsError]
           .map((error) => error.value)
-          .find((error) => error !== undefined);
+          .find((error) => error != null);
         if (resourceError) {
           throw resourceError;
         }

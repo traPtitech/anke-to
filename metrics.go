@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/pprof"
@@ -105,24 +106,27 @@ func newPprofHandler() http.Handler {
 	return mux
 }
 
-func startMetricsServer(addr string, logger echo.Logger) {
+// serveHTTP は ctx がキャンセルされるまで handler を addr で提供し、キャンセル後は処理中のリクエストを待って nil を返す。
+func serveHTTP(ctx context.Context, addr string, handler http.Handler) error {
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           newMetricsHandler(),
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Errorf("metrics server failed: %+v", err)
+	errCh := make(chan error, 1)
+	go func() { errCh <- srv.ListenAndServe() }()
+	select {
+	case err := <-errCh:
+		return err
+	case <-ctx.Done():
 	}
-}
-
-func startPprofServer(addr string, logger echo.Logger) {
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           newPprofHandler(),
-		ReadHeaderTimeout: 5 * time.Second,
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
 	}
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		logger.Errorf("pprof server failed: %+v", err)
+	if err := <-errCh; !errors.Is(err, http.ErrServerClosed) {
+		return err
 	}
+	return nil
 }

@@ -116,11 +116,9 @@ func (*Question) UpdateQuestion(ctx context.Context, questionnaireID int, pageNu
 	if result.Error != nil {
 		return fmt.Errorf("failed to update a question record: %w", result.Error)
 	}
+	// 存在は確認済みなので、0件は内容が変わらなかったことを表す (id は主キーなので2件以上にはならない)
 	if result.RowsAffected == 0 {
 		return ErrNoRecordUpdated
-	}
-	if result.RowsAffected != 1 {
-		return fmt.Errorf("expected to update 1 question record, but updated %d question records", result.RowsAffected)
 	}
 
 	return nil

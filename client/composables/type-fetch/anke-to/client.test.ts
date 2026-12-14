@@ -3,9 +3,8 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defineComponent, h, nextTick } from 'vue';
-import EditResponseForm from '~/components/response-form/edit-response-form.vue';
-import type { GatewayQuestionnaire } from '~/models/questionnaire';
-import type { GatewayResponse } from '~/models/response';
+import ResponseForm from '~/components/response-form/response-form.vue';
+import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import {
   EXPLORER_TAB_COUNTS_KEY,
   closeQuestionnaire,
@@ -14,6 +13,7 @@ import {
   explorerQuestionnairesKey,
   invalidateQuestionnaireListCaches,
   patchResponse,
+  postNewQuestionnaire,
   postNewResponse,
   questionnaireDetailKey,
   questionnaireListKey,
@@ -23,47 +23,6 @@ import {
   useGetQuestionnaire,
   useGetResponseWithQuestionnaire,
 } from './client';
-
-const sampleQuestionnaire = (override: Partial<GatewayQuestionnaire> = {}): GatewayQuestionnaire => ({
-  questionnaire_id: 10,
-  title: 'テストアンケート',
-  description: '',
-  response_due_date_time: new Date(Date.now() + 86_400_000).toISOString(),
-  response_viewable_by: 'anyone',
-  is_published: true,
-  is_anonymous: false,
-  is_duplicate_answer_allowed: false,
-  created_at: '2026-01-01T00:00:00Z',
-  modified_at: '2026-01-01T00:00:00Z',
-  admins: ['alice'],
-  admin: { users: ['alice'], groups: [] },
-  target: { users: [], groups: [] },
-  targets: [],
-  respondents: [],
-  questions: [
-    {
-      question_id: 1,
-      title: '設問1',
-      description: '',
-      is_required: false,
-      question_type: 'Text',
-      created_at: '2026-01-01T00:00:00Z',
-    },
-  ],
-  ...override,
-});
-
-const sampleResponse = (override: Partial<GatewayResponse> = {}): GatewayResponse => ({
-  response_id: 99,
-  questionnaire_id: 10,
-  respondent: 'alice',
-  is_draft: true,
-  is_anonymous: false,
-  submitted_at: '2026-01-01T00:00:00Z',
-  modified_at: '2026-01-01T00:00:00Z',
-  body: [{ question_id: 1, question_type: 'Text', answer: '下書き本文' }],
-  ...override,
-});
 
 const originalFetch = globalThis.fetch;
 
@@ -248,10 +207,13 @@ describe('API クライアントのキャッシュキー統合とライフサイ
       }
       if (url.endsWith('/questionnaires/11')) {
         questionnaireFetchCount += 1;
-        return new Response(JSON.stringify(sampleQuestionnaire({ questionnaire_id: 11, title: `取得${questionnaireFetchCount}回目` })), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        });
+        return new Response(
+          JSON.stringify(sampleQuestionnaire({ questionnaire_id: 11, title: `取得${questionnaireFetchCount}回目` })),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        );
       }
       return new Response('{}', { status: 404 });
     });
@@ -295,7 +257,7 @@ describe('API クライアントのキャッシュキー統合とライフサイ
   it('期限切れ・非公開アンケートの編集画面では下書きの一時保存ボタンを無効化する', async () => {
     const response = sampleResponse();
 
-    const activeWrapper = await mountSuspended(EditResponseForm, {
+    const activeWrapper = await mountSuspended(ResponseForm, {
       props: { questionnaire: sampleQuestionnaire(), response },
       global: { stubs: { Icon: true, MarkdownBlock: true } },
     });
@@ -303,7 +265,7 @@ describe('API クライアントのキャッシュキー統合とライフサイ
     expect(activeSaveBtn).toBeDefined();
     expect(activeSaveBtn?.attributes('disabled')).toBeUndefined();
 
-    const expiredWrapper = await mountSuspended(EditResponseForm, {
+    const expiredWrapper = await mountSuspended(ResponseForm, {
       props: {
         questionnaire: sampleQuestionnaire({
           response_due_date_time: new Date(Date.now() - 86_400_000).toISOString(),
@@ -316,7 +278,7 @@ describe('API クライアントのキャッシュキー統合とライフサイ
     expect(expiredSaveBtn).toBeDefined();
     expect(expiredSaveBtn?.attributes('disabled')).toBeDefined();
 
-    const unpublishedWrapper = await mountSuspended(EditResponseForm, {
+    const unpublishedWrapper = await mountSuspended(ResponseForm, {
       props: {
         questionnaire: sampleQuestionnaire({ is_published: false }),
         response,
@@ -326,5 +288,55 @@ describe('API クライアントのキャッシュキー統合とライフサイ
     const unpublishedSaveBtn = unpublishedWrapper.findAll('button').find((b) => b.text().includes('一時保存'));
     expect(unpublishedSaveBtn).toBeDefined();
     expect(unpublishedSaveBtn?.attributes('disabled')).toBeDefined();
+  });
+});
+
+describe('作成 API の Idempotency-Key', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const recordRequests = (body: unknown) => {
+    // テスト環境では Headers と Request の実装が別物で、Request が Headers のインスタンスを読み捨てるため揃える
+    vi.stubGlobal('Headers', new Request('http://localhost/').headers.constructor);
+    const requests: Request[] = [];
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      if (input instanceof Request) requests.push(input);
+      return new Response(JSON.stringify(body), { status: 201, headers: { 'Content-Type': 'application/json' } });
+    });
+    return requests;
+  };
+
+  it('キーを渡すとアンケート作成と回答作成のリクエストに Idempotency-Key ヘッダーとして付ける', async () => {
+    const requests = recordRequests({ questionnaire_id: 1, response_id: 2 });
+
+    await postNewQuestionnaire(
+      {
+        title: '説明会',
+        description: '',
+        response_viewable_by: 'admins',
+        is_published: false,
+        is_anonymous: false,
+        is_duplicate_answer_allowed: true,
+        target: { users: [], groups: [] },
+        admin: { users: ['alice'], groups: [] },
+        questions: [],
+      },
+      'questionnaire-key',
+    );
+    await postNewResponse(10, { is_draft: false, body: [] }, 'response-key');
+
+    expect(requests.map((request) => request.headers.get('Idempotency-Key'))).toEqual([
+      'questionnaire-key',
+      'response-key',
+    ]);
+  });
+
+  it('キーを渡さなければヘッダーを付けない', async () => {
+    const requests = recordRequests({ response_id: 2 });
+
+    await postNewResponse(10, { is_draft: false, body: [] });
+
+    expect(requests[0]?.headers.has('Idempotency-Key')).toBe(false);
   });
 });

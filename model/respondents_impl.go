@@ -1,6 +1,7 @@
 package model
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -318,6 +319,7 @@ func (*Respondent) GetRespondentDetail(ctx context.Context, responseID int) (Res
 				Where("response_id = ?", responseID)
 		}).
 		Select("ID", "Type").
+		Order("question_num").
 		Find(&questions).Error
 	if err != nil {
 		return RespondentDetail{}, fmt.Errorf("failed to get questions: %w", err)
@@ -332,31 +334,42 @@ func (*Respondent) GetRespondentDetail(ctx context.Context, responseID int) (Res
 	}
 
 	for _, question := range questions {
-		responseBody := ResponseBody{
-			QuestionID:   question.ID,
-			QuestionType: question.Type,
-		}
-
-		switch question.Type {
-		case "MultipleChoice", "Checkbox", "Dropdown":
-			for _, response := range question.Responses {
-				responseBody.OptionResponse = append(responseBody.OptionResponse, response.Body.String)
-			}
-		default:
-			if len(question.Responses) == 0 {
-				responseBody.Body = null.NewString("", false)
-			} else {
-				responseBody.Body = question.Responses[0].Body
+		bodies := make([]string, 0, len(question.Responses))
+		for _, response := range question.Responses {
+			if response.Body.Valid {
+				bodies = append(bodies, response.Body.String)
 			}
 		}
-
-		respondentDetail.Responses = append(respondentDetail.Responses, responseBody)
+		respondentDetail.Responses = append(respondentDetail.Responses, newResponseBody(question, bodies))
 	}
 
 	return respondentDetail, nil
 }
 
 const respondentStreamBatchSize = 50
+
+// newResponseBody 質問への回答本文(NULLを除いたもの)から回答詳細の1項目を組み立てる。
+// 選択式は未回答なら空配列、それ以外は未回答なら null になる
+func newResponseBody(question Questions, bodies []string) ResponseBody {
+	responseBody := ResponseBody{
+		QuestionID:   question.ID,
+		QuestionType: question.Type,
+	}
+	switch question.Type {
+	case "MultipleChoice", "Checkbox", "Dropdown":
+		if bodies == nil {
+			bodies = []string{}
+		}
+		responseBody.OptionResponse = bodies
+	default:
+		if len(bodies) == 0 {
+			responseBody.Body = null.NewString("", false)
+		} else {
+			responseBody.Body = null.StringFrom(bodies[0])
+		}
+	}
+	return responseBody
+}
 
 func buildBatchRespondentDetails(
 	db *gorm.DB,
@@ -411,25 +424,7 @@ func buildBatchRespondentDetails(
 				responseBodies = qMap[question.ID]
 			}
 
-			responseBody := ResponseBody{
-				QuestionID:   question.ID,
-				QuestionType: question.Type,
-			}
-			switch question.Type {
-			case "MultipleChoice", "Checkbox", "Dropdown":
-				if responseBodies == nil {
-					responseBody.OptionResponse = []string{}
-				} else {
-					responseBody.OptionResponse = responseBodies
-				}
-			default:
-				if len(responseBodies) == 0 {
-					responseBody.Body = null.NewString("", false)
-				} else {
-					responseBody.Body = null.NewString(responseBodies[0], true)
-				}
-			}
-			r.Responses = append(r.Responses, responseBody)
+			r.Responses = append(r.Responses, newResponseBody(question, responseBodies))
 		}
 
 		details = append(details, r)
@@ -704,12 +699,12 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 	}
 
 	type responseDetailPos struct {
-		groupIdx int
-		respIdx  int
+		responseID int
+		groupIdx   int
+		respIdx    int
 	}
 	responseIDs := make([]int, 0, len(respondents))
-	respondentPosMap := make(map[int]responseDetailPos, len(respondents))
-	responseIDsByQuestionnaireID := make(map[int][]int, len(groupRows))
+	positionsByQuestionnaireID := make(map[int][]responseDetailPos, len(groupRows))
 	for _, respondent := range respondents {
 		groupIdx := groupIndexByQuestionnaireID[respondent.QuestionnaireID]
 		groups[groupIdx].Responses = append(groups[groupIdx].Responses, RespondentDetail{
@@ -720,13 +715,12 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 			SubmittedAt:     respondent.SubmittedAt,
 			Responses:       []ResponseBody{},
 		})
-		lastIdx := len(groups[groupIdx].Responses) - 1
-		respondentPosMap[respondent.ResponseID] = responseDetailPos{
-			groupIdx: groupIdx,
-			respIdx:  lastIdx,
-		}
 		responseIDs = append(responseIDs, respondent.ResponseID)
-		responseIDsByQuestionnaireID[respondent.QuestionnaireID] = append(responseIDsByQuestionnaireID[respondent.QuestionnaireID], respondent.ResponseID)
+		positionsByQuestionnaireID[respondent.QuestionnaireID] = append(positionsByQuestionnaireID[respondent.QuestionnaireID], responseDetailPos{
+			responseID: respondent.ResponseID,
+			groupIdx:   groupIdx,
+			respIdx:    len(groups[groupIdx].Responses) - 1,
+		})
 	}
 
 	questions := []Questions{}
@@ -753,35 +747,9 @@ func (*Respondent) GetMyResponseGroups(ctx context.Context, userID string, quest
 			}
 		}
 
-		for _, responseID := range responseIDsByQuestionnaireID[question.QuestionnaireID] {
-			pos, ok := respondentPosMap[responseID]
-			if !ok {
-				continue
-			}
+		for _, pos := range positionsByQuestionnaireID[question.QuestionnaireID] {
 			respondentDetail := &groups[pos.groupIdx].Responses[pos.respIdx]
-
-			responseBodies := responseBodyMap[responseID]
-			responseBody := ResponseBody{
-				QuestionID:   question.ID,
-				QuestionType: question.Type,
-			}
-
-			switch question.Type {
-			case "MultipleChoice", "Checkbox", "Dropdown":
-				if responseBodies == nil {
-					responseBody.OptionResponse = []string{}
-				} else {
-					responseBody.OptionResponse = responseBodies
-				}
-			default:
-				if len(responseBodies) == 0 {
-					responseBody.Body = null.NewString("", false)
-				} else {
-					responseBody.Body = null.NewString(responseBodies[0], true)
-				}
-			}
-
-			respondentDetail.Responses = append(respondentDetail.Responses, responseBody)
+			respondentDetail.Responses = append(respondentDetail.Responses, newResponseBody(question, responseBodyMap[pos.responseID]))
 		}
 	}
 
@@ -931,58 +899,51 @@ func setRespondentsOrder(query *gorm.DB, sort string) (*gorm.DB, int, error) {
 	return query, sortNum, nil
 }
 
+func numericAnswer(body null.String) (float64, bool) {
+	value, err := strconv.ParseFloat(body.String, 64)
+	return value, body.Valid && err == nil && !math.IsNaN(value)
+}
+
+// compareAnswers 同じ設問への2つの回答について、それぞれ回答済みかどうかと、両方回答済みのときの大小を返す
+func compareAnswers(a, b ResponseBody) (answeredA bool, answeredB bool, order int) {
+	switch a.QuestionType {
+	case "Number":
+		numA, okA := numericAnswer(a.Body)
+		numB, okB := numericAnswer(b.Body)
+		return okA, okB, cmp.Compare(numA, numB)
+	case "MultipleChoice", "Checkbox", "Dropdown":
+		return len(a.OptionResponse) > 0, len(b.OptionResponse) > 0,
+			strings.Compare(strings.Join(a.OptionResponse, ", "), strings.Join(b.OptionResponse, ", "))
+	default:
+		return a.Body.String != "", b.Body.String != "", strings.Compare(a.Body.String, b.Body.String)
+	}
+}
+
 func sortRespondentDetail(sortNum int, questionNum int, respondentDetails []RespondentDetail) ([]RespondentDetail, error) {
 	if sortNum == 0 {
 		return respondentDetails, nil
 	}
-	sortNumAbs := int(math.Abs(float64(sortNum)))
-	if sortNumAbs > questionNum {
+	if sortNum > questionNum || sortNum < -questionNum {
 		return nil, fmt.Errorf("sort param is too large: %d", sortNum)
 	}
+	sortNumAbs := sortNum
+	if sortNumAbs < 0 {
+		sortNumAbs = -sortNumAbs
+	}
 
-	sort.Slice(respondentDetails, func(i, j int) bool {
-		bodyI := respondentDetails[i].Responses[sortNumAbs-1]
-		bodyJ := respondentDetails[j].Responses[sortNumAbs-1]
-		if bodyI.QuestionType == "Number" {
-			numi, err := strconv.ParseFloat(bodyI.Body.String, 64)
-			if err != nil {
-				return true
-			}
-			numj, err := strconv.ParseFloat(bodyJ.Body.String, 64)
-			if err != nil {
-				return true
-			}
-			if sortNum < 0 {
-				return numi > numj
-			}
-			return numi < numj
-		}
-		if bodyI.QuestionType == "MultipleChoice" {
-			choiceI := ""
-			if len(bodyI.OptionResponse) > 0 {
-				choiceI = bodyI.OptionResponse[0]
-			}
-			choiceJ := ""
-			if len(bodyJ.OptionResponse) > 0 {
-				choiceJ = bodyJ.OptionResponse[0]
-			}
-			if sortNum < 0 {
-				return choiceI > choiceJ
-			}
-			return choiceI < choiceJ
-		}
-		if bodyI.QuestionType == "Checkbox" {
-			selectionsI := strings.Join(bodyI.OptionResponse, ", ")
-			selectionsJ := strings.Join(bodyJ.OptionResponse, ", ")
-			if sortNum < 0 {
-				return selectionsI > selectionsJ
-			}
-			return selectionsI < selectionsJ
+	sort.SliceStable(respondentDetails, func(i, j int) bool {
+		answeredI, answeredJ, order := compareAnswers(
+			respondentDetails[i].Responses[sortNumAbs-1],
+			respondentDetails[j].Responses[sortNumAbs-1],
+		)
+		// 未回答は昇順・降順どちらでも末尾に置く
+		if !answeredI || !answeredJ {
+			return answeredI && !answeredJ
 		}
 		if sortNum < 0 {
-			return bodyI.Body.String > bodyJ.Body.String
+			return order > 0
 		}
-		return bodyI.Body.String < bodyJ.Body.String
+		return order < 0
 	})
 
 	return respondentDetails, nil

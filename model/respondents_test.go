@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -1693,4 +1694,44 @@ func TestGetMyResponseGroupsExcludesUnpublishedUnlessAdmin(t *testing.T) {
 	assert.Equal(t, 1, adminPages)
 	require.Len(t, adminGroups, 1)
 	assert.Equal(t, adminRespID, adminGroups[0].Responses[0].ResponseID)
+}
+
+func TestSortRespondentDetailRejectsOutOfRangeQuestionEvenWithoutResponses(t *testing.T) {
+	for _, column := range []int{2, -2, math.MaxInt, math.MinInt} {
+		_, err := sortRespondentDetail(column, 1, nil)
+		require.Error(t, err, "column %d", column)
+	}
+}
+
+func TestSortRespondentDetailNumbersKeepMissingAnswersLast(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		column int
+		want   []int
+	}{
+		{"ascending", 1, []int{4, 6, 2, 5, 1, 3}},
+		{"descending", -1, []int{2, 5, 6, 4, 1, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answers := []null.String{
+				{}, null.StringFrom("10"), null.StringFrom(""),
+				null.StringFrom("-1.5"), null.StringFrom("10.0"), null.StringFrom("0"),
+			}
+			var respondents []RespondentDetail
+			for i, answer := range answers {
+				respondents = append(respondents, RespondentDetail{
+					ResponseID: i + 1,
+					Responses:  []ResponseBody{{QuestionType: "Number", Body: answer}},
+				})
+			}
+
+			sorted, err := sortRespondentDetail(tc.column, 1, respondents)
+			require.NoError(t, err)
+			var ids []int
+			for _, respondent := range sorted {
+				ids = append(ids, respondent.ResponseID)
+			}
+			require.Equal(t, tc.want, ids)
+		})
+	}
 }

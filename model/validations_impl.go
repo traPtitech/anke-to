@@ -3,7 +3,6 @@ package model
 import (
 	"context"
 	"fmt"
-	"math"
 	"regexp"
 	"strconv"
 	"unicode/utf8"
@@ -18,8 +17,9 @@ func ParseLegacyMaxLengthRegex(pattern string) (int, bool) {
 	if len(matches) != 2 {
 		return 0, false
 	}
+	// bitSize 32 でパースするので math.MaxInt32 を超える値はエラーになる
 	n, err := strconv.ParseInt(matches[1], 10, 32)
-	if err != nil || n <= 0 || n > math.MaxInt32 {
+	if err != nil || n <= 0 {
 		return 0, false
 	}
 	return int(n), true
@@ -179,11 +179,8 @@ func (*Validation) CheckTextValidation(validation Validations, Response string) 
 		return fmt.Errorf("invalid max_length (%d): %w", validation.MaxLength.Int64, ErrTextMatching)
 	}
 
+	// 旧形式の ^.{0,N}$ は EffectiveMaxLength が必ず扱うため、ここに来るのは通常の正規表現のみ
 	if validation.RegexPattern != "" {
-		// 旧形式の ^.{0,N}$ は Go の regexp 上限(1000)と改行非一致を避けるため MaxLength 側でのみ評価する
-		if _, isLegacy := ParseLegacyMaxLengthRegex(validation.RegexPattern); isLegacy {
-			return nil
-		}
 		r, err := regexp.Compile(validation.RegexPattern)
 		if err != nil {
 			return fmt.Errorf("failed to compile the pattern (RegexPattern: %s): %w", validation.RegexPattern, ErrInvalidRegex)

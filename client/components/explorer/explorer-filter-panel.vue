@@ -1,7 +1,7 @@
 <script lang="ts" setup>
 import ExplorerFilterTabRow from './explorer-filter-tab-row.vue';
 import ExplorerFilterToolbar from './explorer-filter-toolbar.vue';
-import type { ExplorerFilterPayload, TabKey } from './filter-types';
+import type { TabKey } from './filter-types';
 import { useExplorerFilterPanel } from './use-explorer-filter-panel';
 
 const ExplorerAdvancedFilterGrid = defineAsyncComponent(() => import('./explorer-advanced-filter-grid.vue'));
@@ -35,7 +35,8 @@ const animateAdvancedFilter = (element: Element, opening: boolean, done: () => v
   }
 
   const runningAnimation = activeFilterAnimations.get(element);
-  const interruptedState = interruptedFilterStates.get(element) ?? (runningAnimation ? readFilterVisualState(element) : undefined);
+  const interruptedState =
+    interruptedFilterStates.get(element) ?? (runningAnimation ? readFilterVisualState(element) : undefined);
   interruptedFilterStates.delete(element);
   if (runningAnimation) {
     activeFilterAnimations.delete(element);
@@ -101,10 +102,6 @@ const props = withDefaults(
   },
 );
 
-const emit = defineEmits<{
-  change: [payload: ExplorerFilterPayload];
-}>();
-
 const {
   tabs,
   isFilterExpanded,
@@ -120,9 +117,6 @@ const {
 } = useExplorerFilterPanel({
   tabCounts: toRef(props, 'tabCounts'),
   tabCountsLoading: toRef(props, 'tabCountsLoading'),
-  onChange: (payload) => {
-    emit('change', payload);
-  },
 });
 </script>
 
