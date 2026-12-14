@@ -13,6 +13,7 @@ func Migrations() []*gormigrate.Migration {
 		migrationMetricsIndexes(),
 		migrationSchemaDrift(),
 		migrationIdempotencyKeys(),
+		migrationMemberCollations(),
 	}
 }
 
