@@ -105,7 +105,6 @@ func TestRequestBodyLimitWithOpenAPIValidator(t *testing.T) {
 
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, srv.URL+"/api/questionnaires", pr)
 		require.NoError(t, err)
-		req.Host = "localhost:1323"
 		req.ContentLength = -1
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 

@@ -8,6 +8,7 @@ import (
 	"log"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"runtime/debug"
@@ -17,6 +18,7 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	oapiMiddleware "github.com/oapi-codegen/echo-middleware"
@@ -44,7 +46,7 @@ func configureBaseMiddlewares(e *echo.Echo) {
 	}))
 	e.Use(middleware.BodyLimit("2M"))
 
-	swagger, err := openapi.GetSwagger()
+	swagger, err := validationSpec()
 	if err != nil {
 		panic(err)
 	}
@@ -57,6 +59,31 @@ func configureBaseMiddlewares(e *echo.Echo) {
 			return err
 		},
 	}))
+}
+
+// validationSpec は、リクエスト検証に使う OpenAPI spec を返す。
+// spec の servers をそのまま使うとバリデータが Host ヘッダまで照合し、
+// servers に載っていないホスト (127.0.0.1 やポートフォワード先など) への正しいリクエストを 404 にしてしまう。
+// 検証では経路だけを見ればよいので、servers を共通のベースパスだけの相対 URL 1つに置き換える
+func validationSpec() (*openapi3.T, error) {
+	swagger, err := openapi.GetSwagger()
+	if err != nil {
+		return nil, err
+	}
+	basePath := ""
+	for i, server := range swagger.Servers {
+		u, err := url.Parse(server.URL)
+		if err != nil {
+			return nil, fmt.Errorf("parse server url %q: %w", server.URL, err)
+		}
+		path := strings.TrimSuffix(u.Path, "/")
+		if i > 0 && path != basePath {
+			return nil, fmt.Errorf("servers have different base paths: %q and %q", basePath, path)
+		}
+		basePath = path
+	}
+	swagger.Servers = openapi3.Servers{{URL: basePath}}
+	return swagger, nil
 }
 
 func newMiddlewareSwitcher(mw *controller.Middleware) *MiddlewareSwitcher {

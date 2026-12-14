@@ -77,8 +77,6 @@ func newResponsesRequest(t *testing.T, srv *httptest.Server, acceptEncoding stri
 	t.Helper()
 	req, err := http.NewRequest(http.MethodGet, srv.URL+"/api/questionnaires/1/responses", nil)
 	require.NoError(t, err)
-	// OpenAPI バリデータは spec の servers と Host を照合する
-	req.Host = "localhost:1323"
 	req.Header.Set("X-Forwarded-User", "alice")
 	if acceptEncoding != "" {
 		req.Header.Set(echo.HeaderAcceptEncoding, acceptEncoding)
