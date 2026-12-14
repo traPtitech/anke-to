@@ -11,6 +11,9 @@ const hljs = {
   highlightAuto: vi.fn((code: string) => ({ value: `<i>${code}</i>`, language: 'auto', relevance: 1, illegal: false })),
 };
 const katex = { renderToString: vi.fn((expression: string) => `<span class="katex">${expression}</span>`) };
+// vi.doMock の登録は次の import 時にまとめて解決され、同じパスへの登録が複数たまっていると
+// vitest はそれらを並行に解決して、後に解決が終わった方を採用する (負荷次第で結果が変わる)。
+// import の前にたまる登録が常に1つになるよう、登録は load と各テストの切り替えでだけ行う
 const mockHighlight = (fail: boolean) =>
   vi.doMock('#markdown-highlight-full', () => {
     if (fail) throw new Error('chunk load failed');
@@ -20,8 +23,9 @@ vi.mock('#markdown-highlight-full', () => ({ default: hljs }));
 vi.mock('#markdown-katex-full', () => ({ default: katex }));
 
 // 各テストで読み込み状態を初期化する
-const load = async () => {
+const load = async ({ highlightFails = false } = {}) => {
   vi.resetModules();
+  mockHighlight(highlightFails);
   const modules = await import('./lazy-modules');
   const { default: lazyHighlight } = await import('./lazy-highlight');
   const { default: lazyKatex } = await import('./lazy-katex');
@@ -29,7 +33,6 @@ const load = async () => {
 };
 
 beforeEach(() => {
-  mockHighlight(false);
   vi.clearAllMocks();
 });
 
@@ -56,8 +59,7 @@ describe('lazy-modules', () => {
   });
 
   it('allows retrying after a chunk fails to load', async () => {
-    mockHighlight(true);
-    const { loadHighlighter, getLoadedHighlighter } = await load();
+    const { loadHighlighter, getLoadedHighlighter } = await load({ highlightFails: true });
     await expect(loadHighlighter()).rejects.toThrow();
     mockHighlight(false);
     await loadHighlighter();
@@ -84,8 +86,7 @@ describe('lazy-highlight', () => {
 
   it('logs when loading in the background fails', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockHighlight(true);
-    const { lazyHighlight } = await load();
+    const { lazyHighlight } = await load({ highlightFails: true });
     lazyHighlight.getLanguage('go');
     await vi.waitFor(() => expect(error).toHaveBeenCalledWith('Failed to load highlight.js', expect.any(Error)));
     error.mockRestore();
