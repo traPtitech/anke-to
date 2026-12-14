@@ -48,22 +48,19 @@ func (p *tracingPlugin) Initialize(db *gorm.DB) error {
 		{cb.Row().Before("gorm:row"), cb.Row().After("gorm:row"), ""},
 		{cb.Raw().Before("gorm:raw"), cb.Raw().After("gorm:raw"), ""},
 	}
+	var errs []error
 	for _, h := range hooks {
-		if err := h.before.Register("anke-to:tracing:before", p.before); err != nil {
-			return err
-		}
-		if err := h.after.Register("anke-to:tracing:after", p.after(h.operation)); err != nil {
-			return err
-		}
+		errs = append(errs,
+			h.before.Register("anke-to:tracing:before", p.before),
+			h.after.Register("anke-to:tracing:after", p.after(h.operation)),
+		)
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (p *tracingPlugin) before(tx *gorm.DB) {
+	// gorm は Statement.Context を必ず設定する (未指定なら context.Background)
 	ctx := tx.Statement.Context
-	if ctx == nil {
-		return
-	}
 	// リクエストやリマインダー送信の中のクエリだけを記録する。
 	// 定期的な集計や期限切れキーの削除のたびに単独のトレースができて、本当に見たいトレースが埋もれないようにする
 	if !trace.SpanContextFromContext(ctx).IsValid() {
@@ -76,11 +73,7 @@ func (p *tracingPlugin) before(tx *gorm.DB) {
 
 func (*tracingPlugin) after(operation string) func(*gorm.DB) {
 	return func(tx *gorm.DB) {
-		ctx := tx.Statement.Context
-		if ctx == nil {
-			return
-		}
-		ts, ok := ctx.Value(tracingSpanKey{}).(tracingSpan)
+		ts, ok := tx.Statement.Context.Value(tracingSpanKey{}).(tracingSpan)
 		if !ok {
 			return
 		}

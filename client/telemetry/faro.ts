@@ -14,7 +14,7 @@ export const withoutQuery = (url: string): string => {
     const parsed = new URL(url);
     return `${parsed.origin}${parsed.pathname}`;
   } catch {
-    return url.split(/[?#]/, 1)[0] ?? url;
+    return url.replace(/[?#].*$/s, '');
   }
 };
 
