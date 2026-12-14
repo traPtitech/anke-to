@@ -84,3 +84,31 @@ func TestGetQuestionnaireInfoRejectsBrokenGroupID(t *testing.T) {
 		})
 	}
 }
+
+// 本番の表は照合順序が揃っていない。表ごとに照合順序が違っても一覧をまとめて取れることを確かめる。
+// 表の定義を書き換えるので並列にせず、終わったら元に戻す (並列のテストはこのテストの後に走る)
+func TestGetQuestionnaireInfoMixedCollations(t *testing.T) {
+	ctx := context.Background()
+	for _, table := range []string{"target_users", "administrator_groups", "respondents"} {
+		require.NoError(t, db.Exec("ALTER TABLE "+table+" CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci").Error)
+		t.Cleanup(func() {
+			require.NoError(t, db.Exec("ALTER TABLE "+table+" CONVERT TO CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci").Error)
+		})
+	}
+
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "mixed collations", "", null.Time{}, "public", true, false, false)
+	require.NoError(t, err)
+	adminGroup := uuid.New()
+	require.NoError(t, targetUserImpl.InsertTargetUsers(ctx, questionnaireID, []string{userOne}))
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, questionnaireID, []string{userThree}))
+	require.NoError(t, administratorGroupImpl.InsertAdministratorGroups(ctx, questionnaireID, []uuid.UUID{adminGroup}))
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, questionnaireID, null.TimeFrom(time.Now()))
+	require.NoError(t, err)
+
+	_, _, targetUsers, _, admins, _, adminGroups, respondents, err := questionnaireImpl.GetQuestionnaireInfo(ctx, questionnaireID)
+	require.NoError(t, err)
+	assert.Equal(t, []string{userOne}, targetUsers)
+	assert.Equal(t, []string{userThree}, admins)
+	assert.Equal(t, []uuid.UUID{adminGroup}, adminGroups)
+	assert.Equal(t, []string{userTwo}, respondents)
+}

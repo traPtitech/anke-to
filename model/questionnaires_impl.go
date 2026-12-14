@@ -389,15 +389,17 @@ func (*Questionnaire) GetAdminQuestionnaires(ctx context.Context, userID string)
 const questionnaireMembersTable = "questionnaire_members"
 
 // questionnaireMembersQuery は、アンケートの対象者・管理者・回答者の一覧をまとめて取る。
-// 各表の主キー (またはインデックス) の先頭が questionnaire_id なので、どの分岐もインデックスだけで引ける
+// 各表の主キー (またはインデックス) の先頭が questionnaire_id なので、どの分岐もインデックスだけで引ける。
+// 本番の表は作られた時期によって照合順序が揃っておらず、列をそのまま UNION すると
+// "Illegal mix of collations for operation 'UNION'" で失敗する。値は BINARY にして照合順序を持たせず、並びは従来どおり大文字小文字を区別しない順にする
 const questionnaireMembersQuery = `
-SELECT 'target_user' AS kind, user_traqid AS value FROM target_users WHERE questionnaire_id = ?
-UNION ALL SELECT 'target_group', group_id FROM target_groups WHERE questionnaire_id = ?
-UNION ALL SELECT 'administrator', user_traqid FROM administrators WHERE questionnaire_id = ?
-UNION ALL SELECT 'administrator_user', user_traqid FROM administrator_users WHERE questionnaire_id = ?
-UNION ALL SELECT 'administrator_group', group_id FROM administrator_groups WHERE questionnaire_id = ?
-UNION ALL SELECT 'respondent', user_traqid FROM respondents WHERE questionnaire_id = ? AND deleted_at IS NULL AND submitted_at IS NOT NULL
-ORDER BY kind, value`
+SELECT 'target_user' AS kind, CAST(user_traqid AS BINARY) AS value FROM target_users WHERE questionnaire_id = ?
+UNION ALL SELECT 'target_group', CAST(group_id AS BINARY) FROM target_groups WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator', CAST(user_traqid AS BINARY) FROM administrators WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator_user', CAST(user_traqid AS BINARY) FROM administrator_users WHERE questionnaire_id = ?
+UNION ALL SELECT 'administrator_group', CAST(group_id AS BINARY) FROM administrator_groups WHERE questionnaire_id = ?
+UNION ALL SELECT 'respondent', CAST(user_traqid AS BINARY) FROM respondents WHERE questionnaire_id = ? AND deleted_at IS NULL AND submitted_at IS NOT NULL
+ORDER BY kind, CONVERT(value USING utf8mb4) COLLATE utf8mb4_general_ci`
 
 // GetQuestionnaireInfo アンケートの詳細な情報取得
 func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*Questionnaires, []string, []string, []uuid.UUID, []string, []string, []uuid.UUID, []string, error) {
