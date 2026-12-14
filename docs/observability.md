@@ -7,13 +7,13 @@ anke-to の状態は traP の監視基盤 (manifest リポジトリの `sakura-m
 
 | 知りたいこと | 見る場所 | 元のデータ |
 | --- | --- | --- |
-| API の量・エラー率・応答時間 (ルート別) | Grafana のダッシュボード `anke-to` | `/metrics` (VictoriaMetrics がスクレイプ) |
+| API の量・エラー率・応答時間 (ルート別) | Grafana のダッシュボード [anke-to overview](https://s-monitor.trap.jp/d/anke-to-overview) | `/metrics` (VictoriaMetrics がスクレイプ) |
 | 1件のリクエストで何に時間がかかったか (DB クエリ、traQ API) | Grafana Explore → Tempo | OpenTelemetry のトレース (Alloy 経由) |
-| 画面の表示速度 (LCP・INP・CLS) とブラウザのエラー | ダッシュボード `anke-to` の「画面」 | Faro Web SDK (Alloy の faro.receiver → Loki) |
+| 画面の表示速度 (LCP・INP・CLS) とブラウザのエラー | 同じダッシュボードの「画面」 | Faro Web SDK (Alloy の faro.receiver → Loki) |
 | サーバーのログ | Grafana Explore → Loki `{namespace="anke-to", container="anke-to-server"}` | 標準エラー出力 (JSON) |
 | CPU とメモリをどの関数が使っているか | Grafana Explore → Pyroscope `service_name="anke-to-server"` | `/debug/pprof` (Alloy がスクレイプ) |
 
-ダッシュボードは [grafana/anke-to.json](grafana/anke-to.json) を Grafana にインポートする。
+ダッシュボードの元は [grafana/anke-to.json](grafana/anke-to.json)。変えたときは Grafana の Services フォルダの `anke-to overview` に上書きでインポートする。
 データソースと環境 (production / development) は画面上部の変数で選ぶ。
 
 ## 1つのリクエストを端から端まで追う
@@ -27,7 +27,7 @@ anke-to の状態は traP の監視基盤 (manifest リポジトリの `sakura-m
 
 - 画面の fetch には Faro が `traceparent` を付け、サーバーはそれを親にしてスパンを作る。
 - Faro は初回表示を重くしないよう、表示が終わってから読み込む。それより前の API 呼び出しは、サーバーが返す `Server-Timing: traceparent` からトレースに結びつく。
-- サーバーのログには `trace_id` が入る。Loki データソースの Derived fields に `"trace_id":"(\w+)"` を Tempo への内部リンクとして設定すると、ログからトレースへ移れる。
+- サーバーのログには `trace_id` が入り、Loki で開くと Tempo へのリンクになる (Loki データソースの Derived fields)。Tempo のスパンからは、同じ namespace のログへ移れる (Tempo データソースの Trace to logs)。
 - リマインダーの送信はリクエストの外で動くので、送信ごとに `reminder.send` という独立したトレースになる。
 
 ## 送らないもの
