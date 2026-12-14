@@ -43,7 +43,7 @@ anke-to の状態は traP の監視基盤 (manifest リポジトリの `sakura-m
 
 | 変数 | 内容 | 本番の値 |
 | --- | --- | --- |
-| `METRICS_PORT` | `/metrics` を出すアドレス。空なら出さない | `:9100` |
+| `METRICS_PORT` | `/metrics` を出すアドレス。空なら出さない | `:9090` |
 | `PPROF_PORT` | `/debug/pprof` を出すアドレス。空なら出さない | `:6060` |
 | `ENABLE_DB_METRICS` | 件数の集計と接続プールのメトリクスを出す | `true` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | トレースの送信先 (OTLP/HTTP)。空ならトレースを送らない | `http://alloy.alloy.svc.cluster.local:4318` |
