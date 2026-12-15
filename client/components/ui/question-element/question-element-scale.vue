@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseRating from '~/components/ui/base/base-rating.vue';
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementScale } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
@@ -13,11 +14,9 @@ const { showError } = useQuestionValidity(() => question.value);
 
 // Rating は 1..stars の 1-based 値を使うため、min_value..max_value と相互変換する
 const answerModel = computed({
-  get: () =>
-    question.value.answer === undefined ? undefined : question.value.answer - question.value.min_value + 1,
+  get: () => (question.value.answer === undefined ? undefined : question.value.answer - question.value.min_value + 1),
   set: (value: number | null | undefined) => {
-    question.value.answer =
-      value === null || value === undefined ? undefined : value + question.value.min_value - 1;
+    question.value.answer = value === null || value === undefined ? undefined : value + question.value.min_value - 1;
   },
 });
 
@@ -38,11 +37,10 @@ const name = `scale-input-${useId()}`;
   <div v-else class="question-element-scale-container">
     <span class="scale-edge-label">{{ question.min_label }}</span>
     <div class="rating-wrapper">
-      <Rating
+      <BaseRating
         v-model="answerModel"
         :name="name"
-        :aria-required="question.is_required"
-        :pt="{ hiddenOptionInput: { required: question.is_required } }"
+        :required="question.is_required"
         :stars="Math.max(0, question.max_value - question.min_value + 1)"
         :invalid="showError"
       />
@@ -65,7 +63,7 @@ const name = `scale-input-${useId()}`;
 
 .scale-edge-label {
   font-size: 13px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   white-space: nowrap;
 }
 
@@ -87,7 +85,7 @@ const name = `scale-input-${useId()}`;
   text-align: center;
   width: 20px;
   font-size: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .scale-answer-display {
@@ -97,12 +95,12 @@ const name = `scale-input-${useId()}`;
 }
 
 .scale-answer-star {
-  color: var(--p-yellow-400);
+  color: var(--app-yellow-400);
 }
 
 .scale-answer-sub {
   font-size: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   margin-left: 4px;
 }
 

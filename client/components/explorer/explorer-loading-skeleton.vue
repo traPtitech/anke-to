@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BasePaginator from '~/components/ui/base/base-paginator.vue';
 const props = withDefaults(
   defineProps<{
     cardCount?: number;
@@ -9,13 +10,7 @@ const props = withDefaults(
 
 <template>
   <div class="explorer-loading-skeleton" aria-hidden="true">
-    <Paginator
-      :first="0"
-      :rows="1"
-      :total-records="1"
-      tabindex="-1"
-      template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
-    />
+    <BasePaginator :page="0" :rows="1" :total-records="1" :tabindex="-1" />
 
     <div class="skeleton-card-list">
       <article v-for="index in props.cardCount" :key="`skeleton-${index}`" class="skeleton-card">
@@ -26,22 +21,16 @@ const props = withDefaults(
       </article>
     </div>
 
-    <Paginator
-      :first="0"
-      :rows="1"
-      :total-records="1"
-      template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
-      tabindex="-1"
-    />
+    <BasePaginator :page="0" :rows="1" :total-records="1" :tabindex="-1" />
   </div>
 </template>
 
 <style scoped lang="scss">
 .paginator-placeholder {
   height: 4rem;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background-color: var(--app-surface-0);
 }
 
 .skeleton-card-list {
@@ -51,9 +40,9 @@ const props = withDefaults(
 }
 
 .skeleton-card {
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background-color: var(--app-surface-0);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -62,7 +51,7 @@ const props = withDefaults(
 
 .skeleton-line {
   border-radius: 999px;
-  background-color: var(--p-surface-200);
+  background-color: var(--app-surface-200);
 }
 
 .skeleton-badge {

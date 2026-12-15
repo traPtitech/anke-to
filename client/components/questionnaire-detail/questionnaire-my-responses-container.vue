@@ -86,17 +86,17 @@ const handleDelete = async (responseId: number) => {
   gap: 6px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
 }
 
 .status-text {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   font-size: 14px;
 }
 
 .due-over-note {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   font-size: 12px;
 }
 
@@ -111,13 +111,13 @@ const handleDelete = async (responseId: number) => {
   align-items: center;
   gap: 8px;
   padding: 10px 14px;
-  border-radius: var(--p-border-radius-md);
-  background: var(--p-surface-50);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-50);
   transition: background-color 0.15s ease;
 }
 
 .response-item:hover {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
 }
 
 .response-link {
@@ -148,11 +148,11 @@ const handleDelete = async (responseId: number) => {
 .response-sub-date {
   margin-top: 2px;
   font-size: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .response-arrow {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   flex-shrink: 0;
 }
 
@@ -162,7 +162,7 @@ const handleDelete = async (responseId: number) => {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  background-color: var(--p-primary-500);
+  background-color: var(--app-primary-500);
   color: white;
   letter-spacing: 0.02em;
 }
@@ -181,9 +181,9 @@ const handleDelete = async (responseId: number) => {
   width: 28px;
   height: 28px;
   border: none;
-  border-radius: var(--p-border-radius-md);
+  border-radius: var(--app-radius-md);
   background: none;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   text-decoration: none;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -195,12 +195,12 @@ const handleDelete = async (responseId: number) => {
 }
 
 .edit-btn:hover:not(:disabled) {
-  background-color: var(--p-surface-200);
-  color: var(--p-primary-600);
+  background-color: var(--app-surface-200);
+  color: var(--app-primary-600);
 }
 
 .delete-btn:hover:not(:disabled) {
-  background-color: var(--p-surface-200);
-  color: var(--p-orange-600);
+  background-color: var(--app-surface-200);
+  color: var(--app-orange-600);
 }
 </style>

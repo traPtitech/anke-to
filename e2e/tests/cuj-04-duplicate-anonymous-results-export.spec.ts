@@ -5,7 +5,7 @@ import { createQuestionnaireViaApi, postResponseViaApi, uniqueTag } from '../hel
 
 const selectExportOption = async (page: Page, combobox: Locator, optionLabel: string) => {
   await combobox.click();
-  const overlay = page.locator('.p-select-overlay').last();
+  const overlay = page.locator('.base-select-overlay').last();
   await expect(overlay).toBeVisible();
   await overlay.locator('[role="option"]', { hasText: optionLabel }).first().click();
   await expect(overlay).toBeHidden();
@@ -124,16 +124,16 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await page.locator('a.clickable-user-chip-link').first().click();
     await expect(page).toHaveURL(new RegExp(`/questionnaires/${created.questionnaire_id}/result/\\d+$`));
     const firstResponseUrl = page.url();
-    await page.locator('.p-paginator-next').first().click();
+    await page.locator('.base-paginator-next').first().click();
     await expect(page).not.toHaveURL(firstResponseUrl);
-    await page.locator('.p-paginator-prev').first().click();
+    await page.locator('.base-paginator-prev').first().click();
     await expect(page).toHaveURL(firstResponseUrl);
 
     await page.getByRole('link', { name: '結果画面に戻る' }).first().click();
     await expect(page).toHaveURL(new RegExp(`/questionnaires/${created.questionnaire_id}/result$`));
 
     await page.getByRole('button', { name: '出力' }).click();
-    const dialog = page.locator('.p-dialog');
+    const dialog = page.locator('.base-dialog');
     await expect(dialog).toBeVisible();
     const targetCombobox = dialog.locator('[role="combobox"]').nth(0);
     const formatCombobox = dialog.locator('[role="combobox"]').nth(1);
@@ -271,7 +271,7 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     expect(bodyText).not.toContain('carol');
 
     await page.getByRole('button', { name: '出力' }).click();
-    const dialog = page.locator('.p-dialog');
+    const dialog = page.locator('.base-dialog');
     await expect(dialog).toBeVisible();
     const targetCombobox = dialog.locator('[role="combobox"]').nth(0);
     const formatCombobox = dialog.locator('[role="combobox"]').nth(1);

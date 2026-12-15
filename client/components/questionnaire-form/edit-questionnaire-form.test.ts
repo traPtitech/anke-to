@@ -21,7 +21,7 @@ const { mockAddToast, mockNavigate, mockPatchQuestionnaireById } = vi.hoisted(()
 
 mockNuxtImport('navigateTo', () => mockNavigate);
 
-vi.mock('primevue/usetoast', () => ({
+vi.mock('~/composables/use-toast', () => ({
   useToast: () => ({ add: mockAddToast }),
 }));
 

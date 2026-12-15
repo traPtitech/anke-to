@@ -110,73 +110,14 @@ const firstResponsePath = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 12px;
   padding: 20px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .result-questions-section {
   gap: 14px;
-}
-
-.export-dialog-content {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.export-option-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(200px, 1fr));
-  gap: 10px;
-}
-
-.export-option-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--p-text-secondary);
-}
-
-.export-select {
-  width: 100%;
-}
-
-.export-preview {
-  width: 100%;
-  min-height: min(48vh, 420px);
-  resize: vertical;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-sm);
-  background-color: var(--p-surface-50);
-  color: var(--p-text-color);
-  padding: 10px 12px;
-  font-size: 13px;
-  line-height: 1.45;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-}
-
-.export-dialog-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-@media screen and (max-width: 640px) {
-  .export-option-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .export-dialog-actions {
-    justify-content: stretch;
-  }
-
-  .export-dialog-actions :deep(.p-button) {
-    flex: 1;
-  }
 }
 
 .result-questions-header {
@@ -185,7 +126,7 @@ const firstResponsePath = computed(() => {
   align-items: baseline;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--p-surface-200);
+  border-bottom: 1px solid var(--app-surface-200);
 }
 
 .result-questions-header h2 {

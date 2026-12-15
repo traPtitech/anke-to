@@ -100,7 +100,7 @@ it('個別ページはURLの回答だけを表示し、次へで隣の回答のU
   expect(wrapper.text()).toContain('回答 1 / 2');
   expect(wrapper.text()).not.toContain('編集する');
 
-  await wrapper.get('button[aria-label="Next Page"]').trigger('click');
+  await wrapper.get('button[aria-label="次のページ"]').trigger('click');
 
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/questionnaires/10/result/2');
 });
@@ -111,7 +111,7 @@ it('末尾の回答を直接開くとページ番号が合い、下側のペー�
   expect(wrapper.text()).toContain('二人目の回答');
   expect(wrapper.text()).toContain('回答 2 / 2');
 
-  await wrapper.findAll('button[aria-label="Previous Page"]')[1]!.trigger('click');
+  await wrapper.findAll('button[aria-label="前のページ"]')[1]!.trigger('click');
 
   expect(navigate).toHaveBeenCalledExactlyOnceWith('/questionnaires/10/result/1');
 });

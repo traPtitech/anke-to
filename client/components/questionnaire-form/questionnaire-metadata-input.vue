@@ -1,4 +1,8 @@
 <script lang="ts" setup>
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
+import BaseTextarea from '~/components/ui/base/base-textarea.vue';
+import BaseCheckbox from '~/components/ui/base/base-checkbox.vue';
+import BaseRadioButton from '~/components/ui/base/base-radio-button.vue';
 import { onMounted } from 'vue';
 import { responseViewableByOptionsMap, type GatewayResponseShareType } from '~/models/questionnaire';
 import ResponseDueDateTimeInput from './response-due-date-time-input.vue';
@@ -36,10 +40,10 @@ const isAnonymousId = useId();
 <template>
   <div class="questionnaire-metadata-input-container">
     <div class="questionnaire-title-input-container">
-      <InputText
+      <BaseInputText
         id="questionnaire-title-input"
         v-model="state.title"
-        :class="{ 'p-invalid': showTitleRequiredErrorAfterBlur }"
+        :invalid="showTitleRequiredErrorAfterBlur"
         size="large"
         required
         placeholder="タイトル (必須)"
@@ -53,7 +57,7 @@ const isAnonymousId = useId();
         </small>
       </div>
     </div>
-    <Textarea v-model="state.description" placeholder="説明" auto-resize />
+    <BaseTextarea v-model="state.description" placeholder="説明" auto-resize />
     <div class="form-elements">
       <div class="form-element">
         <p class="form-label">結果の公開範囲</p>
@@ -64,7 +68,7 @@ const isAnonymousId = useId();
             class="radio-option"
             :for="`response-viewable-by-${option.value}`"
           >
-            <RadioButton
+            <BaseRadioButton
               v-model="state.response_viewable_by"
               :input-id="`response-viewable-by-${option.value}`"
               name="response-viewable-by"
@@ -93,12 +97,12 @@ const isAnonymousId = useId();
       </div>
       <div class="form-element">
         <label class="form-bottom-switch" :for="allowDuplicateId">
-          <Checkbox v-model="state.is_duplicate_answer_allowed" :input-id="allowDuplicateId" binary />
+          <BaseCheckbox v-model="state.is_duplicate_answer_allowed" :input-id="allowDuplicateId" binary />
           <p class="form-label">複数回答を許可</p>
         </label>
         <div class="form-element anonymous-option">
           <label class="form-bottom-switch" :for="isAnonymousId">
-            <Checkbox
+            <BaseCheckbox
               v-model="state.is_anonymous"
               :input-id="isAnonymousId"
               :disabled="props.disableAnonymousOption"
@@ -123,8 +127,8 @@ const isAnonymousId = useId();
   display: flex;
   flex-direction: column;
   gap: 16px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 16px;
 }
 
@@ -170,7 +174,7 @@ const isAnonymousId = useId();
 }
 
 .anonymous-warning {
-  color: var(--p-orange-600);
+  color: var(--app-orange-600);
 }
 
 .radio-group {
@@ -196,6 +200,6 @@ const isAnonymousId = useId();
   align-items: center;
   gap: 2px;
   line-height: 20px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>

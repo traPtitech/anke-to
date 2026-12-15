@@ -97,8 +97,8 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
   gap: 16px;
   padding: 24px 28px;
   border-radius: 12px;
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
 }
 
 .response-detail-title-area {
@@ -124,20 +124,20 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 }
 
 .response-badge-draft {
-  background-color: var(--p-primary-500);
+  background-color: var(--app-primary-500);
   color: white;
 }
 
 .response-badge-submitted {
-  background-color: color-mix(in srgb, var(--p-green-500) 15%, white);
-  color: var(--p-green-700);
-  border: 1px solid var(--p-green-200);
+  background-color: color-mix(in srgb, var(--app-green-500) 15%, white);
+  color: var(--app-green-700);
+  border: 1px solid var(--app-green-200);
 }
 
 .response-detail-title {
   font-size: 22px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
   line-height: 1.4;
 }
@@ -151,7 +151,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 }
 
 .response-detail-respondent-label {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   font-size: 12px;
   font-weight: 600;
 }
@@ -177,7 +177,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 }
 
 .response-edit-note {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 @media screen and (max-width: 600px) {

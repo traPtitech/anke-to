@@ -51,7 +51,7 @@ describe('設問バリデーション composables', () => {
       global: { stubs: { Icon: true, MarkdownBlock: true } },
     });
     expect(wrapper.find('.error-message').exists()).toBe(true);
-    expect(wrapper.find('.p-invalid').exists()).toBe(true);
+    expect(wrapper.find('.base-invalid').exists()).toBe(true);
   });
 
   it('未入力の必須設問は valid=false でも未操作の間は showError=false、編集で空になると showError=true', async () => {
@@ -118,8 +118,12 @@ describe('設問バリデーション composables', () => {
   it('数値の最小値・最大値（小数と境界値を含む）を正しく判定する', () => {
     expect(checkQuestionValidity(makeNumber({ min_value: -1.5, max_value: 2.5, answer: -1.5 }))).toBe(true);
     expect(checkQuestionValidity(makeNumber({ min_value: -1.5, max_value: 2.5, answer: 2.5 }))).toBe(true);
-    expect(getQuestionValidationError(makeNumber({ min_value: -1.5, answer: -1.6 }))).toBe('-1.5以上の値を入力してください');
-    expect(getQuestionValidationError(makeNumber({ max_value: 2.5, answer: 2.6 }))).toBe('2.5以下の値を入力してください');
+    expect(getQuestionValidationError(makeNumber({ min_value: -1.5, answer: -1.6 }))).toBe(
+      '-1.5以上の値を入力してください',
+    );
+    expect(getQuestionValidationError(makeNumber({ max_value: 2.5, answer: 2.6 }))).toBe(
+      '2.5以下の値を入力してください',
+    );
   });
 
   it('view モードおよび未回答 (undefined) を含む回答詳細データでも例外を出さずエラー表示を抑止する', async () => {

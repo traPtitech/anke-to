@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
 import { Container, Draggable } from 'vue3-smooth-dnd';
 import { useChoiceGroupFromControl } from './choice-group';
 
@@ -89,7 +91,7 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
         <div class="choice-group-row">
           <div class="choice-group-leading-cell">
             <div v-if="!isLastOption(index)" class="drag-handle">
-              <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
+              <Icon size="24px" name="mdi:drag-vertical" class="drag-icon" />
             </div>
             <div v-else class="dummy-spacer" />
           </div>
@@ -97,14 +99,12 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
             <slot />
           </div>
           <div class="choice-group-input-area">
-            <InputText
+            <BaseInputText
               :id="`choice-group-option-${option.id}`"
               :model-value="option.label"
               class="choice-group-label-input"
-              :class="{
-                'p-invalid': getOptionErrorMessage(option.label, option.id, index) !== '' && !isLastOption(index),
-                'is-dummy': isLastOption(index),
-              }"
+              :class="{ 'is-dummy': isLastOption(index) }"
+              :invalid="getOptionErrorMessage(option.label, option.id, index) !== '' && !isLastOption(index)"
               required
               :placeholder="isLastOption(index) ? '選択肢を追加' : `選択肢 ${index + 1}`"
               @update:model-value="updateOption(index, $event ?? '')"
@@ -114,18 +114,23 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
             />
           </div>
           <div class="choice-group-trailing-cell">
-            <Button
+            <BaseButton
               v-if="!isLastOption(index)"
               outlined
-              class="delete-choice-button p-button-icon-only"
+              icon-only
+              class="delete-choice-button"
               @click="removeOption(index)"
             >
               <Icon size="24px" name="mdi:trash-can-outline" />
-            </Button>
+            </BaseButton>
             <div v-else class="dummy-spacer" />
           </div>
           <div class="choice-group-message-slot">
-            <small v-if="getOptionErrorMessage(option.label, option.id, index) !== ''" class="invalid-message" role="alert">
+            <small
+              v-if="getOptionErrorMessage(option.label, option.id, index) !== ''"
+              class="invalid-message"
+              role="alert"
+            >
               <Icon name="mdi:alert-circle" size="18px" />
               <span>{{ getOptionErrorMessage(option.label, option.id, index) }}</span>
             </small>
@@ -223,6 +228,6 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
   align-items: center;
   gap: 4px;
   line-height: 18px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>

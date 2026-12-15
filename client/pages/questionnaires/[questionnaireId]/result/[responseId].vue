@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BasePaginator from '~/components/ui/base/base-paginator.vue';
 import ResponseDetail from '~/components/response-detail/response-detail.vue';
 import ButtonLink from '~/components/ui/button-link.vue';
 import DetailLoadingIndicator from '~/components/ui/page-state/detail-loading-indicator.vue';
@@ -43,7 +44,7 @@ const response = computed(() => {
 
 const totalResponses = computed(() => responses.value?.length ?? 0);
 
-const paginatorFirst = computed(() => Math.max(0, responseIndex.value));
+const paginatorPage = computed(() => Math.max(0, responseIndex.value));
 
 const toResultPagePath = computed(() => `/questionnaires/${questionnaireId}/result`);
 
@@ -55,8 +56,8 @@ const isResponseMissing = computed(
   () => !hasInvalidResponseId.value && !!responses.value && !responsesError.value && response.value === null,
 );
 
-const handlePageChange = (event: { page: number }) => {
-  const targetResponseId = responses.value?.[event.page]?.response_id;
+const handlePageChange = (page: number) => {
+  const targetResponseId = responses.value?.[page]?.response_id;
   if (targetResponseId === undefined || targetResponseId === response.value?.response_id) {
     return;
   }
@@ -111,12 +112,12 @@ usePageSeo({
           <Icon name="mdi:chevron-left" size="20px" />
           <span>結果画面に戻る</span>
         </ButtonLink>
-        <Paginator
-          :first="paginatorFirst"
+        <BasePaginator
+          :page="paginatorPage"
           :rows="1"
           :total-records="totalResponses"
-          template="PrevPageLink CurrentPageReport NextPageLink"
-          current-page-report-template="回答 {currentPage} / {totalPages}"
+          layout="report"
+          report-template="回答 {currentPage} / {totalPages}"
           @page="handlePageChange"
         />
       </div>
@@ -134,12 +135,12 @@ usePageSeo({
           <span>結果画面に戻る</span>
         </ButtonLink>
 
-        <Paginator
-          :first="paginatorFirst"
+        <BasePaginator
+          :page="paginatorPage"
           :rows="1"
           :total-records="totalResponses"
-          template="PrevPageLink CurrentPageReport NextPageLink"
-          current-page-report-template="回答 {currentPage} / {totalPages}"
+          layout="report"
+          report-template="回答 {currentPage} / {totalPages}"
           @page="handlePageChange"
         />
       </div>
@@ -183,7 +184,7 @@ usePageSeo({
     width: 100%;
   }
 
-  .result-response-navigation :deep(.p-paginator) {
+  .result-response-navigation :deep(.base-paginator) {
     width: 100%;
     justify-content: center;
   }

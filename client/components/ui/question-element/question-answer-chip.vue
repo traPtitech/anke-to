@@ -27,15 +27,15 @@ const props = withDefaults(
   border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
-  background-color: var(--p-primary-50);
-  color: var(--p-primary-700);
-  border: 1px solid var(--p-primary-200);
+  background-color: var(--app-primary-50);
+  color: var(--app-primary-700);
+  border: 1px solid var(--app-primary-200);
   transition: all 0.2s ease;
 }
 
 .answer-chip-unselected {
   background-color: transparent;
-  color: var(--p-text-muted-color);
-  border: 1px dashed var(--p-surface-300);
+  color: var(--app-text-muted);
+  border: 1px dashed var(--app-surface-300);
 }
 </style>

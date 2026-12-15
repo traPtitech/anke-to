@@ -44,7 +44,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
     await page.getByRole("button", { name: "送信" }).click();
     await expect(
       page
-        .locator(".p-toast-message", { hasText: "回答の送信に失敗しました" })
+        .locator(".base-toast-message", { hasText: "回答の送信に失敗しました" })
         .first(),
     ).toBeVisible();
 

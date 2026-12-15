@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
+import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
 import { MAX_TEXT_LENGTH } from '../store';
 import type { QuestionSettingsText } from '../type';
 
@@ -16,8 +18,8 @@ const maxLength = computed({
 
 <template>
   <div class="form-control-element-text-input">
-    <InputText placeholder="回答 (1行テキスト)" disabled />
-    <InputNumber v-model="maxLength" :min="1" :max="MAX_TEXT_LENGTH" placeholder="最大文字数 (任意)" />
+    <BaseInputText placeholder="回答 (1行テキスト)" disabled />
+    <BaseInputNumber v-model="maxLength" :min="1" :max="MAX_TEXT_LENGTH" placeholder="最大文字数 (任意)" />
   </div>
 </template>
 

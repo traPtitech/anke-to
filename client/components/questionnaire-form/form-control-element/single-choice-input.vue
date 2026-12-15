@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseRadioButton from '~/components/ui/base/base-radio-button.vue';
 import type { QuestionSettingsSingleChoice } from '../type';
 import ChoiceGroup from './choice-group.vue';
 
@@ -20,6 +21,6 @@ const options = computed({
 
 <template>
   <ChoiceGroup v-model="options" :show-choice-option-required-error="showChoiceOptionRequiredError">
-    <RadioButton :model-value="false" disabled />
+    <BaseRadioButton :model-value="false" :value="true" disabled />
   </ChoiceGroup>
 </template>

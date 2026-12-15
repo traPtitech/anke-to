@@ -6,7 +6,7 @@ import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import QuestionnaireResult from './questionnaire-result.vue';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toast }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: toast }) }));
 
 const base = { description: '', is_required: false, created_at: '2026-01-01T00:00:00Z' };
 const scale = { min_value: 1, max_value: 5, min_label: '低', max_label: '高' };
@@ -184,7 +184,7 @@ it('出力ダイアログで選んだ内容を、プレビューと同じまま�
     await flushPromises();
     const option = wrapper.findAll('[role="option"]').find((o) => o.text() === label);
     if (!option) throw new Error(label + ' の選択肢がありません');
-    await new DOMWrapper(option.element).trigger('mousedown');
+    await new DOMWrapper(option.element).trigger('click');
     await flushPromises();
   };
   await choose(0, '個別の回答');

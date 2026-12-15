@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 import type { QuestionSettings } from './type';
 
 defineEmits<{
@@ -10,30 +11,30 @@ defineEmits<{
   <div class="add-question-toolbar">
     <p class="add-question-toolbar-label">+ 質問を追加</p>
     <div class="add-question-buttons">
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'Text')">
-        <Icon size="18px" name="ic:outline-short-text" />
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Text')">
+        <Icon size="18px" name="mdi:text-short" />
         <span>1行テキスト</span>
-      </Button>
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'TextLong')">
+      </BaseButton>
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'TextLong')">
         <Icon size="18px" name="mdi:text" />
         <span>長文テキスト</span>
-      </Button>
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'Number')">
+      </BaseButton>
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Number')">
         <Icon size="18px" name="mdi:numeric" />
         <span>数値</span>
-      </Button>
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'MultipleChoice')">
+      </BaseButton>
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'MultipleChoice')">
         <Icon size="18px" name="mdi:checkbox-outline" />
         <span>チェックボックス</span>
-      </Button>
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'SingleChoice')">
+      </BaseButton>
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'SingleChoice')">
         <Icon size="18px" name="mdi:radiobox-marked" />
         <span>ラジオボタン</span>
-      </Button>
-      <Button class="add-question-button" outlined size="small" @click="$emit('add-question', 'Scale')">
-        <Icon size="18px" name="ic:outline-linear-scale" />
+      </BaseButton>
+      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Scale')">
+        <Icon size="18px" name="mdi:ray-start-end" />
         <span>目盛り</span>
-      </Button>
+      </BaseButton>
     </div>
   </div>
 </template>
@@ -43,8 +44,8 @@ defineEmits<{
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 12px;
 }
 

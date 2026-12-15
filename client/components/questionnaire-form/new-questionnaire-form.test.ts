@@ -8,7 +8,7 @@ import { useStoreNewQuestionnaireForm } from './store';
 
 const { post, navigate, toast } = vi.hoisted(() => ({ post: vi.fn(), navigate: vi.fn(), toast: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigate);
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toast }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: toast }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({
   postNewQuestionnaire: post,
   useMe: () => ({ data: ref({ name: 'alice' }) }),

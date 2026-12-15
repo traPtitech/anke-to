@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseDataTable from '~/components/ui/base/base-data-table.vue';
+import type { BaseDataTableColumn } from '~/components/ui/base/types';
 import type { QuestionResultNumber } from '../composables/use-questionnaire-result';
 import UserChip from '~/components/ui/user-chip.vue';
 import { useResponseLink } from '~/composables/use-response-link';
@@ -25,37 +27,39 @@ const data = computed(() =>
   })),
 );
 
-// DataTable は 1 行あたりの描画コストが大きく、数百行を描くと弱い端末では数秒固まる。
-// 表の高さを超える行数のときは仮想スクロールにして、見えている行だけを描画する。
-// 仮想スクロールでは表の高さが固定になるため、収まる行数のときは使わない (余白ができないようにする)
-const virtualScrollerOptions = computed(() =>
-  data.value.length * rowHeightPx > scrollHeightPx ? { itemSize: rowHeightPx } : undefined,
-);
+// 数百行を描くと弱い端末では固まるため、表の高さを超える行数のときは BaseDataTable が
+// 仮想スクロールにして見えている行だけを描画する (収まる行数のときは高さを固定しない)
+const columns = computed<BaseDataTableColumn[]>(() => [
+  { field: 'answer', header: '回答', sortable: true },
+  ...(props.isAnonymous ? [] : [{ field: 'respondentText', header: '回答者', sortable: true }]),
+]);
 </script>
 
 <template>
-  <DataTable
+  <BaseDataTable
     class="number-result-table"
     :style="{ '--number-result-row-height': `${rowHeightPx}px` }"
-    :value="data"
+    :rows="data"
+    :columns="columns"
     sort-field="answer"
-    scrollable
-    :scroll-height="`${scrollHeightPx}px`"
-    :virtual-scroller-options="virtualScrollerOptions"
+    :scroll-height="scrollHeightPx"
+    :virtual-row-height="rowHeightPx"
   >
-    <Column field="answer" header="回答" sortable />
-    <Column v-if="!props.isAnonymous" field="respondentText" header="回答者" sortable>
-      <template #body="{ data: row }">
-        <a class="clickable-user-chip-link" :href="responseHref(row.responseId)" @click="navigateToResponse">
-          <UserChip :username="row.respondent" />
-        </a>
-      </template>
-    </Column>
-  </DataTable>
+    <template #cell-respondentText="{ row }">
+      <a
+        v-if="row.responseId !== undefined && row.respondent !== undefined"
+        class="clickable-user-chip-link"
+        :href="responseHref(row.responseId)"
+        @click="navigateToResponse"
+      >
+        <UserChip :username="row.respondent" />
+      </a>
+    </template>
+  </BaseDataTable>
 </template>
 
 <style lang="scss" scoped>
-.number-result-table :deep(.p-datatable-tbody > tr) {
+.number-result-table :deep(.base-datatable-tbody > tr) {
   height: var(--number-result-row-height);
 }
 </style>

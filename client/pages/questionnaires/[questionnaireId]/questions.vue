@@ -84,7 +84,10 @@ const handleRetry = async () => {
           </ul>
 
           <div
-            v-if="(question.question_type === 'Text' || question.question_type === 'TextLong') && question.max_length !== undefined"
+            v-if="
+              (question.question_type === 'Text' || question.question_type === 'TextLong') &&
+              question.max_length !== undefined
+            "
             class="question-meta"
           >
             <span>最大文字数: {{ question.max_length }}文字</span>
@@ -128,9 +131,9 @@ const handleRetry = async () => {
 }
 
 .question-list-header {
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 10px;
-  background: var(--p-surface-0);
+  background: var(--app-surface-0);
   padding: 18px 20px;
 }
 
@@ -141,11 +144,11 @@ const handleRetry = async () => {
 }
 
 .question-list-empty {
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 10px;
   padding: 16px;
-  color: var(--p-text-muted-color);
-  background: var(--p-surface-0);
+  color: var(--app-text-muted);
+  background: var(--app-surface-0);
 }
 
 .question-list {
@@ -158,10 +161,10 @@ const handleRetry = async () => {
 }
 
 .question-item {
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 10px;
   padding: 16px 18px;
-  background: var(--p-surface-0);
+  background: var(--app-surface-0);
 }
 
 .question-item-head {
@@ -192,8 +195,8 @@ const handleRetry = async () => {
 }
 
 .question-type-chip {
-  background: var(--p-surface-100);
-  color: var(--p-text-secondary);
+  background: var(--app-surface-100);
+  color: inherit;
 }
 
 .question-required-chip {
@@ -202,13 +205,13 @@ const handleRetry = async () => {
 }
 
 .question-required-chip-optional {
-  background: var(--p-surface-200);
-  color: var(--p-text-muted-color);
+  background: var(--app-surface-200);
+  color: var(--app-text-muted);
 }
 
 .question-description {
   margin-top: 10px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .question-options {
@@ -223,7 +226,7 @@ const handleRetry = async () => {
   margin-top: 10px;
   display: flex;
   gap: 14px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   font-size: 13px;
   flex-wrap: wrap;
 }

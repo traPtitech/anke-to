@@ -4,9 +4,7 @@
 // crypto.randomUUID は安全なコンテキスト (https / localhost) でしか使えないため、
 // http で IP アドレス指定の開発環境でも動く getRandomValues から 128bit の16進文字列を作る
 const newKey = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
+  Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 export const useIdempotencyKey = () => {
   let pending: { payload: string; key: string } | undefined;

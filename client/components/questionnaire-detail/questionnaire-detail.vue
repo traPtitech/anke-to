@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 import QuestionnaireBasicInfoContainer from '~/components/ui/questionnaire/basic-info-container.vue';
 import QuestionnaireMiscInfoContainer from '~/components/ui/questionnaire/misc-info-container.vue';
 import QuestionnaireRespondentsContainer from '~/components/ui/questionnaire/respondents-container.vue';
@@ -41,10 +42,10 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
           <QuestionnaireMyResponsesContainer :detail="detail" :responses="myResponses" />
         </section>
 
-        <Button severity="secondary" outlined @click="actionDuplicate(detail)" class="duplicate-button">
+        <BaseButton severity="secondary" outlined class="duplicate-button" @click="actionDuplicate(detail)">
           <Icon name="mdi:content-copy" size="20px" />
           <span>コピーして新しいアンケートを作る</span>
-        </Button>
+        </BaseButton>
       </div>
 
       <aside class="detail-sidebar">
@@ -70,8 +71,8 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 }
 
 .detail-title-area {
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
   border-radius: var(--detail-section-radius);
   padding: 32px;
 }
@@ -99,8 +100,8 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 .main-section {
   padding: 24px;
   border-radius: var(--detail-section-radius);
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
 }
 
 .duplicate-button {
@@ -112,9 +113,9 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
   flex-direction: column;
   gap: 28px;
   padding: 20px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: var(--detail-section-radius);
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
   position: sticky;
   top: 24px;
 }

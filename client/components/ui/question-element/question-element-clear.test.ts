@@ -73,7 +73,7 @@ describe('選択の解除', () => {
     const question = scale({ is_required: true });
     const wrapper = await mountQuestion(question);
 
-    await wrapper.findAll('.p-rating-option')[2]!.trigger('click');
+    await wrapper.findAll('.base-rating-option')[2]!.trigger('click');
 
     expect(question.answer).toBeUndefined();
     expect(checkQuestionValidity(question)).toBe(false);
@@ -83,7 +83,7 @@ describe('選択の解除', () => {
     const question = scale({ min_value: 0, max_value: 5, answer: undefined });
     const wrapper = await mountQuestion(question);
 
-    const stars = wrapper.findAll('.p-rating-option');
+    const stars = wrapper.findAll('.base-rating-option');
     expect(stars).toHaveLength(6);
 
     await stars[0]!.trigger('click');
@@ -101,7 +101,7 @@ describe('選択の解除', () => {
     const question = scale({ min_value: -2, max_value: 2, answer: undefined });
     const wrapper = await mountQuestion(question);
 
-    const stars = wrapper.findAll('.p-rating-option');
+    const stars = wrapper.findAll('.base-rating-option');
     expect(stars).toHaveLength(5);
 
     await stars[0]!.trigger('click');
@@ -129,7 +129,7 @@ describe('選択の解除', () => {
     const question = scale({ min_value: 3, max_value: 3, answer: undefined });
     const wrapper = await mountQuestion(question);
 
-    const stars = wrapper.findAll('.p-rating-option');
+    const stars = wrapper.findAll('.base-rating-option');
     expect(stars).toHaveLength(1);
 
     await stars[0]!.trigger('click');

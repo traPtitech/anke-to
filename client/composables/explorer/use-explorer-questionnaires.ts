@@ -67,8 +67,8 @@ export const useExplorerQuestionnaires = ({
 
   const totalRecordsForPaginator = computed(() => questionnairePage.value?.total_records ?? 0);
 
-  const handlePageChange = (event: { page: number }) => {
-    currentPage.value = event.page + 1;
+  const handlePageChange = (page: number) => {
+    currentPage.value = page + 1;
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 

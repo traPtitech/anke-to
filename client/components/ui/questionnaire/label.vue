@@ -10,7 +10,7 @@
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   margin-bottom: 4px;
 }
 </style>

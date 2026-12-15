@@ -1,0 +1,160 @@
+<script lang="ts" setup>
+import type { BaseMenuItem } from './types';
+import { useAnchoredOverlay } from './use-anchored-overlay';
+
+const props = defineProps<{ items: BaseMenuItem[] }>();
+
+defineSlots<{ item(props: { item: BaseMenuItem }): unknown }>();
+
+const isOpen = ref(false);
+const focusedIndex = ref(-1);
+const listRef = useTemplateRef<HTMLElement>('list');
+const overlayRef = useTemplateRef<HTMLElement>('overlay');
+const menuId = useId();
+
+const hide = (restoreFocus = false) => {
+  if (!isOpen.value) return;
+  isOpen.value = false;
+  focusedIndex.value = -1;
+  if (restoreFocus) anchor.value?.focus();
+};
+
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
+  onOutsideClick: () => hide(),
+  onDetach: () => hide(),
+});
+
+/** 押されたボタンの下にメニューを開く。開いているときは閉じる */
+const toggle = (event: Event) => {
+  if (isOpen.value) {
+    hide();
+    return;
+  }
+  if (!(event.currentTarget instanceof HTMLElement)) return;
+  anchor.value = event.currentTarget;
+  isOpen.value = true;
+  void nextTick(() => listRef.value?.focus({ preventScroll: true }));
+};
+
+defineExpose({ toggle, hide });
+
+const activate = (index: number) => {
+  const item = props.items[index];
+  if (!item || item.disabled) return;
+  item.command?.();
+  const link = listRef.value?.querySelectorAll<HTMLElement>('.base-menu-item-content')[index]?.querySelector('a');
+  link?.click();
+  hide();
+};
+
+const handleKeydown = (event: KeyboardEvent) => {
+  const count = props.items.length;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    focusedIndex.value = (focusedIndex.value + 1) % count;
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    focusedIndex.value = focusedIndex.value <= 0 ? count - 1 : focusedIndex.value - 1;
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    focusedIndex.value = 0;
+  } else if (event.key === 'End') {
+    event.preventDefault();
+    focusedIndex.value = count - 1;
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault();
+    activate(focusedIndex.value);
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    hide(true);
+  } else if (event.key === 'Tab') {
+    hide();
+  }
+};
+</script>
+
+<template>
+  <Teleport to="body">
+    <div v-if="isOpen" ref="overlay" class="base-menu base-menu-overlay">
+      <ul
+        :id="menuId"
+        ref="list"
+        class="base-menu-list"
+        role="menu"
+        tabindex="0"
+        :aria-activedescendant="focusedIndex >= 0 ? `${menuId}_${focusedIndex}` : undefined"
+        @keydown="handleKeydown"
+      >
+        <li
+          v-for="(item, index) in props.items"
+          :id="`${menuId}_${index}`"
+          :key="index"
+          :class="['base-menu-item', { 'base-focus': focusedIndex === index, 'base-disabled': item.disabled }]"
+          role="menuitem"
+          :aria-label="item.label"
+          :aria-disabled="item.disabled ? 'true' : 'false'"
+        >
+          <div class="base-menu-item-content" @click="hide()">
+            <slot name="item" :item="item" />
+          </div>
+        </li>
+      </ul>
+    </div>
+  </Teleport>
+</template>
+
+<style>
+.base-menu {
+  position: absolute;
+  z-index: 1001;
+  min-width: 12.5rem;
+  color: var(--app-surface-700);
+  background: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 6px;
+}
+
+.base-menu-overlay {
+  box-shadow: 0 2px 12px 0 rgb(0 0 0 / 10%);
+}
+
+.base-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0.5rem 0;
+  margin: 0;
+  outline: 0 none;
+  list-style: none;
+}
+
+.base-menu-item-content {
+  overflow: hidden;
+  color: var(--app-surface-700);
+  border-radius: 0;
+  transition:
+    background 0.2s,
+    color 0.2s;
+}
+
+.base-menu-item.base-focus .base-menu-item-content {
+  color: var(--app-surface-800);
+  background: var(--app-surface-100);
+}
+
+.base-menu-item:not(.base-disabled) .base-menu-item-content:hover {
+  color: var(--app-surface-800);
+  background: var(--app-surface-100);
+}
+
+.base-menu-item.base-disabled {
+  opacity: var(--app-disabled-opacity);
+}
+
+.base-menu-item.base-disabled,
+.base-menu-item.base-disabled * {
+  pointer-events: none;
+  cursor: default;
+  user-select: none;
+}
+</style>

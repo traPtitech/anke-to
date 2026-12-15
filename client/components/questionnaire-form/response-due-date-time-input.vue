@@ -1,4 +1,7 @@
 <script lang="ts" setup>
+import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
+import BaseToggleSwitch from '~/components/ui/base/base-toggle-switch.vue';
+import BaseDatePicker from '~/components/ui/base/base-date-picker.vue';
 import ChipSelectRow from '~/components/ui/chip-select-row.vue';
 import type { QuestionnaireFormSettings } from '~/components/questionnaire-form/type';
 
@@ -146,34 +149,25 @@ const dueMinute = computed({
         <label class="due-date-mode-option">
           <span>設定する</span>
 
-          <ToggleSwitch v-model="useCustomDueTime" />
+          <BaseToggleSwitch v-model="useCustomDueTime" />
         </label>
       </div>
     </div>
 
-    <DatePicker
+    <BaseDatePicker
       v-if="useCustomDueTime"
       v-model="responseDueDateTimeInput"
       :min-date="minSelectableDueDate"
-      :class="{
-        'p-invalid': isResponseDueDateTimeInvalidForDate,
-      }"
-      :aria-invalid="isResponseDueDateTimeInvalidForDate ? 'true' : 'false'"
-      date-format="yy/mm/dd"
-      show-time
-      hour-format="24"
-      show-icon
-      icon-display="input"
-      :pt="{ timePicker: { style: 'display: none' } }"
+      :invalid="isResponseDueDateTimeInvalidForDate"
     >
       <template #footer>
         <div class="custom-time-picker">
-          <InputNumber v-model="dueHour" :step="1" show-buttons button-layout="vertical" />
+          <BaseInputNumber v-model="dueHour" :step="1" show-buttons />
           <span class="time-colon">:</span>
-          <InputNumber v-model="dueMinute" :step="1" show-buttons button-layout="vertical" />
+          <BaseInputNumber v-model="dueMinute" :step="1" show-buttons />
         </div>
       </template>
-    </DatePicker>
+    </BaseDatePicker>
     <ChipSelectRow
       v-if="useCustomDueTime"
       class="due-date-presets"
@@ -222,9 +216,9 @@ const dueMinute = computed({
   gap: 6px;
   align-items: center;
 
-  --p-toggleswitch-width: 2.15rem;
-  --p-toggleswitch-height: 1.2rem;
-  --p-toggleswitch-handle-size: 0.82rem;
+  --base-toggleswitch-width: 2.15rem;
+  --base-toggleswitch-height: 1.2rem;
+  --base-toggleswitch-handle-size: 0.82rem;
 }
 
 .due-date-mode-option > span {
@@ -239,7 +233,7 @@ const dueMinute = computed({
   gap: 4px;
   padding-block: 8px;
 
-  :deep(.p-inputnumber-input) {
+  :deep(.base-inputnumber-input) {
     width: 3rem;
     text-align: center;
     padding-inline: 0.25rem;
@@ -261,6 +255,6 @@ const dueMinute = computed({
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>

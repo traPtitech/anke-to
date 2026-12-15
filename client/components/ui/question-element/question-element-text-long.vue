@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseTextarea from '~/components/ui/base/base-textarea.vue';
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementTextLong } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
@@ -17,14 +18,14 @@ const { showError } = useQuestionValidity(() => question.value);
     <QuestionAnswerText v-if="question.answer" :value="question.answer" />
     <QuestionAnswerEmpty v-else />
   </QuestionAnswerView>
-  <Textarea
+  <BaseTextarea
     v-else
     v-model="question.answer"
     class="question-element-text-long"
     placeholder="回答を入力"
     auto-resize
     :required="question.is_required"
-    :class="{ 'p-invalid': showError }"
+    :invalid="showError"
   />
 </template>
 

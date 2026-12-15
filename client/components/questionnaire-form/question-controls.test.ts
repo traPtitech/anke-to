@@ -132,11 +132,11 @@ it('目盛りの両端の値とラベルを選べる', async () => {
   const state = await mountForm();
   await add('目盛り');
   const choose = async (index: number, value: string) => {
-    await wrapper.findAll('.scale-input-group [data-pc-name="select"]')[index]!.trigger('click');
+    await wrapper.findAll('.scale-input-group .base-select')[index]!.trigger('click');
     await flushPromises();
     const option = wrapper.findAll('[role="option"]').find((o) => o.text() === value);
     if (!option) throw new Error(value + ' がありません');
-    await option.trigger('mousedown');
+    await option.trigger('click');
     await flushPromises();
   };
   await choose(0, '0');

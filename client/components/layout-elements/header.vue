@@ -87,8 +87,8 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   align-items: center;
   justify-content: space-between;
   padding: 16px 32px 12px;
-  border-bottom: 1px solid var(--p-surface-300);
-  background-color: var(--p-surface-0);
+  border-bottom: 1px solid var(--app-surface-300);
+  background-color: var(--app-surface-0);
 }
 
 .logo-link {
@@ -129,7 +129,7 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--p-text-secondary);
+  color: inherit;
   pointer-events: none;
   z-index: 1;
 }
@@ -138,17 +138,17 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   width: 100%;
   min-height: 40px;
   padding: 8px 12px 8px 42px;
-  border: 1px solid var(--p-form-field-border-color);
-  border-radius: var(--p-form-field-border-radius);
-  background: var(--p-form-field-background);
-  color: var(--p-form-field-color);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-0);
+  color: var(--app-text);
   font: inherit;
-  transition: border-color var(--p-form-field-transition-duration);
+  transition: border-color var(--app-transition-duration);
 }
 
 .search-input:hover,
 .search-input:focus {
-  border-color: var(--p-primary-color);
+  border-color: var(--app-primary-500);
 }
 
 .search-input:focus-visible {
@@ -178,7 +178,7 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   padding: 0;
   overflow: hidden;
   border-radius: 999px;
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .header-action-user-icon {

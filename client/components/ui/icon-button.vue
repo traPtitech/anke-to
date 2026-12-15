@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 const props = defineProps<{
   variant: 'primary' | 'secondary';
   icon: string;
@@ -9,16 +10,16 @@ const props = defineProps<{
 </script>
 
 <template>
-  <Button
+  <BaseButton
     :severity="variant"
     :disabled="props.disabled || props.loading"
-    :pt="{ root: { title: props.title } }"
+    :title="props.title"
     class="icon-button"
     :aria-busy="props.loading ? 'true' : undefined"
   >
     <Icon :name="props.loading ? 'mdi:loading' : props.icon" size="24px" :class="{ 'loading-icon': props.loading }" />
     <slot />
-  </Button>
+  </BaseButton>
 </template>
 
 <style lang="scss" scoped>

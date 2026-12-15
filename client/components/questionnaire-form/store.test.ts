@@ -100,9 +100,7 @@ describe('アンケート作成ストアと複製状態管理', () => {
     const payload = convertToBody(store.state);
     expect(payload.target.users).toEqual(['carol', ALL_MENTION_USER]);
     expect(payload.target.groups).toEqual([]);
-    expect(
-      payload.questions.every((q) => ('question_id' in q ? q.question_id === undefined : true)),
-    ).toBe(true);
+    expect(payload.questions.every((q) => ('question_id' in q ? q.question_id === undefined : true))).toBe(true);
   });
 
   it('複製元ユーザーの未取得時でも空選択肢に耐え、後続 ensureDefaultAdminUser を受け入れる', () => {

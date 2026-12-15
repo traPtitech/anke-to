@@ -14,7 +14,8 @@ export default defineNuxtPlugin(() => {
   } = useRuntimeConfig();
 
   const preloadTouchedRoute = (event: PointerEvent) => {
-    if (!event.isPrimary || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (!event.isPrimary || event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
 
     const target = event.target;
     if (!(target instanceof Element)) return;

@@ -8,7 +8,7 @@ import type { QuestionnaireDetail } from './type';
 
 const { add, closeQuestionnaire } = vi.hoisted(() => ({ add: vi.fn(), closeQuestionnaire: vi.fn() }));
 
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({
   useMe: () => ({ data: { value: { name: 'admin' } } }),
   closeQuestionnaire,

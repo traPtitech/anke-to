@@ -17,7 +17,7 @@ defineProps<{
   display: inline-block;
   max-width: 100%;
   font-size: 15px;
-  color: var(--p-text-color);
+  color: var(--app-text);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

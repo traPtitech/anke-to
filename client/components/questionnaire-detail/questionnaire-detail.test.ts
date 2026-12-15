@@ -1,6 +1,6 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
-import type { DOMWrapper} from '@vue/test-utils';
+import type { DOMWrapper } from '@vue/test-utils';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
@@ -19,7 +19,7 @@ const me = ref({ name: 'alice' });
 const remindStatus = ref({ is_remind_enabled: false });
 
 mockNuxtImport('navigateTo', () => api.navigate);
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: api.toast }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: api.toast }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('~/composables/type-fetch/anke-to/client')>()),
   useMe: () => ({ data: me }),

@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
+import BaseToggleSwitch from '~/components/ui/base/base-toggle-switch.vue';
 import { Container, Draggable } from 'vue3-smooth-dnd';
 import AddQuestionButtons from './add-question-buttons.vue';
 import FormControl from './form-control.vue';
@@ -40,21 +42,22 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
             <div class="question-card-number">{{ i + 1 }} 問目</div>
             <div class="question-card-required-switch">
               <label>必須</label>
-              <ToggleSwitch v-model="question.is_required" />
+              <BaseToggleSwitch v-model="question.is_required" />
             </div>
             <div class="question-card-body">
               <div class="question-side-buttons">
                 <div class="drag-handle">
-                  <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
+                  <Icon size="24px" name="mdi:drag-vertical" class="drag-icon" />
                 </div>
-                <Button
+                <BaseButton
                   text
-                  class="p-button-icon-only question-add-button"
+                  icon-only
+                  class="question-add-button"
                   title="質問を追加"
                   @click="handleAddQuestion(question.question_type, i)"
                 >
                   <Icon size="24px" name="mdi:plus-circle-outline" />
-                </Button>
+                </BaseButton>
               </div>
               <FormControl
                 class="question-control"
@@ -118,8 +121,8 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
 
 .question-container.question-container.question-container {
   position: relative;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 16px 16px 16px 16px;
 }
 
@@ -133,7 +136,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
   left: 0;
   font-weight: bold;
   line-height: 1;
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .question-card-required-switch {
@@ -200,7 +203,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--p-red-600);
+  color: var(--app-red-600);
   justify-content: end;
 }
 

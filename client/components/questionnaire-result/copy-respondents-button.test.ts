@@ -7,7 +7,7 @@ import CopyRespondentsButton from './copy-respondents-button.vue';
 
 const { add } = vi.hoisted(() => ({ add: vi.fn() }));
 
-vi.mock('primevue/usetoast', () => ({
+vi.mock('~/composables/use-toast', () => ({
   useToast: () => ({ add }),
 }));
 

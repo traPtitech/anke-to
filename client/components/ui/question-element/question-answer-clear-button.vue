@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 const props = defineProps<{
   visible: boolean;
 }>();
@@ -10,18 +11,18 @@ defineEmits<{
 
 <template>
   <!-- 選択した瞬間に設問名の折り返しが変わらないよう、非表示のときも領域は確保しておく -->
-  <Button
+  <BaseButton
     class="question-answer-clear-button"
     :class="{ 'question-answer-clear-button-hidden': !props.visible }"
     type="button"
-    variant="text"
+    text
     severity="secondary"
     size="small"
     @click="$emit('click')"
   >
     <Icon name="mdi:close" size="16px" />
     <span>選択を解除</span>
-  </Button>
+  </BaseButton>
 </template>
 
 <style lang="scss" scoped>

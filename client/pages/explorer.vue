@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BasePaginator from '~/components/ui/base/base-paginator.vue';
 import ExplorerFilterPanel from '~/components/explorer/explorer-filter-panel.vue';
 import ExplorerLoadingSkeleton from '~/components/explorer/explorer-loading-skeleton.vue';
 import { buildExplorerPayload } from '~/components/explorer/filter-payload';
@@ -51,24 +52,22 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
     </template>
 
     <template v-else>
-      <Paginator
+      <BasePaginator
         v-if="sortedQuestionnaires.length > 0"
-        :first="(currentPage - 1) * EXPLORER_PAGE_SIZE"
+        :page="currentPage - 1"
         :rows="EXPLORER_PAGE_SIZE"
         :total-records="totalRecordsForPaginator"
-        template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
         @page="handlePageChange"
       />
 
       <QuestionnaireList :questionnaires="sortedQuestionnaires" />
 
-      <Paginator
+      <BasePaginator
         v-if="sortedQuestionnaires.length > 0"
         class="paginator"
-        :first="(currentPage - 1) * EXPLORER_PAGE_SIZE"
+        :page="currentPage - 1"
         :rows="EXPLORER_PAGE_SIZE"
         :total-records="totalRecordsForPaginator"
-        template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
         @page="handlePageChange"
       />
     </template>
@@ -86,11 +85,11 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
 }
 
 .state-box {
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 20px;
   text-align: center;
-  color: var(--p-text-secondary);
-  background-color: var(--p-surface-0);
+  color: inherit;
+  background-color: var(--app-surface-0);
 }
 </style>

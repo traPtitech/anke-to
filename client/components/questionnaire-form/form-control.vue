@@ -1,4 +1,7 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
+import BaseTextarea from '~/components/ui/base/base-textarea.vue';
 import type { GatewayQuestionType } from '~/models/question';
 import FormControlElementMultipleChoiceInput from './form-control-element/multiple-choice-input.vue';
 import FormControlElementNumberInput from './form-control-element/number-input.vue';
@@ -71,10 +74,10 @@ watch(
     @focusin="handleCardFocusIn"
     @focusout="handleCardFocusOut"
   >
-    <InputText
+    <BaseInputText
       :id="`question-title-input-${question.question_id}`"
       v-model="question.title"
-      :class="{ 'p-invalid': showQuestionTitleRequiredErrorAfterBlur }"
+      :invalid="showQuestionTitleRequiredErrorAfterBlur"
       required
       placeholder="質問 (必須)"
       @focus="isQuestionTitleFocused = true"
@@ -86,7 +89,7 @@ watch(
         <span>質問のタイトルを入力してください</span>
       </small>
     </div>
-    <Textarea
+    <BaseTextarea
       v-model="question.description"
       placeholder="詳細な説明 (任意)"
       class="form-control-description"
@@ -112,12 +115,12 @@ watch(
       <div>質問タイプ: {{ questionType }}</div>
       <div class="form-control-footer-actions">
         <div class="form-control-footer-buttons">
-          <Button class="p-button-icon-only p-button-text" title="質問を複製" @click="$emit('copy')">
+          <BaseButton icon-only text title="質問を複製" @click="$emit('copy')">
             <Icon size="24px" name="mdi:content-copy" />
-          </Button>
-          <Button class="p-button-icon-only p-button-text" title="質問を削除" @click="$emit('delete')">
+          </BaseButton>
+          <BaseButton icon-only text title="質問を削除" @click="$emit('delete')">
             <Icon size="24px" name="mdi:trash-can-outline" />
-          </Button>
+          </BaseButton>
         </div>
       </div>
     </div>
@@ -146,7 +149,7 @@ watch(
   align-items: center;
   gap: 4px;
   line-height: 20px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 
 .form-control-footer {
