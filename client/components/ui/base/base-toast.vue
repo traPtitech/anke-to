@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import BaseIcon from './base-icon.vue';
 import { iconCheck, iconExclamationTriangle, iconTimes, iconTimesCircle } from './icons';
+import { modalHost } from './use-modal-host';
 
 const { messages, remove } = useToast();
 
@@ -8,7 +9,8 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
 </script>
 
 <template>
-  <Teleport to="body">
+  <!-- モーダルが開いている間はその外側が操作も読み上げもできなくなるので、一番上のダイアログの中へ出す -->
+  <Teleport :to="modalHost">
     <div class="base-toast" :style="messages.length > 0 ? { zIndex: 1300 } : undefined">
       <TransitionGroup name="base-toast-message">
         <div
@@ -43,7 +45,7 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   right: 20px;
   bottom: 20px;
   width: min(25rem, calc(100vw - 40px));
-  word-break: break-word;
+  overflow-wrap: anywhere;
   white-space: pre-line;
   /* 通知の下にあるボタンも押せるようにする (閉じるボタンだけは押せる) */
   pointer-events: none;

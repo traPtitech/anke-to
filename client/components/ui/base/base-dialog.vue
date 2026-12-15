@@ -2,6 +2,7 @@
 import BaseButton from './base-button.vue';
 import BaseIcon from './base-icon.vue';
 import { iconTimes } from './icons';
+import { pushModalHost, removeModalHost } from './use-modal-host';
 
 defineOptions({ inheritAttrs: false });
 
@@ -10,137 +11,131 @@ const props = defineProps<{ header: string }>();
 const visible = defineModel<boolean>('visible', { required: true });
 
 const titleId = useId();
-const dialogRef = useTemplateRef<HTMLElement>('dialog');
+const dialogRef = useTemplateRef<HTMLDialogElement>('dialog');
 let previouslyFocused: HTMLElement | null = null;
 
 const close = () => {
   visible.value = false;
 };
 
-const focusableSelector =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
-
-// Tab での移動をダイアログ内に閉じ込め、Escape で閉じる。
-// フォーカスがダイアログの外 (body やトースト) にあっても効くよう document で受ける。
-// 開いている Select などが先に処理した Escape (preventDefault 済み) では閉じない。
-const handleKeydown = (event: KeyboardEvent) => {
-  if (event.defaultPrevented) return;
-  if (event.key === 'Escape') {
-    event.stopPropagation();
-    close();
-    return;
-  }
-  if (event.key !== 'Tab' || !dialogRef.value) return;
-  const focusables = [...dialogRef.value.querySelectorAll<HTMLElement>(focusableSelector)];
-  const first = focusables[0];
-  const last = focusables.at(-1);
-  if (!first || !last) return;
-  const active = document.activeElement;
-  if (!(active instanceof HTMLElement) || !focusables.includes(active)) {
-    event.preventDefault();
-    (event.shiftKey ? last : first).focus();
-  } else if (event.shiftKey && active === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && active === last) {
-    event.preventDefault();
-    first.focus();
-  }
+// ネイティブの <dialog> を showModal() で開く。外側の操作と読み上げを止め (inert)、
+// 最初のフォーカス (autofocus の閉じるボタン) と Escape (cancel イベント) はブラウザに任せる。
+// v-if で出し入れし、閉じるアニメーションの間はモーダルのまま残す。
+// フォーカスは要素が消えてから (after-leave で) 戻す。残っている間はダイアログの外が inert でフォーカスできない。
+// テンプレート参照は leave の始めに null になるので、そこでは要素がもう消えているとき (Transition が無いとき) だけ戻す
+const restoreFocus = () => {
+  previouslyFocused?.focus();
+  previouslyFocused = null;
 };
 
 watch(
-  visible,
-  async (value) => {
-    if (value) {
-      document.addEventListener('keydown', handleKeydown);
-      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      document.body.classList.add('base-overflow-hidden');
-      await nextTick();
-      dialogRef.value?.querySelector<HTMLElement>('.base-dialog-close-button')?.focus();
-    } else {
-      document.removeEventListener('keydown', handleKeydown);
-      document.body.classList.remove('base-overflow-hidden');
-      previouslyFocused?.focus();
-      previouslyFocused = null;
+  dialogRef,
+  (dialog, previous) => {
+    if (previous) removeModalHost(previous);
+    if (!dialog) {
+      if (!previous?.isConnected) restoreFocus();
+      return;
     }
+    previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (!dialog.open) dialog.showModal();
+    pushModalHost(dialog);
   },
-  { immediate: true },
+  { flush: 'post' },
 );
 
-onBeforeUnmount(() => {
-  document.removeEventListener('keydown', handleKeydown);
-  document.body.classList.remove('base-overflow-hidden');
+// 閉じ始めたら、トーストなどは先にダイアログの外へ戻す
+watch(visible, (value) => {
+  if (!value && dialogRef.value) removeModalHost(dialogRef.value);
 });
+
+onBeforeUnmount(() => {
+  if (dialogRef.value) removeModalHost(dialogRef.value);
+  restoreFocus();
+});
+
+// 背景 (::backdrop) を押したときは <dialog> 自身に click が届く。
+// 中で押して背景で離したとき (文字の選択など) は閉じないよう、押し始めも背景だったときだけ閉じる
+let pressedOnBackdrop = false;
+const handlePointerdown = (event: PointerEvent) => {
+  pressedOnBackdrop = event.target === event.currentTarget;
+};
+const handleClick = (event: MouseEvent) => {
+  if (pressedOnBackdrop && event.target === event.currentTarget) close();
+  pressedOnBackdrop = false;
+};
 </script>
 
 <template>
-  <Teleport to="body">
-    <Transition name="base-dialog">
-      <div v-if="visible" class="base-dialog-mask" @click.self="close">
-        <div
-          ref="dialog"
-          class="base-dialog"
-          role="dialog"
-          aria-modal="true"
-          tabindex="-1"
-          :aria-labelledby="titleId"
-          v-bind="$attrs"
-        >
-          <div class="base-dialog-header">
-            <span :id="titleId" class="base-dialog-title">{{ props.header }}</span>
-            <div class="base-dialog-header-actions">
-              <BaseButton
-                class="base-dialog-close-button"
-                severity="secondary"
-                text
-                rounded
-                icon-only
-                aria-label="閉じる"
-                @click="close"
-              >
-                <BaseIcon :icon="iconTimes" />
-              </BaseButton>
-            </div>
-          </div>
-          <div class="base-dialog-content">
-            <slot />
+  <Transition name="base-dialog" @after-leave="restoreFocus">
+    <dialog
+      v-if="visible"
+      ref="dialog"
+      class="base-dialog-root"
+      :aria-labelledby="titleId"
+      @cancel.prevent="close"
+      @pointerdown="handlePointerdown"
+      @click="handleClick"
+    >
+      <div class="base-dialog" v-bind="$attrs">
+        <div class="base-dialog-header">
+          <span :id="titleId" class="base-dialog-title">{{ props.header }}</span>
+          <div class="base-dialog-header-actions">
+            <BaseButton
+              class="base-dialog-close-button"
+              severity="secondary"
+              text
+              rounded
+              icon-only
+              aria-label="閉じる"
+              autofocus
+              @click="close"
+            >
+              <BaseIcon :icon="iconTimes" />
+            </BaseButton>
           </div>
         </div>
+        <div class="base-dialog-content">
+          <slot />
+        </div>
       </div>
-    </Transition>
-  </Teleport>
+    </dialog>
+  </Transition>
 </template>
 
 <style>
-.base-overflow-hidden {
-  overflow: hidden;
+/* <dialog> は top layer に出す外枠。見た目はすべて中の .base-dialog が持つ。
+   transform を付けると中へ移したトースト (position: fixed) の基準が変わるので、外枠には付けない */
+.base-dialog-root {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  margin: auto;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
 }
 
-.base-dialog-mask {
-  position: fixed;
-  inset: 0;
-  z-index: 1101;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--app-surface-200);
+.base-dialog-root::backdrop {
   background: rgb(0 0 0 / 40%);
+}
+
+/* 開いている間は後ろのページをスクロールさせない (ページは <main> の中でスクロールする) */
+:root:has(.base-dialog-root:modal) #app-main {
+  overflow: hidden;
 }
 
 .base-dialog {
   display: flex;
   flex-direction: column;
-  max-height: 90%;
+  max-height: 90dvh;
   color: var(--app-surface-700);
   outline: none;
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: 12px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
-  transform: scale(1);
-  will-change: transform;
 }
-
 .base-dialog-header {
   display: flex;
   flex-shrink: 0;
@@ -166,45 +161,65 @@ onBeforeUnmount(() => {
   overflow-y: auto;
 }
 
+/* Vue の Transition は <dialog> 自身のアニメーションの長さで消すタイミングを決める。
+   そのため不透明度は外枠で、拡大縮小は中の本体で、暗幕は ::backdrop で動かす */
 .base-dialog-enter-active {
-  animation: base-dialog-mask-enter 0.3s forwards;
+  animation: base-dialog-fade-in 300ms cubic-bezier(0.19, 1, 0.22, 1);
 }
 
 .base-dialog-enter-active .base-dialog {
-  animation: base-dialog-enter 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  animation: base-dialog-scale-in 300ms cubic-bezier(0.19, 1, 0.22, 1);
+}
+
+.base-dialog-enter-active::backdrop {
+  animation: base-dialog-mask-in 0.3s;
 }
 
 .base-dialog-leave-active {
-  animation: base-dialog-mask-leave 0.3s forwards;
+  animation: base-dialog-fade-out 300ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
 }
 
 .base-dialog-leave-active .base-dialog {
-  animation: base-dialog-leave 300ms cubic-bezier(0.19, 1, 0.22, 1);
+  animation: base-dialog-scale-out 300ms cubic-bezier(0.19, 1, 0.22, 1) forwards;
 }
 
-@keyframes base-dialog-mask-enter {
+.base-dialog-leave-active::backdrop {
+  animation: base-dialog-mask-out 0.3s forwards;
+}
+
+@keyframes base-dialog-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes base-dialog-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes base-dialog-scale-in {
+  from {
+    transform: scale(0.93);
+  }
+}
+
+@keyframes base-dialog-scale-out {
+  to {
+    transform: scale(0.93);
+  }
+}
+
+@keyframes base-dialog-mask-in {
   from {
     background: transparent;
   }
 }
 
-@keyframes base-dialog-mask-leave {
+@keyframes base-dialog-mask-out {
   to {
     background: transparent;
-  }
-}
-
-@keyframes base-dialog-enter {
-  from {
-    opacity: 0;
-    transform: scale(0.93);
-  }
-}
-
-@keyframes base-dialog-leave {
-  to {
-    opacity: 0;
-    transform: scale(0.93);
   }
 }
 </style>

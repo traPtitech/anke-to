@@ -4,6 +4,7 @@ import BaseButton from './base-button.vue';
 import BaseIcon from './base-icon.vue';
 import { iconCalendar, iconChevronLeft, iconChevronRight } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 // 日付を選ぶカレンダー。時刻は保ったまま日付だけを差し替える。時刻の入力欄は footer スロットに置く
 const props = defineProps<{
@@ -92,11 +93,7 @@ const hide = () => {
   isOpen.value = false;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
-});
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
 
 const show = () => {
   viewYear.value = model.value.getFullYear();
@@ -206,12 +203,13 @@ const handleFocus = () => {
     <span class="base-datepicker-input-icon-container" @click="toggleFromIcon">
       <BaseIcon :icon="iconCalendar" class="base-datepicker-input-icon" />
     </span>
-    <Teleport to="body">
+    <Teleport :to="modalHost">
       <div
         v-if="isOpen"
         :id="panelId"
         ref="overlay"
-        class="base-datepicker-panel"
+        popover="auto"
+        class="base-datepicker-panel base-anchored-overlay base-anchored-overlay-match-width"
         role="dialog"
         aria-label="日付を選ぶ"
         @keydown="handlePanelKeydown"
@@ -325,8 +323,7 @@ const handleFocus = () => {
 }
 
 .base-datepicker-panel {
-  position: absolute;
-  z-index: 1200;
+  position: fixed;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;

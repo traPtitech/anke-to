@@ -200,6 +200,33 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await selectExportOption(page, formatCombobox, 'Markdown (.md)');
     const mdPreview = await preview.inputValue();
     expect(mdPreview).toContain('bob-first');
+
+    // モーダルの <dialog> の中で開いたセレクトは、Escape でそれだけが閉じる
+    await targetCombobox.click();
+    const selectOverlay = page.locator('.base-select-overlay');
+    await expect(selectOverlay).toBeVisible();
+    // 位置は CSS のアンカー配置で決まる: セレクトの真下に左端を揃え、幅はセレクト以上
+    const comboboxBox = (await dialog.locator('.base-select').first().boundingBox())!;
+    const overlayBox = (await selectOverlay.boundingBox())!;
+    expect(Math.abs(overlayBox.x - comboboxBox.x)).toBeLessThanOrEqual(1);
+    expect(overlayBox.y).toBeGreaterThanOrEqual(comboboxBox.y + comboboxBox.height);
+    expect(overlayBox.y).toBeLessThanOrEqual(comboboxBox.y + comboboxBox.height + 4);
+    expect(overlayBox.width).toBeGreaterThanOrEqual(comboboxBox.width - 1);
+    await page.keyboard.press('Escape');
+    await expect(selectOverlay).toBeHidden();
+    await expect(dialog).toBeVisible();
+
+    // トーストはダイアログの上に出て、閉じるボタンを押せる (ダイアログの外は inert になる)
+    await dialog.getByRole('button', { name: 'コピー' }).click();
+    const toast = page.locator('.base-toast-message').first();
+    await expect(toast).toBeVisible();
+    await toast.getByRole('button', { name: '閉じる' }).click();
+    await expect(toast).toBeHidden();
+
+    // Escape でダイアログを閉じると、開いたボタンへフォーカスが戻る
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: '出力', exact: true })).toBeFocused();
   });
 
   test('anonymous questionnaire never leaks respondent IDs across APIs, UI, or exports', async ({

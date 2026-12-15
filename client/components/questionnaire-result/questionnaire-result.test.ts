@@ -62,6 +62,8 @@ const mount = async (override = {}, list = responses) => {
   wrapper = await mountSuspended(QuestionnaireResult, {
     props: { questionnaire: { ...questionnaire, ...override }, responses: list },
     global,
+    // ポップアップ (popover) は DOM に繋がっていないと開けないので、document に付ける
+    attachTo: document.body,
   });
   // 設問や回答は少しずつ描画されるので、すべて表示されるまで待つ
   // カバレッジ計測で並列に走らせると遅くなるため、待ち時間を長めにとる

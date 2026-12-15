@@ -14,7 +14,7 @@ const { data: me } = useMe();
 const isDialogVisible = ref(false);
 
 const sortedGroups = computed(() => {
-  return [...props.groups].sort((a, b) => {
+  return props.groups.toSorted((a, b) => {
     const aMe = a.members.includes(me.value?.name || '');
     const bMe = b.members.includes(me.value?.name || '');
     if (aMe && !bMe) return -1;

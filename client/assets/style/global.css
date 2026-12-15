@@ -2,6 +2,33 @@
   box-sizing: border-box;
 }
 
+/* ポップアップ (popover) はブラウザ既定の「画面中央に枠付きで出す」見た目を消し、
+   位置と見た目は各コンポーネントに任せる。:where で詳細度を 0 にし、コンポーネントの指定を優先する */
+:where([popover]) {
+  inset: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+/* 基準の要素に付けて出すポップアップ (use-anchored-overlay)。アンカーは showPopover({ source }) の基準要素。
+   基準の真下に左端を揃えて出し、下に入らなければ上へ、右にはみ出すなら右端揃えへ反転する。
+   どれにも入らなければ下に出す (はみ出す分は use-anchored-overlay がスクロールして見せる)。
+   基準要素がスクロールで画面の外に出たら隠す */
+.base-anchored-overlay {
+  margin-block: 2px;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+  position-visibility: anchor-visible;
+}
+
+.base-anchored-overlay-match-width {
+  min-inline-size: anchor-size(inline);
+}
+
 :root {
   /* デザイントークン。以前使っていた PrimeVue のテーマ (Lara) と同じ値 */
   --app-primary-50: #fff3f3;
@@ -205,7 +232,7 @@
   pointer-events: none;
   border: 0;
   opacity: 0;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
 }
 
 .questionnaire-form-container .smooth-dnd-container.vertical > .smooth-dnd-draggable-wrapper {

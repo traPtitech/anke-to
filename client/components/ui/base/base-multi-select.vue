@@ -4,6 +4,7 @@ import BaseCheckbox from './base-checkbox.vue';
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown, iconSearch, iconTimesCircle } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 // 選んだ値はチップで並べる。候補は絞り込み欄で表示名か値の部分一致で絞れ、
 // 「すべて選択」は絞り込み後の候補だけを対象にする。候補は多くなりうるので見えている分だけ描画する
@@ -106,11 +107,7 @@ const hide = () => {
   filterText.value = '';
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
-});
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
 
 const show = () => {
   anchor.value = rootRef.value;
@@ -238,8 +235,8 @@ const handleScroll = (event: Event) => {
     <div class="base-multiselect-dropdown">
       <BaseIcon :icon="iconChevronDown" />
     </div>
-    <Teleport to="body">
-      <div v-if="isOpen" ref="overlay" class="base-multiselect-overlay" @keydown="handleKeydown">
+    <Teleport :to="modalHost">
+      <div v-if="isOpen" ref="overlay" popover="auto" class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width" @keydown="handleKeydown">
         <div class="base-multiselect-header">
           <BaseCheckbox
             binary
@@ -430,11 +427,7 @@ const handleScroll = (event: Event) => {
 }
 
 .base-multiselect-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1200;
-  min-width: 100%;
+  position: fixed;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);

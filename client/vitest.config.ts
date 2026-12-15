@@ -3,6 +3,7 @@ import { defineVitestConfig } from '@nuxt/test-utils/config';
 export default defineVitestConfig({
   test: {
     pool: 'threads',
+    setupFiles: ['./test/setup-popover.ts'],
     coverage: {
       provider: 'v8',
       reportsDirectory: '../coverage/client',

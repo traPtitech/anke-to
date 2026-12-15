@@ -18,6 +18,7 @@ const emit = defineEmits<{
 const isSortMenuOpen = ref(false);
 const sortMenuRootRef = ref<HTMLElement | null>(null);
 const sortMenuTriggerRef = ref<HTMLButtonElement | null>(null);
+const sortMenuRef = ref<HTMLElement | null>(null);
 const sortMenuItemRefs = ref<HTMLButtonElement[]>([]);
 const focusedSortMenuItemIndex = ref(0);
 
@@ -50,8 +51,11 @@ const focusSortMenuItem = (index: number) => {
   sortMenuItemRefs.value[focusedSortMenuItemIndex.value]?.focus();
 };
 
+// メニューは popover="auto" で top layer に出し、ボタンをアンカー兼呼び出し元にする (位置は CSS のアンカー配置)。
+// 外のクリックで閉じるのはブラウザに任せ、閉じたら toggle イベントで状態を合わせる
 const openSortMenu = async (focus: 'selected' | 'first' | 'last' = 'selected') => {
   isSortMenuOpen.value = true;
+  sortMenuRef.value?.showPopover({ source: sortMenuTriggerRef.value ?? undefined });
   await nextTick();
 
   if (focus === 'last') {
@@ -66,6 +70,7 @@ const openSortMenu = async (focus: 'selected' | 'first' | 'last' = 'selected') =
 
 const closeSortMenu = (restoreTriggerFocus = false) => {
   isSortMenuOpen.value = false;
+  sortMenuRef.value?.hidePopover();
   if (restoreTriggerFocus) {
     void nextTick(() => sortMenuTriggerRef.value?.focus());
   }
@@ -131,16 +136,11 @@ const selectSortMenuItem = (item: BaseMenuItem) => {
   });
 };
 
-const closeSortMenuFromOutside = (event: PointerEvent) => {
-  const target = event.target;
-  if (target instanceof Node && !sortMenuRootRef.value?.contains(target)) {
-    closeSortMenu();
-  }
+const handleSortMenuToggle = (event: Event) => {
+  if ('newState' in event && event.newState === 'closed') isSortMenuOpen.value = false;
 };
 
-onMounted(() => document.addEventListener('pointerdown', closeSortMenuFromOutside));
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeSortMenuFromOutside);
   if (sortActionTimer !== undefined) {
     clearTimeout(sortActionTimer);
   }
@@ -167,12 +167,12 @@ onBeforeUnmount(() => {
 
       <div
         :id="sortMenuId"
+        ref="sortMenuRef"
+        popover="auto"
         class="sort-menu-overlay"
-        :class="{ open: isSortMenuOpen }"
         role="menu"
-        :aria-hidden="!isSortMenuOpen"
-        :inert="!isSortMenuOpen"
         @keydown="handleSortMenuKeydown"
+        @toggle="handleSortMenuToggle"
       >
         <div
           v-for="(group, groupIndex) in props.sortMenuItems"
@@ -249,15 +249,10 @@ onBeforeUnmount(() => {
   min-width: 220px;
 }
 
-.sort-menu {
-  position: relative;
-}
-
 .sort-menu-overlay {
-  position: absolute;
-  z-index: 110;
-  top: calc(100% + 6px);
-  left: 0;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block, flip-inline;
+  margin-block: 6px;
   min-width: 260px;
   padding: 6px 0;
   border: 1px solid var(--app-surface-200);
@@ -265,14 +260,6 @@ onBeforeUnmount(() => {
   background: var(--app-surface-0);
   box-shadow: var(--app-popover-shadow);
   contain: layout paint;
-  opacity: 0;
-  pointer-events: none;
-  will-change: opacity;
-}
-
-.sort-menu-overlay.open {
-  opacity: 1;
-  pointer-events: auto;
 }
 
 .sort-menu-group-label {

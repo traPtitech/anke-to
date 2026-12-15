@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { BaseMenuItem } from './types';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 const props = defineProps<{ items: BaseMenuItem[] }>();
 
@@ -20,10 +21,7 @@ const hide = (restoreFocus = false) => {
   if (restoreFocus) anchor.value?.focus();
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  onOutsideClick: () => hide(),
-  onDetach: () => hide(),
-});
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: () => hide() });
 
 /** 押されたボタンの下にメニューを開く。開いているときは閉じる */
 const toggle = (event: Event) => {
@@ -79,8 +77,8 @@ const handleKeydown = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="isOpen" ref="overlay" class="base-menu base-menu-overlay">
+  <Teleport :to="modalHost">
+    <div v-if="isOpen" ref="overlay" popover="auto" class="base-menu base-menu-overlay base-anchored-overlay">
       <ul
         :id="menuId"
         ref="list"
@@ -110,8 +108,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 <style>
 .base-menu {
-  position: absolute;
-  z-index: 1001;
+  position: fixed;
   min-width: 12.5rem;
   color: var(--app-surface-700);
   background: var(--app-surface-0);

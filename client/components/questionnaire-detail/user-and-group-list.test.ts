@@ -30,7 +30,7 @@ const mountList = (specifier: { users: string[]; groups: string[] }, actualUsers
     attachTo: document.body,
   });
 const dialog = () => {
-  const element = document.body.querySelector('[role="dialog"]');
+  const element = document.body.querySelector('dialog.base-dialog-root');
   if (!element) throw new Error('dialog is not open');
   return new DOMWrapper(element);
 };

@@ -1,19 +1,25 @@
 import type { Ref } from 'vue';
 
+declare global {
+  interface HTMLElement {
+    // TypeScript の DOM 型にまだ無い引数。source を渡すと、その要素が暗黙のアンカーと呼び出し元になる
+    showPopover(options?: { source?: HTMLElement }): void;
+  }
+}
+
 type Options = {
-  /** パネルの最小幅を基準要素の幅に揃える (セレクトボックスの候補一覧など) */
-  matchWidth?: boolean;
-  /** 開いている間に基準要素の外を押したら呼ばれる */
-  onOutsideClick: () => void;
-  /** スクロールで基準要素が画面の外に出たときに呼ばれる */
-  onDetach: () => void;
+  /** ブラウザがパネルを閉じたとき (外のクリック、Escape、ほかのポップアップが開いたとき) に呼ばれる */
+  onClose: () => void;
 };
 
 const GUTTER = 2;
 
 /**
- * body 直下に出すパネルを基準要素の真下に置く。下に入りきらなければ上に出し、
- * 右にはみ出すなら基準要素の右端に揃える。
+ * popover="auto" のパネルを、基準要素 (anchor) をアンカーにして top layer に出す。
+ * - 位置は CSS のアンカー配置で決める (.base-anchored-overlay)。下に入らなければ上に、右にはみ出すなら左に反転し、
+ *   基準要素が画面の外に出たら隠れる。スクロールやリサイズで付いていくのもブラウザに任せる
+ * - 外のクリックと Escape で閉じる (light dismiss) のもブラウザに任せ、閉じたら onClose で状態を合わせる。
+ *   基準要素は呼び出し元 (source) になるので、基準要素の上の押下では閉じない (開閉は各コンポーネントが行う)
  */
 export const useAnchoredOverlay = (
   overlay: Readonly<Ref<HTMLElement | null>>,
@@ -22,82 +28,8 @@ export const useAnchoredOverlay = (
 ) => {
   const anchor = shallowRef<HTMLElement | null>(null);
 
-  const position = () => {
-    const panel = overlay.value;
-    const target = anchor.value;
-    if (!panel || !target) return;
-
-    const rect = target.getBoundingClientRect();
-    if (options.matchWidth) panel.style.minWidth = `${target.offsetWidth}px`;
-    const width = panel.offsetWidth;
-    const height = panel.offsetHeight;
-    const viewportWidth = window.innerWidth;
-    const viewportHeight = window.innerHeight;
-    const { scrollX, scrollY } = window;
-
-    let top: number;
-    let origin: 'top' | 'bottom' = 'top';
-    // 下に入らず上には入るときだけ上に出す。どちらにも入らなければ下に出し、ページのスクロールで見せる
-    // (上に出して画面の上端で止めると、基準の要素を覆ってしまう)
-    const fitsBelow = rect.top + target.offsetHeight + height <= viewportHeight;
-    const fitsAbove = rect.top - height >= 0;
-    if (!fitsBelow && fitsAbove) {
-      top = rect.top + scrollY - height;
-      origin = 'bottom';
-    } else {
-      top = target.offsetHeight + rect.top + scrollY;
-    }
-
-    const preferredLeft = rect.left + width > viewportWidth ? rect.left + rect.width - width : rect.left;
-    const left = Math.max(0, Math.min(preferredLeft, viewportWidth - width)) + scrollX;
-
-    panel.style.top = `${top}px`;
-    panel.style.insetInlineStart = `${left}px`;
-    panel.style.transformOrigin = `center ${origin}`;
-    panel.style.marginTop = origin === 'bottom' ? `-${GUTTER}px` : `${GUTTER}px`;
-  };
-
-  const handlePointerDown = (event: PointerEvent) => {
-    const path = event.composedPath();
-    if (overlay.value && path.includes(overlay.value)) return;
-    if (anchor.value && path.includes(anchor.value)) return;
-    options.onOutsideClick();
-  };
-
-  // スクロールやリサイズのあとも基準要素に付いていく。基準要素が画面の外に出たら閉じる
-  let frame = 0;
-  const follow = () => {
-    if (frame) return;
-    frame = requestAnimationFrame(() => {
-      frame = 0;
-      const target = anchor.value;
-      if (!target || !isOpen.value) return;
-      const rect = target.getBoundingClientRect();
-      if (rect.bottom < 0 || rect.top > window.innerHeight) {
-        options.onDetach();
-        return;
-      }
-      position();
-    });
-  };
-
-  const handleScroll = (event: Event) => {
-    if (overlay.value && event.target instanceof Node && overlay.value.contains(event.target)) return;
-    follow();
-  };
-
-  const bind = () => {
-    document.addEventListener('pointerdown', handlePointerDown, true);
-    window.addEventListener('scroll', handleScroll, true);
-    window.addEventListener('resize', follow);
-  };
-
-  const unbind = () => {
-    document.removeEventListener('pointerdown', handlePointerDown, true);
-    window.removeEventListener('scroll', handleScroll, true);
-    window.removeEventListener('resize', follow);
-    cancelAnimationFrame(frame);
-    frame = 0;
+  const handleToggle = (event: Event) => {
+    if ('newState' in event && event.newState === 'closed' && isOpen.value) options.onClose();
   };
 
   // 上下どちらにも入りきらず下に出したときは、パネルの下端が見えるところまで基準要素を含む領域をスクロールする
@@ -123,17 +55,14 @@ export const useAnchoredOverlay = (
   };
 
   watch(isOpen, async (open) => {
-    if (open) {
-      await nextTick();
-      position();
-      revealBelow();
-      bind();
-    } else {
-      unbind();
-    }
+    if (!open) return;
+    await nextTick();
+    const panel = overlay.value;
+    if (!panel) return;
+    panel.addEventListener('toggle', handleToggle);
+    panel.showPopover({ source: anchor.value ?? undefined });
+    revealBelow();
   });
 
-  onBeforeUnmount(unbind);
-
-  return { anchor, position };
+  return { anchor };
 };

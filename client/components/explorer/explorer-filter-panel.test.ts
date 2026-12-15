@@ -21,7 +21,9 @@ beforeEach(async () => {
     if (typeof to === 'object' && to.query)
       replace({ query: Object.fromEntries(Object.entries(to.query).map(([k, v]) => [k, String(v)])) });
   });
+  // ポップアップ (popover) は DOM に繋がっていないと開けないので、document に付ける
   wrapper = await mountSuspended(ExplorerFilterPanel, {
+    attachTo: document.body,
     global: { stubs: { Icon: true, ExplorerAdvancedFilterGrid } },
   });
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

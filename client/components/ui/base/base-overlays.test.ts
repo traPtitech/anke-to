@@ -10,6 +10,7 @@ import BaseMenu from './base-menu.vue';
 import BaseMultiSelect from './base-multi-select.vue';
 import BaseSelect from './base-select.vue';
 import type { BaseMenuItem } from './types';
+import { modalHost } from './use-modal-host';
 
 // ポップアップは body 直下に出るので、document から探す
 const $ = <E extends Element = HTMLElement>(selector: string) => document.querySelector<E>(selector);
@@ -23,8 +24,10 @@ const click = async (target: Element | null) => {
   if (target instanceof HTMLElement) target.click();
   await flushPromises();
 };
-const pointerDownOutside = async () => {
-  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+// 外のクリックや Escape でブラウザがポップアップを閉じた (light dismiss) ときの代わり。
+// happy-dom には Popover API が無いので、test/setup-popover.ts の hidePopover が toggle イベントを出す
+const lightDismiss = async (selector: string) => {
+  $(selector)?.hidePopover();
   await flushPromises();
 };
 
@@ -107,10 +110,10 @@ describe('BaseSelect', () => {
     expect($('.base-select-overlay')).toBeNull();
   });
 
-  it('外を押すと閉じ、もう一度押すと開閉する', async () => {
+  it('ブラウザが閉じたら (外のクリックなど) 状態を合わせ、もう一度押すと開閉する', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     await wrapper.get('.base-select').trigger('click');
-    await pointerDownOutside();
+    await lightDismiss('.base-select-overlay');
     expect($('.base-select-overlay')).toBeNull();
     await wrapper.get('.base-select').trigger('click');
     await wrapper.get('.base-select').trigger('click');
@@ -342,7 +345,7 @@ describe('BaseDatePicker', () => {
     await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
     expect($('.base-datepicker-panel')).toBeNull();
     await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
-    await pointerDownOutside();
+    await lightDismiss('.base-datepicker-panel');
     expect($('.base-datepicker-panel')).toBeNull();
   });
 });
@@ -407,107 +410,81 @@ describe('BaseDialog', () => {
     return { wrapper, opener };
   };
 
-  it('開くと閉じるボタンにフォーカスし、閉じると元の要素へ戻す', async () => {
+  // Transition の leave が終わる (after-leave) まで待つ
+  const waitLeave = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    await flushPromises();
+  };
+
+  it('ネイティブの <dialog> をモーダルで開き、閉じるボタンを最初のフォーカスにし、閉じると元の要素へ戻す', async () => {
     const { wrapper, opener } = await mountDialog();
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    expect($('[role="dialog"]')?.getAttribute('aria-labelledby')).toBe($('.base-dialog-title')?.id);
-    expect(document.body.classList.contains('base-overflow-hidden')).toBe(true);
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
+    const dialog = $<HTMLDialogElement>('dialog.base-dialog-root')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-labelledby')).toBe($('.base-dialog-title')?.id);
+    expect($('.base-dialog-close-button')?.hasAttribute('autofocus')).toBe(true);
+    // トーストなどはこのダイアログの中へ出す (外側は inert になるため)
+    expect(modalHost.value).toBe(dialog);
+
+    $<HTMLButtonElement>('.inner-first')!.focus();
     await click($('.base-dialog-close-button'));
     expect(wrapper.props('visible')).toBe(false);
-    expect(document.body.classList.contains('base-overflow-hidden')).toBe(false);
+    expect(modalHost.value).toBe('body');
+    await waitLeave();
+    expect($('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
 
-  it('Tab をダイアログ内で循環させ、Escape と背景のクリックで閉じる', async () => {
+  it('Escape (cancel) と背景のクリックで閉じ、中で押して背景で離しても閉じない', async () => {
     const { wrapper } = await mountDialog();
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    const dialog = $('[role="dialog"]');
-    $<HTMLButtonElement>('.inner-last')!.focus();
-    await key(dialog, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    await key(dialog, 'Tab', { shiftKey: true });
-    expect(document.activeElement?.classList.contains('inner-last')).toBe(true);
-    await key(dialog, 'a');
-    // 中の文字を押してフォーカスが外れても、Tab でダイアログの中へ戻る
-    document.body.focus();
-    await key(dialog, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    await key(dialog, 'Escape');
+    const dialog = $('dialog.base-dialog-root')!;
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancel);
+    await flushPromises();
+    // ブラウザに閉じさせず、閉じるアニメーションを出してから消す
+    expect(cancel.defaultPrevented).toBe(true);
     expect(wrapper.props('visible')).toBe(false);
+    await waitLeave();
 
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    await click($('.base-dialog-mask'));
-    expect(wrapper.props('visible')).toBe(false);
-  });
-
-  it('フォーカスがダイアログの外 (トーストなど) にあっても Escape で閉じ、先に処理された Escape では閉じない', async () => {
-    const { wrapper } = await mountDialog();
-    await wrapper.setProps({ visible: true });
-    await flushPromises();
-    const outside = document.createElement('button');
-    document.body.append(outside);
-    outside.focus();
-    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    handled.preventDefault();
-    outside.dispatchEvent(handled);
+    const reopened = $('dialog.base-dialog-root')!;
+    const panel = $('.base-dialog')!;
+    // 中で押して背景で離す (文字の選択など)。click は共通の祖先の <dialog> に届く
+    panel.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushPromises();
     expect(wrapper.props('visible')).toBe(true);
-    await key(outside, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    outside.focus();
-    await key(outside, 'Escape');
+    // 中のクリックでは閉じない
+    await click($('.inner-first'));
+    expect(wrapper.props('visible')).toBe(true);
+    // 背景で押して離す
+    reopened.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
     expect(wrapper.props('visible')).toBe(false);
-    // 閉じた後は document のキー操作を拾わない
-    const onUpdate = vi.fn();
-    await wrapper.setProps({ 'onUpdate:visible': onUpdate });
-    await key(outside, 'Escape');
-    expect(onUpdate).not.toHaveBeenCalled();
   });
 });
 
 describe('ポップアップの位置', () => {
-  it('下に入らなければ基準の上に出し、右にはみ出すなら画面内に収め、スクロールで付いていく', async () => {
-    const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
-    const root = wrapper.get('.base-select').element;
-    let top = 850;
-    vi.spyOn(root, 'getBoundingClientRect').mockImplementation(() => new DOMRect(1000, top, 100, 40));
-    Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
-    Object.defineProperty(root, 'offsetWidth', { configurable: true, value: 100 });
-    const original = {
-      offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!,
-      offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!,
-    };
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 300 });
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 200 });
+  it('基準要素を source にして top layer に出し、位置はアンカー配置の CSS に任せる', async () => {
+    const showPopover = vi.spyOn(HTMLElement.prototype, 'showPopover');
     try {
+      const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
       await wrapper.get('.base-select').trigger('click');
       await flushPromises();
       const panel = $('.base-select-overlay')!;
-      expect(panel.style.transformOrigin).toBe('center bottom');
-      expect(panel.style.top).toBe(`${850 - 200}px`);
-      // 基準の右端に揃えても画面の右端からはみ出すので、画面の右端に揃える
-      expect(panel.style.insetInlineStart).toBe(`${window.innerWidth - 300}px`);
-
-      top = 100;
-      window.dispatchEvent(new Event('scroll'));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      // 基準の高さ (40px) のすぐ下
-      expect(panel.style.top).toBe(`${100 + 40}px`);
-
-      // 中のスクロールでは動かさない
-      panel.dispatchEvent(new Event('scroll'));
-      top = -100;
-      window.dispatchEvent(new Event('resize'));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      await flushPromises();
-      expect($('.base-select-overlay')).toBeNull();
+      expect(panel.getAttribute('popover')).toBe('auto');
+      expect(showPopover).toHaveBeenCalledExactlyOnceWith({ source: wrapper.get('.base-select').element });
+      expect(panel.classList.contains('base-anchored-overlay')).toBe(true);
+      expect(panel.classList.contains('base-anchored-overlay-match-width')).toBe(true);
+      // JS では位置を書き込まない
+      expect(panel.getAttribute('style')).toBeNull();
     } finally {
-      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', original.offsetWidth);
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original.offsetHeight);
+      showPopover.mockRestore();
     }
   });
 
@@ -539,7 +516,6 @@ describe('ポップアップの位置', () => {
     try {
       await wrapper.get('.base-select').trigger('click');
       await flushPromises();
-      expect($('.base-select-overlay')!.style.transformOrigin).toBe('center top');
       // はみ出す分 (272px と隙間) を目指すが、基準がスクロールする領域の上端 (64px) より上へ隠れるほどはスクロールしない
       expect(1040 - window.innerHeight + 2).toBeGreaterThan(300 - 64 - 2);
       expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 300 - 64 - 2 });

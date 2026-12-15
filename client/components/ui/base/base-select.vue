@@ -2,6 +2,7 @@
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 // options はそのまま値として使うか、オブジェクトなら optionLabel / optionValue のキーで表示名と値を取り出す
 const props = withDefaults(
@@ -52,11 +53,7 @@ const hide = () => {
   focusedIndex.value = -1;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
-});
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
 
 const show = () => {
   anchor.value = rootRef.value;
@@ -133,11 +130,12 @@ const handleKeydown = (event: KeyboardEvent) => {
     <div class="base-select-dropdown">
       <BaseIcon :icon="iconChevronDown" />
     </div>
-    <Teleport to="body">
+    <Teleport :to="modalHost">
       <div
         v-if="isOpen"
         ref="overlay"
-        :class="['base-select-overlay', props.panelClass]"
+        popover="auto"
+        :class="['base-select-overlay', 'base-anchored-overlay', 'base-anchored-overlay-match-width', props.panelClass]"
         @click.stop
         @mousedown.prevent
       >
@@ -229,11 +227,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 .base-select-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1200;
-  min-width: 100%;
+  position: fixed;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
