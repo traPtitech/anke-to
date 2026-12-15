@@ -13,6 +13,7 @@ const props = withDefaults(
     placeholder?: string;
     scrollHeight?: number;
     itemSize?: number;
+    ariaLabel?: string;
   }>(),
   { placeholder: undefined, scrollHeight: 320, itemSize: 50 },
 );
@@ -77,6 +78,13 @@ const visibleOptions = computed(() =>
     .map((option, i) => ({ option, index: visibleRange.value.start + i })),
 );
 
+// 描画されている候補だけを指す (スクロールで描画範囲から外れた候補の ID は伝えない)
+const activeDescendant = computed(() => {
+  const index = focusedIndex.value;
+  const { start, end } = visibleRange.value;
+  return isOpen.value && index >= start && index < end ? `${listId}_${index}` : undefined;
+});
+
 const scrollToFocused = () => {
   const scroller = scrollerRef.value;
   if (!scroller || focusedIndex.value < 0) return;
@@ -136,8 +144,11 @@ const handleKeydown = (event: KeyboardEvent) => {
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
-      if (!isOpen.value) show();
-      else focusedIndex.value = Math.min(count - 1, focusedIndex.value + 1);
+      // 閉じているときは開いて先頭の候補に移り、そのまま Enter で選べるようにする
+      if (!isOpen.value) {
+        show();
+        if (count > 0) focusedIndex.value = 0;
+      } else focusedIndex.value = Math.min(count - 1, focusedIndex.value + 1);
       return;
     case 'ArrowUp':
       event.preventDefault();
@@ -193,6 +204,8 @@ const handleScroll = (event: Event) => {
         aria-haspopup="listbox"
         :aria-expanded="isOpen"
         :aria-controls="listId"
+        :aria-label="props.ariaLabel ?? props.placeholder"
+        :aria-activedescendant="activeDescendant"
         @focus="isFocused = true"
         @blur="isFocused = false"
         @keydown="handleKeydown"
@@ -263,6 +276,7 @@ const handleScroll = (event: Event) => {
               role="listbox"
               aria-multiselectable="true"
               :style="{ transform: `translate3d(0px, ${visibleRange.start * props.itemSize}px, 0px)` }"
+              @mousedown.prevent
             >
               <li
                 v-for="{ option, index } in visibleOptions"
@@ -346,9 +360,12 @@ const handleScroll = (event: Event) => {
 .base-multiselect-label-container {
   display: flex;
   flex: 1 1 auto;
-  align-items: center;
-  max-height: 40px;
-  overflow: hidden;
+  /* 入りきらないときは上端から並べ、先頭の行までスクロールで届くようにする */
+  align-items: safe center;
+  min-width: 0;
+  /* 選んだものが多いときは折り返して数行分まで見せ、残りはスクロールで見せる (すべてを確かめて外せるように) */
+  max-height: 7.5rem;
+  overflow-y: auto;
   cursor: pointer;
 }
 
@@ -370,7 +387,10 @@ const handleScroll = (event: Event) => {
 }
 
 .base-multiselect-label:has(.base-chip) {
+  flex-wrap: wrap;
+  max-height: none;
   padding: calc(0.625rem / 2) calc(0.75rem / 2);
+  white-space: normal;
 }
 
 .base-chip {

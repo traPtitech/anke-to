@@ -264,7 +264,8 @@ export const getValidationErrors = (state: QuestionnaireFormSettings): Error[] =
     state.questions.some(
       (q) =>
         (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') &&
-        new Set(q.options).size !== q.options.length,
+        // 質問カードの表示と同じく、前後の空白を除いて比べる
+        new Set(q.options.map((o) => o.trim())).size !== q.options.length,
     )
   ) {
     errors.push({ message: '選択肢が重複している質問があります' });

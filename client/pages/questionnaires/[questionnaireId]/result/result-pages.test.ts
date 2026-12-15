@@ -136,3 +136,10 @@ it('個別回答の取得失敗は「見つからない」と区別し、再試�
 
   expect(wrapper.text()).toContain('一人目の回答');
 });
+
+it.each(['0100', '1e0', '+1', '1.0'])('数値として書き方の違う回答 ID (%s) は見つからない扱いにする', async (id) => {
+  params.responseId = id;
+  await mount(ResponsePage);
+  expect(wrapper.text()).toContain('回答が見つかりません');
+  expect(wrapper.text()).not.toContain('一人目の回答');
+});

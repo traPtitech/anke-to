@@ -1,10 +1,11 @@
 <script lang="ts" setup>
 import BaseToggleSwitch from '~/components/ui/base/base-toggle-switch.vue';
+import { canViewResults } from '~/models/questionnaire';
 import { findLatestDraft } from '~/models/response';
 import ButtonLink from '~/components/ui/button-link.vue';
 import { useGetMyRemindStatus, useMe } from '~/composables/type-fetch/anke-to/client';
 import { useQuestionnaireActions } from './action';
-import type { QuestionnaireDetail, ResShareType } from './type';
+import type { QuestionnaireDetail } from './type';
 
 const props = defineProps<{
   detail: QuestionnaireDetail;
@@ -29,22 +30,25 @@ const canRespond = computed(
     (props.detail.is_duplicate_answer_allowed || !hasSubmittedResponse.value),
 );
 
-const canViewResult = computed(() => {
-  const isAdmin = props.detail.admins.includes(me.value?.name ?? '');
+// 一覧のメニューと同じ判定にする (未公開のうちは結果を見せない)
+const canViewResult = computed(() =>
+  canViewResults({
+    is_published: props.detail.is_published,
+    response_viewable_by: props.detail.response_viewable_by,
+    is_administrated_by_me: props.detail.admins.includes(me.value?.name ?? ''),
+    has_my_response: hasSubmittedResponse.value,
+  }),
+);
 
-  const canViewResultMatrix: Record<ResShareType, boolean> = {
-    anyone: true,
-    respondents: hasSubmittedResponse.value || isAdmin,
-    admins: isAdmin,
-  };
-
-  return canViewResultMatrix[props.detail.response_viewable_by];
-});
-
-const isRemindEnabled = computed(() => myRemindStatus.value?.is_remind_enabled ?? false);
+// 押した直後から表示を切り替え、続けて押されても取りこぼさないよう送信は押された順に1つずつ行う。
+// 送り終わったらサーバーの値 (取り直した値) の表示に戻す
+const pendingRemind = ref<boolean | null>(null);
+const isRemindEnabled = computed(() => pendingRemind.value ?? myRemindStatus.value?.is_remind_enabled ?? false);
 
 const remindSwitchId = computed(() => `questionnaire-remind-switch-${props.detail.questionnaire_id}`);
 
+let remindQueue: Promise<void> = Promise.resolve();
+let latestRemindRequest = 0;
 const handleRemindSwitchUpdate = (nextValue: boolean | undefined) => {
   const isEnabled = nextValue ?? false;
 
@@ -52,12 +56,15 @@ const handleRemindSwitchUpdate = (nextValue: boolean | undefined) => {
     return;
   }
 
-  if (isEnabled) {
-    void actionRespondLater(props.detail.questionnaire_id);
-    return;
-  }
-
-  void actionNotRespond(props.detail.questionnaire_id);
+  pendingRemind.value = isEnabled;
+  const request = ++latestRemindRequest;
+  const questionnaireId = props.detail.questionnaire_id;
+  // 各操作は失敗をトーストで知らせて reject しないので、1つが失敗しても後の送信は続く
+  remindQueue = remindQueue
+    .then(() => (isEnabled ? actionRespondLater(questionnaireId) : actionNotRespond(questionnaireId)))
+    .finally(() => {
+      if (request === latestRemindRequest) pendingRemind.value = null;
+    });
 };
 </script>
 

@@ -19,10 +19,25 @@ const props = withDefaults(
 const emit = defineEmits<{
   select: [key: string];
 }>();
+
+// 横にスクロールする行では、選ばれているもの (URL から開いたときなど) が見える位置まで横に動かす
+const rowRef = useTemplateRef<HTMLElement>('row');
+const revealSelected = () => {
+  const row = rowRef.value;
+  const active = row?.querySelector<HTMLElement>('.chip-button.active');
+  if (props.wrap || !row || !active) return;
+  const left = active.offsetLeft - row.offsetLeft;
+  if (left < row.scrollLeft) row.scrollLeft = left;
+  else if (left + active.offsetWidth > row.scrollLeft + row.clientWidth)
+    row.scrollLeft = left + active.offsetWidth - row.clientWidth;
+};
+// 件数が読み込まれると幅が変わるので、項目が変わったときも合わせ直す
+watch([() => props.selectedKey, () => props.items], revealSelected, { flush: 'post' });
+onMounted(revealSelected);
 </script>
 
 <template>
-  <div class="chip-row" :class="{ nowrap: !props.wrap }">
+  <div ref="row" class="chip-row" :class="{ nowrap: !props.wrap }">
     <button
       v-for="item in props.items"
       :key="item.key"

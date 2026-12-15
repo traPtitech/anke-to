@@ -159,12 +159,13 @@ const dueMinute = computed({
       v-model="responseDueDateTimeInput"
       :min-date="minSelectableDueDate"
       :invalid="isResponseDueDateTimeInvalidForDate"
+      aria-label="回答期限の日時"
     >
       <template #footer>
         <div class="custom-time-picker">
-          <BaseInputNumber v-model="dueHour" :step="1" show-buttons />
+          <BaseInputNumber v-model="dueHour" :step="1" show-buttons aria-label="時" />
           <span class="time-colon">:</span>
-          <BaseInputNumber v-model="dueMinute" :step="1" show-buttons />
+          <BaseInputNumber v-model="dueMinute" :step="1" show-buttons aria-label="分" />
         </div>
       </template>
     </BaseDatePicker>

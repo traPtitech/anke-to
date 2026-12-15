@@ -4,7 +4,14 @@ import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, ref } from 'vue';
 import { moveInArray } from '~/utils/array';
 import { useChoiceGroupFromControl } from './form-control-element/choice-group';
-import { addQuestion, checkValidity, copyQuestion, removeQuestion, useStoreNewQuestionnaireForm } from './store';
+import {
+  addQuestion,
+  checkValidity,
+  copyQuestion,
+  getValidationErrors,
+  removeQuestion,
+  useStoreNewQuestionnaireForm,
+} from './store';
 import { convertToBody } from './converter';
 
 beforeEach(() => {
@@ -71,4 +78,18 @@ it('自由記述の上限はAPIが受け取れる正の32ビット整数に限�
   expect(checkValidity(store.state).ok).toBe(false);
   q.max_length = 1.5;
   expect(checkValidity(store.state).ok).toBe(false);
+});
+
+it('前後の空白だけが違う選択肢も重複として扱い、送信できないようにする', () => {
+  const store = useStoreNewQuestionnaireForm();
+  store.reset('alice');
+  const state = store.state;
+  state.title = 'タイトル';
+  state.description = '説明';
+  const id = addQuestion(state, 'MultipleChoice');
+  const q = state.questions.find((question) => question.question_id === id);
+  if (q?.question_type !== 'MultipleChoice') throw new Error('選択式の設問がありません');
+  q.title = '質問';
+  q.options = ['選択肢A', ' 選択肢A '];
+  expect(getValidationErrors(state).map((error) => error.message)).toContain('選択肢が重複している質問があります');
 });

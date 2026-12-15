@@ -9,6 +9,7 @@ import { useAnchoredOverlay } from './use-anchored-overlay';
 const props = defineProps<{
   minDate?: Date;
   invalid?: boolean;
+  ariaLabel?: string;
 }>();
 
 defineSlots<{ footer(): unknown }>();
@@ -60,6 +61,20 @@ const weeks = computed(() => {
   );
 });
 
+// Tab で止まる日は 1つだけにし (ほかの日へは矢印で移る)、Tab 一回で時刻の入力欄へ進めるようにする。
+// 最後にフォーカスした日、選択中の日、その月で最初に選べる日の順に選ぶ
+const lastFocusedTime = ref<number | null>(null);
+const tabStopTime = computed(() => {
+  const days = weeks.value.flat().filter((day) => day.selectable);
+  const stop =
+    days.find((day) => day.date.getTime() === lastFocusedTime.value) ?? days.find((day) => day.selected) ?? days[0];
+  return stop?.date.getTime();
+});
+const dayTabIndex = (day: Day) => {
+  if (!day.selectable) return undefined;
+  return day.date.getTime() === tabStopTime.value ? 0 : -1;
+};
+
 const moveMonth = (delta: number) => {
   const next = new Date(viewYear.value, viewMonth.value + delta, 1);
   viewYear.value = next.getFullYear();
@@ -94,10 +109,13 @@ const inputRef = useTemplateRef<HTMLInputElement>('input');
 let reopenOnFocus = true;
 
 const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLElement>('.base-datepicker-day') ?? [])];
+const isSelectableDay = (day: HTMLElement) => day.getAttribute('aria-disabled') !== 'true';
 const focusDayIn = async () => {
+  lastFocusedTime.value = null;
   await nextTick();
-  const days = dayElements().filter((day) => day.tabIndex >= 0);
-  (days.find((day) => day.classList.contains('base-datepicker-day-selected')) ?? days[0])?.focus();
+  dayElements()
+    .find((day) => day.tabIndex === 0)
+    ?.focus();
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -135,7 +153,7 @@ const handlePanelKeydown = (event: KeyboardEvent) => {
   event.preventDefault();
   for (let next = index + step; next >= 0 && next < days.length; next += step) {
     const day = days[next];
-    if (day && day.tabIndex >= 0) {
+    if (day && isSelectableDay(day)) {
       day.focus();
       return;
     }
@@ -176,6 +194,7 @@ const handleFocus = () => {
       :value="formatDateTime(model)"
       role="combobox"
       aria-haspopup="dialog"
+      :aria-label="props.ariaLabel"
       :aria-expanded="isOpen"
       :aria-controls="panelId"
       :aria-invalid="props.invalid ? 'true' : 'false'"
@@ -252,10 +271,11 @@ const handleFocus = () => {
                         'base-datepicker-day',
                         { 'base-datepicker-day-selected': day.selected, 'base-disabled': !day.selectable },
                       ]"
-                      :tabindex="day.selectable ? 0 : undefined"
+                      :tabindex="dayTabIndex(day)"
                       :aria-selected="day.selected"
                       :aria-disabled="!day.selectable"
                       @click="selectDay(day)"
+                      @focus="lastFocusedTime = day.date.getTime()"
                       @keydown.enter.prevent="selectDay(day)"
                     >
                       {{ day.date.getDate() }}

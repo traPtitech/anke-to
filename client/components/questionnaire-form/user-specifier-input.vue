@@ -5,6 +5,8 @@ import type { UserSpecifier } from './type';
 
 const props = defineProps<{
   allowAllMentionGroup?: boolean;
+  /** 「対象者」など、選ぶ欄の名前。読み上げで対象者と管理者の欄を区別できるようにする */
+  label: string;
 }>();
 
 const userSpecifier = defineModel<UserSpecifier>({ required: true });
@@ -32,6 +34,7 @@ const groupIds = computed(() =>
       v-model="userSpecifier.users"
       :options="userIds ?? []"
       placeholder="ユーザーを選択"
+      :aria-label="`${props.label}のユーザー`"
       class="multi-select-input"
     >
       <template #option="{ option }">
@@ -45,6 +48,7 @@ const groupIds = computed(() =>
       v-model="userSpecifier.groups"
       :options="groupIds ?? []"
       placeholder="グループを選択"
+      :aria-label="`${props.label}のグループ`"
       class="multi-select-input"
     />
   </div>

@@ -361,6 +361,10 @@ export const responseHandlers = [
     if (responseIndex === -1) {
       return HttpResponse.json({ message: 'Response not found' }, { status: 404 });
     }
+    // サーバーと同じく、回答者本人にしか編集・削除を許さない
+    if (responsesData[responseIndex].respondent !== myUserId) {
+      return HttpResponse.json({ message: 'Forbidden' }, { status: 403 });
+    }
 
     const mergedQuestionIds = [
       ...new Set([
@@ -397,6 +401,10 @@ export const responseHandlers = [
     if (responseIndex === -1) {
       return HttpResponse.json({ message: 'Response not found' }, { status: 404 });
     }
+    // サーバーと同じく、回答者本人にしか編集・削除を許さない
+    if (responsesData[responseIndex].respondent !== myUserId) {
+      return HttpResponse.json({ message: 'Forbidden' }, { status: 403 });
+    }
 
     const response = responsesData[responseIndex];
     responsesData.splice(responseIndex, 1);
@@ -421,7 +429,8 @@ export const responseHandlers = [
     const sort = new URL(req.request.url).searchParams.get('sort') ?? 'submitted_at';
     const onlyMyResponse = new URL(req.request.url).searchParams.get('onlyMyResponse') === 'true';
     const isDraftRaw = new URL(req.request.url).searchParams.get('isDraft');
-    const isDraft = isDraftRaw === 'true' ? true : isDraftRaw === 'false' ? false : undefined;
+    // サーバーと同じく、自分の回答に絞らないときは既定で提出済みだけを返す
+    const isDraft = isDraftRaw === 'true' ? true : isDraftRaw === 'false' || !onlyMyResponse ? false : undefined;
 
     const questionnaire = questionnairesData.find((q) => q.questionnaire_id === Number(id));
     if (!questionnaire) {

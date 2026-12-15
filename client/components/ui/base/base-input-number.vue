@@ -54,8 +54,12 @@ watch(model, (value) => {
 const allowedPattern = computed(() => (props.maxFractionDigits > 0 ? /[^\d.,-]/g : /[^\d,-]/g));
 
 // 入力欄の文字列を数値として v-model に反映する
+// 日本語入力で打った全角の数字・記号は半角にそろえる
+const toHalfWidth = (value: string) =>
+  value.replace(/[０-９．，]/g, (char) => String.fromCharCode(char.charCodeAt(0) - 0xfee0)).replace(/[－−ー]/g, '-');
+
 const commit = (input: HTMLInputElement) => {
-  const sanitized = input.value.replace(allowedPattern.value, '');
+  const sanitized = toHalfWidth(input.value).replace(allowedPattern.value, '');
   if (sanitized !== input.value) input.value = sanitized;
   text.value = sanitized;
   const parsed = parse(sanitized);
@@ -63,6 +67,8 @@ const commit = (input: HTMLInputElement) => {
 };
 
 const handleInput = (event: Event) => {
+  // 変換中に書き換えると入力が壊れるので、確定 (compositionend) を待つ
+  if (event instanceof InputEvent && event.isComposing) return;
   if (event.currentTarget instanceof HTMLInputElement) commit(event.currentTarget);
 };
 
@@ -122,6 +128,7 @@ const inputAttrs = computed(() => {
       :aria-valuenow="model ?? undefined"
       :aria-invalid="props.invalid ? 'true' : undefined"
       @input="handleInput"
+      @compositionend="handleInput"
       @focus="isFocused = true"
       @blur="handleBlur"
       @keydown="handleKeydown"
@@ -155,10 +162,13 @@ const inputAttrs = computed(() => {
 .base-inputnumber {
   position: relative;
   display: inline-flex;
+  /* 狭い列に置かれたとき、入力欄の既定の幅で列を押し広げない */
+  min-width: 0;
 }
 
 .base-inputnumber-input {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .base-inputnumber-button {

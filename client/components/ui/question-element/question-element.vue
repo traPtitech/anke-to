@@ -68,13 +68,15 @@ const clearAnswer = () => {
     container.value?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
   }
 };
+const titleId = useId();
 </script>
 
 <template>
-  <div ref="container" class="question-element-container">
+  <!-- 中の入力欄や選択肢が、どの質問に属するかを支援技術に伝える -->
+  <div ref="container" class="question-element-container" role="group" :aria-labelledby="titleId">
     <div class="question-element-header">
       <p class="question-element-title">
-        <span class="question-element-title-main">
+        <span :id="titleId" class="question-element-title-main">
           {{ question.title }}
         </span>
         <span v-if="question.is_required" class="question-element-required-chip">必須</span>

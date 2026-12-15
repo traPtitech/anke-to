@@ -100,10 +100,33 @@ export const useAnchoredOverlay = (
     frame = 0;
   };
 
+  // 上下どちらにも入りきらず下に出したときは、パネルの下端が見えるところまで基準要素を含む領域をスクロールする
+  // (基準要素がスクロールする領域の上端より上へ隠れない範囲で。スクロールすればパネルも付いてくる)
+  const revealBelow = () => {
+    const panel = overlay.value;
+    const target = anchor.value;
+    if (!panel || !target) return;
+    const overflow = panel.getBoundingClientRect().bottom - window.innerHeight;
+    if (overflow <= 0) return;
+    const scrollBy = (scroller: Element | Window, visibleTop: number) => {
+      const amount = Math.min(overflow + GUTTER, target.getBoundingClientRect().top - visibleTop - GUTTER);
+      if (amount > 0) scroller.scrollBy({ top: amount });
+    };
+    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
+      const { overflowY } = getComputedStyle(parent);
+      if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+        scrollBy(parent, Math.max(0, parent.getBoundingClientRect().top));
+        return;
+      }
+    }
+    scrollBy(window, 0);
+  };
+
   watch(isOpen, async (open) => {
     if (open) {
       await nextTick();
       position();
+      revealBelow();
       bind();
     } else {
       unbind();

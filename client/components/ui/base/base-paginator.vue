@@ -195,4 +195,29 @@ const changePage = (page: number) => {
   gap: 0.25rem;
   align-items: center;
 }
+
+/* 狭い画面でもページ送りを1行に収める */
+@media (max-width: 560px) {
+  .base-paginator {
+    padding-inline: 0;
+  }
+
+  .base-paginator-page,
+  .base-paginator-next,
+  .base-paginator-last,
+  .base-paginator-first,
+  .base-paginator-prev {
+    min-width: 2.25rem;
+  }
+}
+
+@media (max-width: 360px) {
+  .base-paginator-page,
+  .base-paginator-next,
+  .base-paginator-last,
+  .base-paginator-first,
+  .base-paginator-prev {
+    min-width: 2rem;
+  }
+}
 </style>

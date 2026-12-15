@@ -9,6 +9,7 @@ type Item = {
 const props = defineProps<{
   options: Item[];
   placeholder?: string;
+  ariaLabel?: string;
 }>();
 
 const items = defineModel<string[]>({ required: true });
@@ -17,9 +18,9 @@ const items = defineModel<string[]>({ required: true });
 <template>
   <BaseMultiSelect
     v-model="items"
-    class="stable-height-multi-select"
     :options="props.options"
     :placeholder="props.placeholder"
+    :aria-label="props.ariaLabel"
     :scroll-height="320"
     :item-size="50"
   >
