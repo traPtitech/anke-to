@@ -133,6 +133,22 @@ it.each([
   expect(lastToast()).toMatchObject({ severity: 'success', summary });
 });
 
+it('リマインドを素早く続けて切り替えても、押した順に送って最後の状態にそろえる', async () => {
+  remindStatus.value = { is_remind_enabled: false };
+  const view = await mountDetail();
+  const toggle = view.get<HTMLInputElement>('input[role="switch"]');
+  await toggle.trigger('change');
+  // 送信の完了を待たずにもう一度押す
+  expect(toggle.element.checked).toBe(true);
+  await toggle.trigger('change');
+  expect(toggle.element.checked).toBe(false);
+  await flushPromises();
+  expect(api.remind.mock.calls).toEqual([
+    [10, { is_remind_enabled: true }],
+    [10, { is_remind_enabled: false }],
+  ]);
+});
+
 it('リマインドの更新に失敗したら知らせる', async () => {
   api.remind.mockRejectedValue(new Error('500'));
   const view = await mountDetail();
@@ -166,3 +182,15 @@ it('複製は自分だけを管理者にした未公開の下書きを作って�
   expect(state.questions[0].question_id).not.toBe(1);
   expect(lastToast()).toMatchObject({ summary: 'アンケートを複製しました。' });
 });
+
+it.each([
+  { is_published: true, disabled: undefined },
+  { is_published: false, disabled: 'true' },
+])(
+  '結果を見るは一覧のメニューと同じく、未公開のうちは選べない (公開: $is_published)',
+  async ({ is_published, disabled }) => {
+    const view = await mountDetail({ is_published, response_viewable_by: 'anyone' });
+    const link = view.findAll('a').find((a) => a.text().includes('結果を見る'));
+    expect(link?.attributes('aria-disabled')).toBe(disabled);
+  },
+);

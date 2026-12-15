@@ -2,6 +2,8 @@
 const props = defineProps<{
   inputId?: string;
   disabled?: boolean;
+  ariaLabel?: string;
+  ariaLabelledby?: string;
 }>();
 
 const model = defineModel<boolean>({ default: false });
@@ -18,6 +20,8 @@ const model = defineModel<boolean>({ default: false });
       :checked="model"
       :disabled="props.disabled"
       :aria-checked="model"
+      :aria-label="props.ariaLabel"
+      :aria-labelledby="props.ariaLabelledby"
       @change="model = !model"
     />
     <div class="base-toggleswitch-slider">

@@ -119,6 +119,8 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
               outlined
               icon-only
               class="delete-choice-button"
+              aria-label="この選択肢を削除"
+              title="この選択肢を削除"
               @click="removeOption(index)"
             >
               <Icon size="24px" name="mdi:trash-can-outline" />

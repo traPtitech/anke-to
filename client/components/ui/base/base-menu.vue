@@ -16,6 +16,7 @@ const hide = (restoreFocus = false) => {
   if (!isOpen.value) return;
   isOpen.value = false;
   focusedIndex.value = -1;
+  anchor.value?.setAttribute('aria-expanded', 'false');
   if (restoreFocus) anchor.value?.focus();
 };
 
@@ -32,6 +33,9 @@ const toggle = (event: Event) => {
   }
   if (!(event.currentTarget instanceof HTMLElement)) return;
   anchor.value = event.currentTarget;
+  // 開閉の状態を、押されたボタンから支援技術に伝える
+  anchor.value.setAttribute('aria-haspopup', 'menu');
+  anchor.value.setAttribute('aria-expanded', 'true');
   isOpen.value = true;
   void nextTick(() => listRef.value?.focus({ preventScroll: true }));
 };
@@ -68,7 +72,8 @@ const handleKeydown = (event: KeyboardEvent) => {
     event.preventDefault();
     hide(true);
   } else if (event.key === 'Tab') {
-    hide();
+    // 元のボタンへ戻してから既定の Tab を続けさせ、ボタンの次 (Shift なら前) の要素へ進める
+    hide(true);
   }
 };
 </script>

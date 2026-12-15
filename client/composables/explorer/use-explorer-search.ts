@@ -11,7 +11,13 @@ export const useExplorerSearch = (apply: (value: string) => void) => {
     cancel();
     text.value = value;
   });
-  onBeforeUnmount(cancel);
+  // 入力の直後にカードなどで別のページへ移り始めたら、遅れて届く検索で移動を上書きしない
+  // (ページの読み込みが遅いと、移動が終わる前に検索の待ち時間が過ぎる)
+  const removeGuard = useRouter().beforeEach(() => cancel());
+  onBeforeUnmount(() => {
+    cancel();
+    removeGuard();
+  });
 
   return computed({
     get: () => text.value,

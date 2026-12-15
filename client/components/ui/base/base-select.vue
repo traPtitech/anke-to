@@ -12,6 +12,8 @@ const props = withDefaults(
     placeholder?: string;
     scrollHeight?: string;
     panelClass?: string;
+    ariaLabel?: string;
+    ariaLabelledby?: string;
   }>(),
   {
     optionLabel: undefined,
@@ -42,6 +44,8 @@ const rootRef = useTemplateRef<HTMLElement>('root');
 const labelRef = useTemplateRef<HTMLElement>('label');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const listId = useId();
+// 名前は見出しなどのラベル (aria-labelledby / aria-label) から付ける。選んだ値は中身の文字として読まれるので、
+// ラベルが無いときだけ代わりに使う
 
 const hide = () => {
   isOpen.value = false;
@@ -114,7 +118,8 @@ const handleKeydown = (event: KeyboardEvent) => {
       :class="['base-select-label', { 'base-placeholder': selectedLabel === undefined }]"
       tabindex="0"
       role="combobox"
-      :aria-label="selectedLabel ?? props.placeholder"
+      :aria-label="props.ariaLabelledby ? undefined : (props.ariaLabel ?? props.placeholder ?? selectedLabel)"
+      :aria-labelledby="props.ariaLabelledby"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
       :aria-controls="listId"

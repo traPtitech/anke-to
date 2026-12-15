@@ -28,7 +28,12 @@ const handleFocus = (event: FocusEvent, value: number) => {
 </script>
 
 <template>
-  <div ref="root" :class="['base-rating', { 'base-invalid': props.invalid }]" :aria-required="props.required">
+  <div
+    ref="root"
+    :class="['base-rating', { 'base-invalid': props.invalid }]"
+    role="radiogroup"
+    :aria-required="props.required"
+  >
     <div
       v-for="value in props.stars"
       :key="value"

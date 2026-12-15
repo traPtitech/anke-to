@@ -82,12 +82,12 @@ const isAnonymousId = useId();
       <div class="form-element">
         <p class="form-label">対象者</p>
         <small>未回答の対象者は自動でリマインドされます</small>
-        <UserSpecifierInput v-model="state.target" allow-all-mention-group />
+        <UserSpecifierInput v-model="state.target" label="対象者" allow-all-mention-group />
       </div>
       <div class="form-element">
         <p class="form-label">管理者</p>
         <small>管理者はアンケートを編集できます</small>
-        <UserSpecifierInput v-model="state.admin" />
+        <UserSpecifierInput v-model="state.admin" label="管理者" />
         <div class="invalid-message-slot">
           <small v-if="showAdminRequiredError" class="invalid-message" role="alert">
             <Icon name="mdi:alert-circle" size="20px" />

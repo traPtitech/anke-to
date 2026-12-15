@@ -171,6 +171,17 @@ const administrationScopeOptions = [
   font-weight: 500;
 }
 
+/* 語の途中で折り返さない (入りきらないときは空白の位置で折り返す) */
+:deep(.filter-select .base-togglebutton-content) {
+  word-break: keep-all;
+}
+
+@media screen and (max-width: 560px) {
+  :deep(.filter-select .base-togglebutton-content) {
+    padding-inline: 10px;
+  }
+}
+
 @media screen and (max-width: 900px) {
   .mobile-search-field {
     display: block;

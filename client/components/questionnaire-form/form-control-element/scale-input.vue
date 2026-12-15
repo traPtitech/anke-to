@@ -14,6 +14,7 @@ const question = defineModel<QuestionSettingsScale>({
       <BaseSelect
         v-model="question.min_value"
         placeholder="最小値"
+        aria-label="目盛りの最小値"
         :options="[0, 1]"
         class="scale-input-Select"
         scroll-height="320px"
@@ -25,6 +26,7 @@ const question = defineModel<QuestionSettingsScale>({
       <BaseSelect
         v-model="question.max_value"
         placeholder="最大値"
+        aria-label="目盛りの最大値"
         :options="[2, 3, 4, 5, 6, 7, 8, 9, 10]"
         scroll-height="320px"
       />

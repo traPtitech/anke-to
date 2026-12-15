@@ -9,6 +9,7 @@ import { useAnchoredOverlay } from './use-anchored-overlay';
 const props = defineProps<{
   minDate?: Date;
   invalid?: boolean;
+  ariaLabel?: string;
 }>();
 
 defineSlots<{ footer(): unknown }>();
@@ -193,6 +194,7 @@ const handleFocus = () => {
       :value="formatDateTime(model)"
       role="combobox"
       aria-haspopup="dialog"
+      :aria-label="props.ariaLabel"
       :aria-expanded="isOpen"
       :aria-controls="panelId"
       :aria-invalid="props.invalid ? 'true' : 'false'"

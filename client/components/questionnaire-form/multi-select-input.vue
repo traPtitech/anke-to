@@ -9,6 +9,7 @@ type Item = {
 const props = defineProps<{
   options: Item[];
   placeholder?: string;
+  ariaLabel?: string;
 }>();
 
 const items = defineModel<string[]>({ required: true });
@@ -19,6 +20,7 @@ const items = defineModel<string[]>({ required: true });
     v-model="items"
     :options="props.options"
     :placeholder="props.placeholder"
+    :aria-label="props.ariaLabel"
     :scroll-height="320"
     :item-size="50"
   >

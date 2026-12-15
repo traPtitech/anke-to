@@ -13,6 +13,7 @@ const props = withDefaults(
     placeholder?: string;
     scrollHeight?: number;
     itemSize?: number;
+    ariaLabel?: string;
   }>(),
   { placeholder: undefined, scrollHeight: 320, itemSize: 50 },
 );
@@ -196,6 +197,8 @@ const handleScroll = (event: Event) => {
         aria-haspopup="listbox"
         :aria-expanded="isOpen"
         :aria-controls="listId"
+        :aria-label="props.ariaLabel ?? props.placeholder"
+        :aria-activedescendant="isOpen && focusedIndex >= 0 ? `${listId}_${focusedIndex}` : undefined"
         @focus="isFocused = true"
         @blur="isFocused = false"
         @keydown="handleKeydown"
@@ -265,8 +268,8 @@ const handleScroll = (event: Event) => {
               class="base-multiselect-list base-virtualscroller-content"
               role="listbox"
               aria-multiselectable="true"
-              @mousedown.prevent
               :style="{ transform: `translate3d(0px, ${visibleRange.start * props.itemSize}px, 0px)` }"
+              @mousedown.prevent
             >
               <li
                 v-for="{ option, index } in visibleOptions"

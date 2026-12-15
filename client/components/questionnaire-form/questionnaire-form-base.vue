@@ -42,7 +42,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
             <div class="question-card-number">{{ i + 1 }} 問目</div>
             <div class="question-card-required-switch">
               <label>必須</label>
-              <BaseToggleSwitch v-model="question.is_required" />
+              <BaseToggleSwitch v-model="question.is_required" :aria-label="`${i + 1} 問目を必須にする`" />
             </div>
             <div class="question-card-body">
               <div class="question-side-buttons">

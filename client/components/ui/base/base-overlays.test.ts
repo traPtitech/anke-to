@@ -274,8 +274,16 @@ describe('BaseMenu', () => {
     expect($('.base-menu')).toBeNull();
     expect(document.activeElement).toBe(trigger);
     await open();
-    await key($('.base-menu-list'), 'Tab');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    // Tab で閉じたらボタンへ戻し、そこから既定の Tab で次の要素へ進める (body に落とさない)
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    $('.base-menu-list')!.dispatchEvent(tab);
+    await flushPromises();
+    expect(tab.defaultPrevented).toBe(false);
     expect($('.base-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
   });
 });
 
@@ -505,7 +513,7 @@ describe('ポップアップの位置', () => {
     Object.defineProperty(scroller, 'scrollHeight', { value: 3000 });
     Object.defineProperty(scroller, 'clientHeight', { value: 768 });
     const scrollBy = vi.fn();
-    scroller.scrollBy = scrollBy as typeof scroller.scrollBy;
+    Object.defineProperty(scroller, 'scrollBy', { value: scrollBy });
     document.body.append(scroller);
     const wrapper = await mountSuspended(BaseSelect, {
       attachTo: scroller,

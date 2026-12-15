@@ -163,9 +163,9 @@ const handleScroll = (event: Event) => {
 <style>
 .base-datatable-column-title {
   font-weight: 700;
+  vertical-align: middle;
   /* 狭い画面で見出しが1〜2文字ずつ折り返さないよう、語の途中では折り返さない (「・」などの区切りでは折り返す) */
   word-break: keep-all;
-  vertical-align: middle;
 }
 
 .base-datatable {

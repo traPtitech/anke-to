@@ -246,3 +246,15 @@
 svg.iconify {
   flex-shrink: 0;
 }
+
+/* 動きを減らす設定の人には、開閉などのアニメーションを実質なくす (終わりのイベントは発生させる) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

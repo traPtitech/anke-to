@@ -102,6 +102,8 @@ const handleCopyRespondents = async () => {
           <BaseButton
             v-if="!props.questionnaire.is_anonymous && respondents.length > 0"
             class="copy-mentions-trigger"
+            aria-label="回答済みのユーザーへのメンションをコピー"
+            title="回答済みのユーザーへのメンションをコピー"
             severity="secondary"
             outlined
             @click="handleCopyRespondents"
@@ -124,6 +126,8 @@ const handleCopyRespondents = async () => {
           <BaseButton
             v-if="nonAnsweredTargets.length > 0"
             class="copy-mentions-trigger"
+            aria-label="未回答のユーザーへのメンションをコピー"
+            title="未回答のユーザーへのメンションをコピー"
             severity="secondary"
             outlined
             @click="handleCopyMentions"

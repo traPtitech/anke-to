@@ -69,6 +69,9 @@ const handleDownloadExportText = () => {
     format: exportFormat.value,
   });
 };
+
+const exportTargetLabelId = useId();
+const exportFormatLabelId = useId();
 </script>
 
 <template>
@@ -81,27 +84,29 @@ const handleDownloadExportText = () => {
     <BaseDialog v-model:visible="isExportDialogVisible" header="出力" :style="{ width: 'min(840px, 96vw)' }">
       <div class="export-dialog-content">
         <div class="export-option-grid">
-          <label class="export-option-label">
-            <span>出力対象</span>
+          <div class="export-option-label">
+            <span :id="exportTargetLabelId">出力対象</span>
             <BaseSelect
               v-model="exportTarget"
               :options="exportTargetOptions"
               option-label="label"
               option-value="value"
               class="export-select"
+              :aria-labelledby="exportTargetLabelId"
             />
-          </label>
+          </div>
 
-          <label class="export-option-label">
-            <span>出力形式</span>
+          <div class="export-option-label">
+            <span :id="exportFormatLabelId">出力形式</span>
             <BaseSelect
               v-model="exportFormat"
               :options="exportFormatOptions"
               option-label="label"
               option-value="value"
               class="export-select"
+              :aria-labelledby="exportFormatLabelId"
             />
-          </label>
+          </div>
         </div>
 
         <label class="export-option-label">
