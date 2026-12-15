@@ -19,6 +19,6 @@ withDefaults(
 <style lang="scss" scoped>
 .answer-empty {
   font-size: 14px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 </style>

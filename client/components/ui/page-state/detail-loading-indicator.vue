@@ -35,9 +35,9 @@ const loadingText = computed(() => {
   min-height: 260px;
   margin: 0 auto;
   padding: 36px 20px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 6px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .detail-loading-indicator.questionnaire {
@@ -54,13 +54,13 @@ const loadingText = computed(() => {
 }
 
 .detail-loading-spinner :deep(.p-progressspinner-circle) {
-  stroke: var(--p-primary-500);
+  stroke: var(--app-primary-500);
 }
 
 .loading-text {
   margin: 0;
   font-size: 14px;
-  color: var(--p-text-secondary);
+  color: inherit;
   font-weight: 500;
 }
 

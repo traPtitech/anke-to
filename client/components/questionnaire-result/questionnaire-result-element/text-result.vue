@@ -51,9 +51,9 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  background-color: var(--p-surface-50);
-  border-left: 3px solid var(--p-primary-color);
-  border-radius: var(--p-border-radius-sm);
+  background-color: var(--app-surface-50);
+  border-left: 3px solid var(--app-primary-500);
+  border-radius: var(--app-radius-sm);
 }
 
 .text-result-element-with-user {
@@ -75,6 +75,6 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 }
 
 .text-result-element-user :deep(.ui-chip) {
-  background-color: var(--p-surface-200);
+  background-color: var(--app-surface-200);
 }
 </style>

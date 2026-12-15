@@ -163,9 +163,9 @@ const {
 }
 
 .filter-shell {
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background-color: var(--app-surface-0);
   overflow: visible;
 }
 

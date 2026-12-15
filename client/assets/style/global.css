@@ -3,35 +3,68 @@
 }
 
 :root {
-  --app-primary-500: var(--p-primary-500);
-  --app-primary-600: var(--p-primary-600);
-  --app-primary-700: var(--p-primary-700);
-  --app-secondary-bg: color-mix(
-    in srgb,
-    var(--p-surface-0) 88%,
-    var(--p-surface-100)
-  );
-  --app-secondary-border: var(--p-surface-300);
-  --app-secondary-border-hover: var(--p-surface-400);
-  --app-secondary-text: var(--p-text-color);
-  --app-primary-disabled-bg: color-mix(
-    in srgb,
-    var(--p-primary-500) 12%,
-    var(--p-surface-0)
-  );
-  --app-primary-disabled-border: color-mix(
-    in srgb,
-    var(--p-primary-500) 24%,
-    var(--p-surface-0)
-  );
-  --app-primary-disabled-text: color-mix(
-    in srgb,
-    var(--p-primary-500) 60%,
-    var(--p-surface-0)
-  );
-  --app-secondary-disabled-bg: var(--p-surface-100);
-  --app-secondary-disabled-border: var(--p-surface-200);
-  --app-secondary-disabled-text: var(--p-text-muted-color);
+  /* デザイントークン。PrimeVue のテーマ (Lara + theme/preset.ts) が出していた値をそのまま固定したもの */
+  --app-primary-50: #fff3f3;
+  --app-primary-100: #ffdede;
+  --app-primary-200: #ffb3b3;
+  --app-primary-300: #f46e6e;
+  --app-primary-400: #df4b4b;
+  --app-primary-500: #b12929;
+  --app-primary-600: #9b2323;
+  --app-primary-700: #821d1d;
+  --app-primary-800: #6e1818;
+  --app-primary-900: #551212;
+  --app-surface-0: #fff;
+  --app-surface-50: #f8fafc;
+  --app-surface-100: #f1f5f9;
+  --app-surface-200: #e2e8f0;
+  --app-surface-300: #cbd5e1;
+  --app-surface-400: #94a3b8;
+  --app-surface-500: #64748b;
+  --app-surface-600: #475569;
+  --app-surface-700: #334155;
+  --app-text: var(--app-surface-700);
+  --app-text-muted: var(--app-surface-500);
+  --app-red-200: #fecaca;
+  --app-red-500: #ef4444;
+  --app-red-600: #dc2626;
+  --app-red-700: #b91c1c;
+  --app-red-800: #991b1b;
+  --app-red-900: #7f1d1d;
+  --app-orange-50: #fff7ed;
+  --app-orange-100: #ffedd5;
+  --app-orange-200: #fed7aa;
+  --app-orange-400: #fb923c;
+  --app-orange-500: #f97316;
+  --app-orange-600: #ea580c;
+  --app-orange-700: #c2410c;
+  --app-orange-900: #7c2d12;
+  --app-green-100: #dcfce7;
+  --app-green-200: #bbf7d0;
+  --app-green-500: #22c55e;
+  --app-green-700: #15803d;
+  --app-green-900: #14532d;
+  --app-blue-100: #dbeafe;
+  --app-blue-500: #3b82f6;
+  --app-blue-900: #1e3a8a;
+  --app-yellow-400: #facc15;
+  --app-gray-400: #9ca3af;
+  --app-radius-sm: 4px;
+  --app-radius-md: 6px;
+  --app-disabled-opacity: 0.6;
+  --app-transition-duration: 0.2s;
+  --app-popover-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+
+  --app-secondary-bg: color-mix(in srgb, var(--app-surface-0) 88%, var(--app-surface-100));
+  --app-secondary-border: var(--app-surface-300);
+  --app-secondary-border-hover: var(--app-surface-400);
+  --app-secondary-text: var(--app-text);
+  --app-primary-disabled-bg: color-mix(in srgb, var(--app-primary-500) 12%, var(--app-surface-0));
+  --app-primary-disabled-border: color-mix(in srgb, var(--app-primary-500) 24%, var(--app-surface-0));
+  --app-primary-disabled-text: color-mix(in srgb, var(--app-primary-500) 60%, var(--app-surface-0));
+  --app-secondary-disabled-bg: var(--app-surface-100);
+  --app-secondary-disabled-border: var(--app-surface-200);
+  --app-secondary-disabled-text: var(--app-text-muted);
 
   --p-button-outlined-primary-border-color: var(--app-primary-500);
   --p-button-outlined-primary-color: var(--app-primary-600);
@@ -39,7 +72,7 @@
 
 .p-button {
   font-weight: 600;
-  border-radius: var(--p-border-radius-md);
+  border-radius: var(--app-radius-md);
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
@@ -54,22 +87,22 @@
 
 .p-button.p-button-primary:disabled,
 .p-button.p-button-primary.p-disabled {
-  opacity: var(--p-disabled-opacity, 0.6);
   box-shadow: none;
+  opacity: var(--app-disabled-opacity);
   filter: saturate(0.85);
 }
 
 .p-button.p-button-secondary:disabled,
 .p-button.p-button-secondary.p-disabled {
-  opacity: var(--p-disabled-opacity, 0.6);
   box-shadow: none;
+  opacity: var(--app-disabled-opacity);
   filter: saturate(0.85);
 }
 
 .p-button.p-button-primary {
+  color: white;
   background-color: var(--app-primary-500);
   border-color: var(--app-primary-500);
-  color: white;
 }
 
 .p-button.p-button-primary:hover:not(:disabled) {
@@ -84,8 +117,8 @@
 
 .p-button.p-button-outlined.p-button-primary {
   color: var(--app-primary-600);
-  border-color: var(--app-primary-600);
   background-color: color-mix(in srgb, var(--app-primary-500) 7%, white);
+  border-color: var(--app-primary-600);
 }
 
 .p-button.p-button-outlined.p-button-primary:hover:not(:disabled) {
@@ -101,35 +134,35 @@
 }
 
 .p-button.p-button-secondary {
+  color: var(--app-secondary-text);
   background-color: var(--app-secondary-bg);
   border-color: var(--app-secondary-border);
-  color: var(--app-secondary-text);
 }
 
 .p-button.p-button-secondary:hover:not(:disabled) {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
   border-color: var(--app-secondary-border-hover);
 }
 
 .p-button.p-button-outlined.p-button-secondary {
+  color: var(--app-secondary-text);
   background-color: transparent;
   border-color: var(--app-secondary-border);
-  color: var(--app-secondary-text);
 }
 
 .p-button.p-button-outlined.p-button-secondary:hover:not(:disabled) {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
   border-color: var(--app-secondary-border-hover);
 }
 
 .p-button.p-button-text.p-button-secondary {
+  color: var(--app-text-muted);
   background-color: transparent;
   border-color: transparent;
-  color: var(--p-text-muted-color);
 }
 
 .p-button.p-button-text.p-button-secondary:hover:not(:disabled) {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
   border-color: transparent;
 }
 
@@ -138,12 +171,12 @@
 }
 
 .p-button.p-button-danger.p-button-outlined {
-  border-color: var(--p-orange-400);
-  color: var(--p-orange-700);
+  color: var(--app-orange-700);
+  border-color: var(--app-orange-400);
 }
 
 .p-button.p-button-danger.p-button-outlined:hover:not(:disabled) {
-  background-color: var(--p-orange-50);
+  background-color: var(--app-orange-50);
 }
 
 /* PrimeVue のスタイルを上書きできるように詳細度を上げる */
@@ -155,7 +188,7 @@
 .p-inputtext::placeholder,
 .p-textarea::placeholder,
 .p-multiselect .p-multiselect-label.p-placeholder {
-  color: var(--p-gray-400);
+  color: var(--app-gray-400);
 }
 
 .p-select-panel .p-select-items .p-select-item {
@@ -164,18 +197,15 @@
 
 .p-calendar .p-datepicker-trigger-icon,
 .p-multiselect-filter-container .p-multiselect-filter-icon {
-  transform: translateY(-50%);
   right: 16px;
+  transform: translateY(-50%);
 }
 
 .p-multiselect-header .p-multiselect-close {
   display: none;
 }
 
-.p-multiselect-panel
-  .p-multiselect-header
-  .p-multiselect-filter-container
-  .p-inputtext {
+.p-multiselect-panel .p-multiselect-header .p-multiselect-filter-container .p-inputtext {
   padding: 8px;
 }
 
@@ -211,26 +241,26 @@
 }
 
 .p-selectbutton .p-togglebutton {
-  background-color: var(--p-surface-100);
-  border: none;
   padding: 0;
+  background-color: var(--app-surface-100);
+  border: none;
 }
 
 .p-selectbutton .p-togglebutton-content {
   padding: 8px 16px;
 }
 .p-selectbutton .p-togglebutton-checked .p-togglebutton-content {
-  background-color: color-mix(in srgb, var(--p-primary-color) 15%, white);
-  color: var(--p-primary-color);
-  border-radius: var(--p-border-radius-md);
+  color: var(--app-primary-500);
+  background-color: color-mix(in srgb, var(--app-primary-500) 15%, white);
+  border-radius: var(--app-radius-md);
 }
 
 .p-datepicker-panel {
-  padding: 12px;
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: space-evenly;
-  flex-wrap: wrap;
+  padding: 12px;
 }
 
 .p-datepicker-panel .p-datepicker-prev-button,
@@ -244,7 +274,7 @@
 
 .p-datepicker-panel .p-datepicker-prev-button:hover,
 .p-datepicker-panel .p-datepicker-next-button:hover {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
   border: none;
 }
 
@@ -256,26 +286,20 @@
   padding: 2px;
 }
 
-.questionnaire-form-container
-  .smooth-dnd-container.vertical
-  > .smooth-dnd-draggable-wrapper {
+.questionnaire-form-container .smooth-dnd-container.vertical > .smooth-dnd-draggable-wrapper {
   overflow: visible;
 }
 
 .clickable-user-chip-link {
   display: inline-flex;
-  border-radius: 999px;
   text-decoration: none;
+  border-radius: 999px;
   transition: transform 0.14s ease;
 }
 
 .clickable-user-chip-link .ui-chip {
   cursor: pointer;
-  border-color: color-mix(
-    in srgb,
-    var(--p-primary-500) 24%,
-    var(--p-surface-300)
-  );
+  border-color: color-mix(in srgb, var(--app-primary-500) 24%, var(--app-surface-300));
   transition:
     background-color 0.14s ease,
     border-color 0.14s ease,
@@ -284,17 +308,9 @@
 }
 
 .clickable-user-chip-link:hover .ui-chip {
-  background-color: color-mix(
-    in srgb,
-    var(--p-primary-500) 12%,
-    var(--p-surface-0)
-  );
-  border-color: color-mix(
-    in srgb,
-    var(--p-primary-500) 48%,
-    var(--p-surface-300)
-  );
-  color: var(--p-primary-700);
+  color: var(--app-primary-700);
+  background-color: color-mix(in srgb, var(--app-primary-500) 12%, var(--app-surface-0));
+  border-color: color-mix(in srgb, var(--app-primary-500) 48%, var(--app-surface-300));
 }
 
 .clickable-user-chip-link:focus-visible {
@@ -302,7 +318,7 @@
 }
 
 .clickable-user-chip-link:focus-visible .ui-chip {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-primary-500) 22%, white);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary-500) 22%, white);
 }
 
 svg.iconify {

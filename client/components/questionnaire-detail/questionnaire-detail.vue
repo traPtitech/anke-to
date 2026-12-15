@@ -70,8 +70,8 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 }
 
 .detail-title-area {
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
   border-radius: var(--detail-section-radius);
   padding: 32px;
 }
@@ -99,8 +99,8 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 .main-section {
   padding: 24px;
   border-radius: var(--detail-section-radius);
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
 }
 
 .duplicate-button {
@@ -112,9 +112,9 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
   flex-direction: column;
   gap: 28px;
   padding: 20px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: var(--detail-section-radius);
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
   position: sticky;
   top: 24px;
 }

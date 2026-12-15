@@ -118,8 +118,8 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
 
 .question-container.question-container.question-container {
   position: relative;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 16px 16px 16px 16px;
 }
 
@@ -133,7 +133,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
   left: 0;
   font-weight: bold;
   line-height: 1;
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .question-card-required-switch {
@@ -200,7 +200,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--p-red-600);
+  color: var(--app-red-600);
   justify-content: end;
 }
 

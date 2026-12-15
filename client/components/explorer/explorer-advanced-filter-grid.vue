@@ -149,9 +149,9 @@ const administrationScopeOptions = [
 
 <style scoped lang="scss">
 .advanced-filter-panel {
-  border-top: 1px solid var(--p-surface-300);
+  border-top: 1px solid var(--app-surface-300);
   padding: 14px 12px 12px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .advanced-filter-grid {
@@ -171,7 +171,7 @@ const administrationScopeOptions = [
   left: 12px;
   top: 50%;
   transform: translateY(-50%);
-  color: var(--p-text-secondary);
+  color: inherit;
   pointer-events: none;
   z-index: 1;
 }
@@ -185,7 +185,7 @@ const administrationScopeOptions = [
   margin-bottom: 8px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 .filter-select {

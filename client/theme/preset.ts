@@ -59,6 +59,7 @@ const Lara = {
   },
 };
 
+// primary の値は assets/style/global.css の --app-primary-* と揃える (PrimeVue を外すまでの二重管理)
 export const BrandPreset = definePreset(Lara, {
   semantic: {
     primary: {

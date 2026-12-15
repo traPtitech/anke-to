@@ -25,6 +25,6 @@ const props = withDefaults(
 
 <style lang="scss" scoped>
 .group-chip-icon {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 </style>

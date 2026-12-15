@@ -264,10 +264,10 @@ onBeforeUnmount(() => {
   left: 0;
   min-width: 260px;
   padding: 6px 0;
-  border: 1px solid var(--p-surface-200);
-  border-radius: var(--p-border-radius-md);
-  background: var(--p-surface-0);
-  box-shadow: var(--p-overlay-popover-shadow);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-0);
+  box-shadow: var(--app-popover-shadow);
   contain: layout paint;
   opacity: 0;
   pointer-events: none;
@@ -281,7 +281,7 @@ onBeforeUnmount(() => {
 
 .sort-menu-group-label {
   padding: 10px 12px 6px;
-  color: var(--p-text-secondary);
+  color: inherit;
   font-size: 12px;
   font-weight: 700;
 }
@@ -291,16 +291,16 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   min-height: 40px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 8px 12px;
-  background-color: var(--p-surface-0);
-  color: var(--p-text-color);
+  background-color: var(--app-surface-0);
+  color: var(--app-text);
   cursor: pointer;
 }
 
 .sort-menu-trigger-label {
-  color: var(--p-text-secondary);
+  color: inherit;
   font-size: 13px;
 }
 
@@ -322,7 +322,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: var(--p-text-color);
+  color: var(--app-text);
   text-decoration: none;
   padding: 8px 12px;
   border: 0;
@@ -334,7 +334,7 @@ onBeforeUnmount(() => {
 
 .sort-menu-item-link:hover,
 .sort-menu-item-link:focus-visible {
-  background: var(--p-surface-100);
+  background: var(--app-surface-100);
   outline: none;
 }
 
@@ -351,11 +351,11 @@ onBeforeUnmount(() => {
 }
 
 .sort-menu-order-icon {
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 .sort-menu-item-link.selected .sort-menu-order-icon {
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .quick-actions {
@@ -389,7 +389,7 @@ onBeforeUnmount(() => {
   height: 28px;
   border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--p-surface-300);
+  background: var(--app-surface-300);
   transition: background-color 0.16s ease;
 }
 
@@ -400,12 +400,12 @@ onBeforeUnmount(() => {
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background: var(--p-surface-0);
+  background: var(--app-surface-0);
   transition: transform 0.16s ease;
 }
 
 .due-toggle-input:checked + .due-toggle-track {
-  background: var(--p-primary-color);
+  background: var(--app-primary-500);
 }
 
 .due-toggle-input:checked + .due-toggle-track .due-toggle-handle {
@@ -413,7 +413,7 @@ onBeforeUnmount(() => {
 }
 
 .due-toggle-input:focus-visible + .due-toggle-track {
-  outline: 3px solid color-mix(in srgb, var(--p-primary-500) 24%, white);
+  outline: 3px solid color-mix(in srgb, var(--app-primary-500) 24%, white);
   outline-offset: 2px;
 }
 
@@ -421,16 +421,16 @@ onBeforeUnmount(() => {
   width: 40px;
   min-height: 40px;
   padding: 0;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   background: transparent;
-  color: var(--p-text-color);
+  color: var(--app-text);
   cursor: pointer;
 }
 
 .advanced-filter-toggle:hover,
 .advanced-filter-toggle:focus-visible {
-  background: var(--p-surface-100);
+  background: var(--app-surface-100);
   outline: none;
 }
 

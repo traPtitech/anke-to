@@ -81,7 +81,7 @@ const handleClose = async () => {
   gap: 6px;
   font-size: 15px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
 }
 
@@ -92,13 +92,13 @@ const handleClose = async () => {
 }
 
 .admin-action-btn-danger {
-  border-color: var(--p-orange-400);
-  color: var(--p-orange-600);
+  border-color: var(--app-orange-400);
+  color: var(--app-orange-600);
 }
 
 .admin-action-btn-danger:hover:not(:disabled) {
-  background-color: var(--p-orange-50);
-  border-color: var(--p-orange-500);
+  background-color: var(--app-orange-50);
+  border-color: var(--app-orange-500);
 }
 
 .loading-icon {

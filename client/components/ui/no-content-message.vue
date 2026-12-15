@@ -6,7 +6,7 @@
 
 <style lang="scss" scoped>
 .empty-message {
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   font-size: 13px;
 }
 </style>

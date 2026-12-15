@@ -56,8 +56,8 @@ const emit = defineEmits<{
   flex: 0 0 auto;
   border: none;
   border-radius: 16px;
-  background-color: var(--p-surface-100);
-  color: var(--p-text-color);
+  background-color: var(--app-surface-100);
+  color: var(--app-text);
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
@@ -71,17 +71,17 @@ const emit = defineEmits<{
 }
 
 .chip-button.active {
-  background-color: color-mix(in srgb, var(--p-primary-color) 15%, white);
-  color: var(--p-primary-color);
+  background-color: color-mix(in srgb, var(--app-primary-500) 15%, white);
+  color: var(--app-primary-500);
 }
 
 .chip-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--p-primary-color) 45%, white);
+  outline: 2px solid color-mix(in srgb, var(--app-primary-500) 45%, white);
   outline-offset: 2px;
 }
 
 .chip-count {
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 @media screen and (max-width: 560px) {

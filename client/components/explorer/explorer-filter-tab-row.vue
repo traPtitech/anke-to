@@ -34,7 +34,7 @@ const handleSelectTab = (key: string) => {
 <style scoped lang="scss">
 .tab-row {
   padding: 10px 0;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 @media screen and (max-width: 560px) {

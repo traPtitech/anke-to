@@ -110,10 +110,10 @@ const firstResponsePath = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 12px;
   padding: 20px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .result-questions-section {
@@ -138,7 +138,7 @@ const firstResponsePath = computed(() => {
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 .export-select {
@@ -149,10 +149,10 @@ const firstResponsePath = computed(() => {
   width: 100%;
   min-height: min(48vh, 420px);
   resize: vertical;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-sm);
-  background-color: var(--p-surface-50);
-  color: var(--p-text-color);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-sm);
+  background-color: var(--app-surface-50);
+  color: var(--app-text);
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.45;
@@ -185,7 +185,7 @@ const firstResponsePath = computed(() => {
   align-items: baseline;
   gap: 8px;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--p-surface-200);
+  border-bottom: 1px solid var(--app-surface-200);
 }
 
 .result-questions-header h2 {

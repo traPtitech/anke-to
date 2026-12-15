@@ -52,7 +52,7 @@ const handleClick = (event: MouseEvent) => {
   min-height: 40px;
   padding: 0.625rem 1rem;
   border: 1px solid transparent;
-  border-radius: var(--p-border-radius-md, 6px);
+  border-radius: var(--app-radius-md);
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
@@ -82,7 +82,7 @@ const handleClick = (event: MouseEvent) => {
 
 .button-link-secondary:hover {
   border-color: var(--app-secondary-border-hover);
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
 }
 
 .button-link-ghost {
@@ -107,7 +107,7 @@ const handleClick = (event: MouseEvent) => {
 .button-link-anchor[aria-disabled='true'] {
   pointer-events: none;
   cursor: not-allowed;
-  opacity: var(--p-disabled-opacity, 0.6);
+  opacity: var(--app-disabled-opacity);
 }
 
 .button-link-block {

@@ -13,7 +13,7 @@
 
 .hljs {
   color: #24292e;
-  background: #ffffff;
+  background: #fff;
 }
 
 .hljs-doctag,
@@ -83,9 +83,9 @@
 }
 
 .hljs-section {
+  font-weight: bold;
   /* prettylights-syntax-markup-heading */
   color: #005cc5;
-  font-weight: bold;
 }
 
 .hljs-bullet {
@@ -94,15 +94,15 @@
 }
 
 .hljs-emphasis {
+  font-style: italic;
   /* prettylights-syntax-markup-italic */
   color: #24292e;
-  font-style: italic;
 }
 
 .hljs-strong {
+  font-weight: bold;
   /* prettylights-syntax-markup-bold */
   color: #24292e;
-  font-weight: bold;
 }
 
 .hljs-addition {

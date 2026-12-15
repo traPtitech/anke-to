@@ -70,10 +70,10 @@ const responseViewableByString = computed(() => {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--p-surface-200);
+  border-bottom: 1px solid var(--app-surface-200);
 }
 
 .sidebar-info-list {
@@ -90,7 +90,7 @@ const responseViewableByString = computed(() => {
 
 .sidebar-info-value {
   font-size: 14px;
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .sidebar-attributes {
@@ -105,9 +105,9 @@ const responseViewableByString = computed(() => {
   align-items: center;
   gap: 4px;
   padding: 4px 10px;
-  border-radius: var(--p-border-radius-sm);
-  background-color: var(--p-surface-100);
-  color: var(--p-text-color);
+  border-radius: var(--app-radius-sm);
+  background-color: var(--app-surface-100);
+  color: var(--app-text);
   font-size: 13px;
   font-weight: 500;
 }

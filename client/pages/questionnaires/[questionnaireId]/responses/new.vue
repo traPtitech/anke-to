@@ -87,12 +87,12 @@ usePageSeo({
   margin: 16px auto;
   padding: 20px;
   border-radius: 12px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .state-panel-warning {
-  border: 1px solid var(--p-surface-300);
-  color: var(--p-text-color);
+  border: 1px solid var(--app-surface-300);
+  color: var(--app-text);
 }
 
 .state-panel-title {
@@ -105,7 +105,7 @@ usePageSeo({
 .state-panel-message {
   margin: 0;
   line-height: 1.7;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .cannot-respond-message {

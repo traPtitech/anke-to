@@ -78,10 +78,10 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
 }
 
 .group-chip-more {
-  border: 1px dashed var(--p-surface-400);
+  border: 1px dashed var(--app-surface-400);
   border-radius: 999px;
-  background-color: var(--p-surface-0);
-  color: var(--p-text-secondary);
+  background-color: var(--app-surface-0);
+  color: inherit;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 700;
@@ -89,7 +89,7 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
 }
 
 .group-chip-more:hover {
-  background-color: var(--p-surface-100);
+  background-color: var(--app-surface-100);
 }
 
 .dialog-group-list {
@@ -104,14 +104,14 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 1px solid var(--p-surface-200);
-  border-radius: var(--p-border-radius-sm);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--app-radius-sm);
   padding: 8px 10px;
-  color: var(--p-text-color);
+  color: var(--app-text);
 }
 
 .dialog-group-item-me {
-  border-color: var(--p-primary-300);
-  background-color: var(--p-primary-50);
+  border-color: var(--app-primary-300);
+  background-color: var(--app-primary-50);
 }
 </style>

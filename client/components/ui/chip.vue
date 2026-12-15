@@ -45,14 +45,14 @@ const props = withDefaults(
 }
 
 .ui-chip--neutral {
-  background-color: var(--p-surface-100);
-  color: var(--p-text-color);
+  background-color: var(--app-surface-100);
+  color: var(--app-text);
 }
 
 .ui-chip--primary,
 .ui-chip--highlighted {
-  background-color: var(--p-primary-50);
-  color: var(--p-primary-700);
-  border-color: var(--p-primary-200);
+  background-color: var(--app-primary-50);
+  color: var(--app-primary-700);
+  border-color: var(--app-primary-200);
 }
 </style>

@@ -261,6 +261,6 @@ const dueMinute = computed({
   display: flex;
   align-items: center;
   gap: 4px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>

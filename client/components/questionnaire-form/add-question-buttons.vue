@@ -43,8 +43,8 @@ defineEmits<{
   display: flex;
   flex-direction: column;
   gap: 10px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 12px;
 }
 

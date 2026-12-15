@@ -86,11 +86,11 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
 }
 
 .state-box {
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 20px;
   text-align: center;
-  color: var(--p-text-secondary);
-  background-color: var(--p-surface-0);
+  color: inherit;
+  background-color: var(--app-surface-0);
 }
 </style>

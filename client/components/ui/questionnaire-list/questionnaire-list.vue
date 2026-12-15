@@ -141,8 +141,8 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 }
 
 .card {
-  --card-status-accent: var(--p-surface-300);
-  --card-status-surface: var(--p-surface-0);
+  --card-status-accent: var(--app-surface-300);
+  --card-status-surface: var(--app-surface-0);
 
   width: 100%;
   box-sizing: border-box;
@@ -150,8 +150,8 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   display: flex;
   justify-content: space-between;
   gap: 14px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 14px;
   background-color: var(--card-status-surface);
   overflow: visible;
@@ -165,7 +165,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   bottom: 0;
   width: 6px;
   background-color: var(--card-status-accent);
-  border-radius: var(--p-border-radius-md) 0 0 var(--p-border-radius-md);
+  border-radius: var(--app-radius-md) 0 0 var(--app-radius-md);
 }
 
 .card.is-unanswered {
@@ -173,24 +173,24 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 }
 
 .card.is-answered {
-  --card-status-accent: var(--p-green-500);
+  --card-status-accent: var(--app-green-500);
 }
 
 .card.is-draft {
-  --card-status-accent: var(--p-blue-500);
+  --card-status-accent: var(--app-blue-500);
 }
 
 .card.is-overdue {
-  --card-status-accent: var(--p-orange-500);
+  --card-status-accent: var(--app-orange-500);
 }
 
 .card.is-open {
-  --card-status-accent: var(--p-surface-400);
+  --card-status-accent: var(--app-surface-400);
 }
 
 @media (prefers-contrast: more) {
   .card {
-    --card-status-surface: var(--p-surface-0);
+    --card-status-surface: var(--app-surface-0);
   }
 }
 
@@ -222,23 +222,23 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 }
 
 .status-badge.is-answered {
-  background-color: var(--p-green-100);
-  color: var(--p-green-900);
+  background-color: var(--app-green-100);
+  color: var(--app-green-900);
 }
 
 .status-badge.is-draft {
-  background-color: var(--p-blue-100);
-  color: var(--p-blue-900);
+  background-color: var(--app-blue-100);
+  color: var(--app-blue-900);
 }
 
 .status-badge.is-overdue {
-  background-color: var(--p-orange-100);
-  color: var(--p-orange-900);
+  background-color: var(--app-orange-100);
+  color: var(--app-orange-900);
 }
 
 .status-badge.is-open {
-  background-color: var(--p-surface-200);
-  color: var(--p-text-secondary);
+  background-color: var(--app-surface-200);
+  color: inherit;
 }
 
 .card-title {
@@ -299,14 +299,14 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   width: 40px;
   height: 40px;
   border: none;
-  border-radius: var(--p-border-radius-md);
-  color: var(--p-text-color);
+  border-radius: var(--app-radius-md);
+  color: var(--app-text);
   cursor: pointer;
   transition: background-color 0.2s ease;
 }
 
 .card-action-menu-trigger:hover {
-  background-color: var(--p-surface-200);
+  background-color: var(--app-surface-200);
 }
 
 .due-chip {
@@ -314,7 +314,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   align-items: center;
   gap: 4px;
   font-size: 14px;
-  color: var(--p-text-secondary);
+  color: inherit;
   white-space: nowrap;
 }
 
@@ -328,13 +328,13 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   align-items: center;
   gap: 8px;
   text-decoration: none;
-  color: var(--p-text-color);
+  color: var(--app-text);
   padding: 8px 16px;
 }
 
 .action-menu-item-link.is-disabled {
   opacity: 0.55;
-  color: var(--p-text-secondary);
+  color: inherit;
   cursor: not-allowed;
 }
 

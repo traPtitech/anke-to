@@ -115,9 +115,9 @@ const clearAnswer = () => {
 <style lang="scss" scoped>
 .question-element-container {
   padding: 20px 24px;
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 12px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .question-element-header {
@@ -131,7 +131,7 @@ const clearAnswer = () => {
 .question-element-title {
   font-size: 17px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin-bottom: 4px;
   line-height: 1.4;
 }
@@ -146,7 +146,7 @@ const clearAnswer = () => {
   vertical-align: middle;
   display: inline-block;
   padding: 2px 8px;
-  border-radius: var(--p-border-radius-md);
+  border-radius: var(--app-radius-md);
   font-size: 11px;
   font-weight: 700;
   flex-shrink: 0;
@@ -159,18 +159,18 @@ const clearAnswer = () => {
 }
 
 .question-element-non-required-chip {
-  background-color: var(--p-surface-200);
-  color: var(--p-text-muted-color);
+  background-color: var(--app-surface-200);
+  color: var(--app-text-muted);
 }
 
 .question-element-type-chip {
-  background-color: var(--p-surface-100);
-  color: var(--p-text-secondary);
+  background-color: var(--app-surface-100);
+  color: inherit;
 }
 
 .question-element-description {
   font-size: 13px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   margin-bottom: 16px;
   line-height: 1.6;
 }
@@ -178,7 +178,7 @@ const clearAnswer = () => {
 .question-element-hint {
   margin-top: -8px;
   margin-bottom: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .error-message {

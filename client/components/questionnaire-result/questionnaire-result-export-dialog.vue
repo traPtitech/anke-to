@@ -156,7 +156,7 @@ const handleDownloadExportText = () => {
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 .export-select {
@@ -167,10 +167,10 @@ const handleDownloadExportText = () => {
   width: 100%;
   min-height: min(48vh, 420px);
   resize: vertical;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-sm);
-  background-color: var(--p-surface-50);
-  color: var(--p-text-color);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-sm);
+  background-color: var(--app-surface-50);
+  color: var(--app-text);
   padding: 10px 12px;
   font-size: 13px;
   line-height: 1.45;

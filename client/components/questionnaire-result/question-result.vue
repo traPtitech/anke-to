@@ -106,10 +106,10 @@ const questionTypeLabelMap = {
 
 <style lang="scss" scoped>
 .question-result-card {
-  border: 1px solid var(--p-surface-200);
+  border: 1px solid var(--app-surface-200);
   border-radius: 12px;
   padding: 16px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
 }
 
 .question-result-header {
@@ -129,7 +129,7 @@ const questionTypeLabelMap = {
   margin: 0 0 4px;
   font-size: 12px;
   font-weight: 700;
-  color: var(--p-primary-700);
+  color: var(--app-primary-700);
 }
 
 .question-result-title {
@@ -154,14 +154,14 @@ const questionTypeLabelMap = {
 }
 
 .question-result-chip.is-required {
-  background-color: color-mix(in srgb, var(--p-red-500) 16%, white);
-  color: var(--p-red-800);
+  background-color: color-mix(in srgb, var(--app-red-500) 16%, white);
+  color: var(--app-red-800);
 }
 
 .question-result-chip.is-optional,
 .question-result-chip.is-type {
-  background-color: var(--p-surface-100);
-  color: var(--p-text-secondary);
+  background-color: var(--app-surface-100);
+  color: inherit;
 }
 
 .question-result-summary {
@@ -173,12 +173,12 @@ const questionTypeLabelMap = {
 .question-result-count {
   white-space: nowrap;
   font-size: 12px;
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 
 .question-result-description {
   margin-bottom: 16px;
-  color: var(--p-surface-600);
+  color: var(--app-surface-600);
   font-size: 14px;
 }
 
@@ -186,9 +186,9 @@ const questionTypeLabelMap = {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  border: 1px dashed var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px dashed var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 10px 12px;
-  color: var(--p-text-secondary);
+  color: inherit;
 }
 </style>

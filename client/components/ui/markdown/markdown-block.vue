@@ -151,7 +151,7 @@ onBeforeUnmount(() => {
 }
 
 .markdown-fallback {
-  color: var(--p-red-700);
+  color: var(--app-red-700);
 }
 
 .markdown-plain-text {

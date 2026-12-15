@@ -94,8 +94,8 @@ const dueDateString = computed(() => {
   gap: 16px;
   padding: 24px 28px;
   border-radius: 12px;
-  border: 1px solid var(--p-surface-200);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-200);
+  background-color: var(--app-surface-0);
 }
 
 .response-form-title-area {
@@ -120,28 +120,28 @@ const dueDateString = computed(() => {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
-  background-color: color-mix(in srgb, var(--p-surface-0) 70%, var(--p-surface-100));
-  color: var(--p-text-muted-color);
-  border: 1px solid var(--p-surface-200);
+  background-color: color-mix(in srgb, var(--app-surface-0) 70%, var(--app-surface-100));
+  color: var(--app-text-muted);
+  border: 1px solid var(--app-surface-200);
 }
 
 .meta-chip-deadline {
-  color: var(--p-orange-600);
-  background-color: color-mix(in srgb, var(--p-orange-50) 60%, white);
-  border-color: var(--p-orange-200);
+  color: var(--app-orange-600);
+  background-color: color-mix(in srgb, var(--app-orange-50) 60%, white);
+  border-color: var(--app-orange-200);
 }
 
 .response-form-title {
   font-size: 22px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
   line-height: 1.4;
 }
 
 .response-form-description {
   font-size: 14px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .form-action-buttons-container {

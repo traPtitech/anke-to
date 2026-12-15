@@ -43,7 +43,7 @@ const props = withDefaults(
   width: 18px;
   height: 18px;
   border-radius: 999px;
-  background-color: var(--p-surface-300);
+  background-color: var(--app-surface-300);
 }
 
 .user-chip-name {
@@ -52,6 +52,6 @@ const props = withDefaults(
 
 .user-chip-count {
   font-size: 11px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 </style>

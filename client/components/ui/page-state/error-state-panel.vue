@@ -36,9 +36,9 @@ defineEmits<{
 
 <style scoped lang="scss">
 .error-state-panel {
-  border: 1px solid var(--p-red-200);
+  border: 1px solid var(--app-red-200);
   border-radius: 12px;
-  background-color: var(--p-surface-0);
+  background-color: var(--app-surface-0);
   width: 100%;
   max-width: 800px;
   margin: 16px auto;
@@ -48,7 +48,7 @@ defineEmits<{
   align-items: center;
   gap: 12px;
   text-align: center;
-  color: var(--p-red-900);
+  color: var(--app-red-900);
 }
 
 .error-state-icon {
@@ -65,7 +65,7 @@ defineEmits<{
 .error-state-message {
   margin: 0;
   line-height: 1.7;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .error-state-retry {

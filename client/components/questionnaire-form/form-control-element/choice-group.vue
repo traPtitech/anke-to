@@ -223,6 +223,6 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
   align-items: center;
   gap: 4px;
   line-height: 18px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>

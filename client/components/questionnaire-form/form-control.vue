@@ -146,7 +146,7 @@ watch(
   align-items: center;
   gap: 4px;
   line-height: 20px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 
 .form-control-footer {

@@ -65,7 +65,7 @@ const name = `scale-input-${useId()}`;
 
 .scale-edge-label {
   font-size: 13px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   white-space: nowrap;
 }
 
@@ -87,7 +87,7 @@ const name = `scale-input-${useId()}`;
   text-align: center;
   width: 20px;
   font-size: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
 }
 
 .scale-answer-display {
@@ -97,12 +97,12 @@ const name = `scale-input-${useId()}`;
 }
 
 .scale-answer-star {
-  color: var(--p-yellow-400);
+  color: var(--app-yellow-400);
 }
 
 .scale-answer-sub {
   font-size: 12px;
-  color: var(--p-text-muted-color);
+  color: var(--app-text-muted);
   margin-left: 4px;
 }
 

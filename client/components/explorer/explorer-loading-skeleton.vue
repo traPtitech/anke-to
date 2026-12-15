@@ -39,9 +39,9 @@ const props = withDefaults(
 <style scoped lang="scss">
 .paginator-placeholder {
   height: 4rem;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background-color: var(--app-surface-0);
 }
 
 .skeleton-card-list {
@@ -51,9 +51,9 @@ const props = withDefaults(
 }
 
 .skeleton-card {
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
-  background-color: var(--p-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background-color: var(--app-surface-0);
   padding: 14px;
   display: flex;
   flex-direction: column;
@@ -62,7 +62,7 @@ const props = withDefaults(
 
 .skeleton-line {
   border-radius: 999px;
-  background-color: var(--p-surface-200);
+  background-color: var(--app-surface-200);
 }
 
 .skeleton-badge {

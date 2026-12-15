@@ -152,10 +152,10 @@ const handleCopyRespondents = async () => {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--p-text-color);
+  color: var(--app-text);
   margin: 0;
   padding-bottom: 8px;
-  border-bottom: 1px solid var(--p-surface-200);
+  border-bottom: 1px solid var(--app-surface-200);
 }
 
 .sidebar-people-list {

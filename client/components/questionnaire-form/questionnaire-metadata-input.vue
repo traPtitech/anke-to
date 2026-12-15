@@ -123,8 +123,8 @@ const isAnonymousId = useId();
   display: flex;
   flex-direction: column;
   gap: 16px;
-  border: 1px solid var(--p-surface-300);
-  border-radius: var(--p-border-radius-md);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
   padding: 16px;
 }
 
@@ -170,7 +170,7 @@ const isAnonymousId = useId();
 }
 
 .anonymous-warning {
-  color: var(--p-orange-600);
+  color: var(--app-orange-600);
 }
 
 .radio-group {
@@ -196,6 +196,6 @@ const isAnonymousId = useId();
   align-items: center;
   gap: 2px;
   line-height: 20px;
-  color: var(--p-red-500);
+  color: var(--app-red-500);
 }
 </style>
