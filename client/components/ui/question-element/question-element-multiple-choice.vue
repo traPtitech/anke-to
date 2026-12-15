@@ -62,6 +62,9 @@ const name = `question-element-multiple-choice-${useId()}`;
 }
 
 .question-element-multiple-choice-label {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
   padding-left: 8px;
 }
 </style>

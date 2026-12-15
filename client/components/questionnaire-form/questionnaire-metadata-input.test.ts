@@ -75,6 +75,9 @@ it('タイトル・説明・公開範囲・回答の設定を編集し、不足�
   const state = await mountInput();
   const title = wrapper.get<HTMLInputElement>('#questionnaire-title-input');
   expect(document.activeElement).toBe(title.element);
+  expect(title.attributes('aria-label')).toBe('タイトル');
+  const labelId = wrapper.get('[role="radiogroup"]').attributes('aria-labelledby');
+  expect(document.getElementById(labelId!)?.textContent).toBe('結果の公開範囲');
   await title.trigger('focus');
   expect(wrapper.text()).not.toContain('タイトルを入力してください');
   await title.trigger('blur');

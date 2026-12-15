@@ -4,6 +4,7 @@ import { iconStar, iconStarFill } from './icons';
 
 const props = defineProps<{
   stars: number;
+  minValue?: number;
   name: string;
   required?: boolean;
   invalid?: boolean;
@@ -53,7 +54,7 @@ const handleFocus = (event: FocusEvent, value: number) => {
           :value="value"
           :checked="model === value"
           :required="props.required"
-          :aria-label="`${value}`"
+          :aria-label="String(value - 1 + (props.minValue ?? 1))"
           @focus="handleFocus($event, value)"
           @blur="focusedValue = null"
           @keydown="focusedValue = value"
@@ -72,13 +73,16 @@ const handleFocus = (event: FocusEvent, value: number) => {
 .base-rating {
   position: relative;
   display: inline-flex;
-  gap: 0.25rem;
+  gap: 0;
   align-items: center;
 }
 
 .base-rating-option {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  min-height: 24px;
   cursor: pointer;
   outline-color: transparent;
   border-radius: 50%;

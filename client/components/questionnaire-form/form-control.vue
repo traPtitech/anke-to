@@ -79,6 +79,7 @@ watch(
       v-model="question.title"
       :invalid="showQuestionTitleRequiredErrorAfterBlur"
       required
+      aria-label="質問"
       placeholder="質問 (必須)"
       @focus="isQuestionTitleFocused = true"
       @blur="isQuestionTitleFocused = false"
@@ -91,6 +92,7 @@ watch(
     </div>
     <BaseTextarea
       v-model="question.description"
+      aria-label="詳細な説明"
       placeholder="詳細な説明 (任意)"
       class="form-control-description"
       auto-resize
@@ -129,6 +131,7 @@ watch(
 
 <style lang="scss" scoped>
 .form-control-container {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;

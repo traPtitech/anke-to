@@ -64,6 +64,21 @@ describe('BaseSelect', () => {
     { label: 'ぶどう', value: 'grape' },
   ];
 
+  it('選択済みの候補をポップアップの表示後にスクロールする', async () => {
+    const { wrapper } = await mountWithModel(BaseSelect, {
+      options,
+      optionLabel: 'label',
+      optionValue: 'value',
+      modelValue: 'grape',
+    });
+    const show = vi.spyOn(HTMLElement.prototype, 'showPopover');
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    await key(wrapper.get('[role="combobox"]').element, 'ArrowDown');
+    expect(scroll.mock.invocationCallOrder.at(-1)).toBeGreaterThan(show.mock.invocationCallOrder[0]!);
+    scroll.mockRestore();
+    show.mockRestore();
+  });
+
   it('クリックで開いて候補を選び、選んだ表示名を出す', async () => {
     const { wrapper, model } = await mountWithModel(BaseSelect, {
       options,
@@ -108,6 +123,27 @@ describe('BaseSelect', () => {
     expect($('.base-select-overlay')).toBeNull();
   });
 
+  it('開いた候補を文字列の先頭やHome・Endで移動する', async () => {
+    const { wrapper, model } = await mountWithModel(BaseSelect, {
+      options: ['Alice', 'Bob', 'Billy'],
+      modelValue: 'Alice',
+    });
+    const input = wrapper.get('[role="combobox"]').element;
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+    await key(input, 'Enter');
+    expect(input.getAttribute('aria-controls')).toBe($('[role="listbox"]')?.id);
+    await key(input, 'End');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Billy');
+    await key(input, 'Home');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Alice');
+    await key(input, 'b');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Bob');
+    await key(input, 'I');
+    await key(input, 'Enter');
+    expect(model()).toBe('Billy');
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+  });
+
   it('外を押すと閉じ、もう一度押すと開閉する', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     await wrapper.get('.base-select').trigger('click');
@@ -142,8 +178,13 @@ describe('BaseMultiSelect', () => {
       'ghost の選択を外す',
       'Bob の選択を外す',
     ]);
-    await wrapper.findAll('.base-chip-remove-icon')[0]!.trigger('keydown', { key: ' ' });
+    const chip = wrapper.get<HTMLElement>('.base-chip-remove-icon');
+    chip.element.focus();
+    await chip.trigger('keydown', { key: ' ' });
+    expect(document.activeElement).toBe(wrapper.get('[role="combobox"]').element);
     expect(model()).toEqual(['bob']);
+    expect($('.base-multiselect-overlay')).toBeNull();
+    await key(wrapper.get('[role="combobox"]').element, 'Enter');
     await click($$('[role="option"]').find((o) => o.textContent?.includes('Bob'))!);
     expect(model()).toEqual([]);
   });
@@ -192,6 +233,15 @@ describe('BaseMultiSelect', () => {
     await key(input, 'Enter');
     expect($('.base-multiselect-overlay')).not.toBeNull();
     await key(input, 'Tab');
+    const checkbox = $('.base-multiselect-header input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(document.activeElement).toBe(checkbox);
+    $('.base-multiselect-filter')?.focus();
+    expect($('.base-multiselect-overlay')).not.toBeNull();
+    $('.base-multiselect-filter')?.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
+    );
+    await flushPromises();
     expect($('.base-multiselect-overlay')).toBeNull();
   });
 
@@ -243,6 +293,16 @@ describe('BaseMenu', () => {
     const open = () => openFrom(trigger);
     return { wrapper, trigger, open, openFrom };
   };
+
+  it('メニューの外を押したら閉じ、ボタンの開閉状態も更新する', async () => {
+    const { open, trigger } = await mountMenu();
+    trigger.setAttribute('aria-label', 'その他の操作');
+    await open();
+    expect($('[role="menu"]')?.getAttribute('aria-label')).toBe('その他の操作');
+    await pointerDownOutside();
+    expect($('.base-menu')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
 
   it('出した後にメニューへフォーカスを移し、開いたまま別のボタンで押すとそちらへ付け替える', async () => {
     const { open, openFrom, trigger } = await mountMenu();
@@ -339,12 +399,12 @@ describe('BaseDatePicker', () => {
     await click($('.base-datepicker-prev-button'));
     expect($('.base-datepicker-select-month')?.textContent).toBe('May');
     // minDate より前の日は選べない
-    expect(day('20')?.getAttribute('aria-disabled')).toBe('true');
-    await key(day('20'), 'Enter');
+    expect(day('20')?.hasAttribute('disabled')).toBe(true);
+    await click(day('20'));
     expect(model()).toEqual(new Date(2026, 5, 25, 18, 30));
     await click($('.base-datepicker-next-button'));
     await click($('.base-datepicker-next-button'));
-    await key(day('1'), 'Enter');
+    await click(day('1'));
     expect(model()).toEqual(new Date(2026, 6, 1, 18, 30));
   });
 
@@ -370,7 +430,7 @@ describe('BaseDatePicker', () => {
 });
 
 describe('BaseDatePicker のキーボード操作', () => {
-  it('Tab でパネルの選択中の日へ入り、矢印で日を移って Enter で選び、Escape で入力欄へ戻る', async () => {
+  it('Tab でパネルの選択中の日へ入り、矢印で日を移って選び、Escape で入力欄へ戻る', async () => {
     const { wrapper, model } = await mountWithModel(BaseDatePicker, {
       modelValue: new Date(2026, 5, 17, 9, 0),
       minDate: new Date(2026, 5, 16),
@@ -392,7 +452,7 @@ describe('BaseDatePicker のキーボード操作', () => {
     // 16日より前は選べないので止まる
     await key(document.activeElement, 'ArrowLeft');
     expect(document.activeElement?.textContent?.trim()).toBe('16');
-    await key(document.activeElement, 'Enter');
+    await click(document.activeElement);
     expect(model()).toEqual(new Date(2026, 5, 16, 9, 0));
     await key(document.activeElement, 'Escape');
     expect($('.base-datepicker-panel')).toBeNull();

@@ -53,6 +53,10 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
 
 /* 狭い画面では下端にダイアログや回答フォームの操作ボタンが並ぶので、通知は上端に出して塞がない */
 @media (width <= 768px) {
+  body > .base-toast {
+    top: calc(anchor(--app-header bottom, 0px) + 12px);
+  }
+
   .base-toast {
     top: 12px;
     right: 12px;

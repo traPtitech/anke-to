@@ -85,6 +85,8 @@ describe('選択の解除', () => {
 
     const stars = wrapper.findAll('.base-rating-option');
     expect(stars).toHaveLength(6);
+    expect(wrapper.get('[role="radiogroup"]').attributes('aria-label')).toBe(question.title);
+    expect(stars[0]!.get('input').attributes('aria-label')).toBe('0');
 
     await stars[0]!.trigger('click');
     expect(question.answer).toBe(0);

@@ -4,6 +4,7 @@ import BaseCheckbox from './base-checkbox.vue';
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown, iconSearch, iconTimesCircle } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { useOptionSearch } from './use-option-search';
 import { modalHost } from './use-modal-host';
 
 // 選んだ値はチップで並べる。候補は絞り込み欄で表示名か値の部分一致で絞れ、
@@ -64,6 +65,7 @@ const toggleOption = (option: T) => {
 };
 
 const removeValue = (value: string) => {
+  inputRef.value?.focus({ preventScroll: true });
   model.value = model.value.filter((item) => item !== value);
 };
 
@@ -125,16 +127,10 @@ const handleRootClick = (event: MouseEvent) => {
   else show();
 };
 
-let searchBuffer = '';
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-// 候補一覧を開いたまま文字を打つと、その文字で始まる候補に移る
-const searchOption = (char: string) => {
-  searchBuffer += char.toLowerCase();
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => (searchBuffer = ''), 500);
-  const index = filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(searchBuffer));
-  if (index >= 0) focusedIndex.value = index;
-};
+const searchOption = useOptionSearch(
+  (prefix) => filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
 
 const handleKeydown = (event: KeyboardEvent) => {
   const count = filteredOptions.value.length;
@@ -169,19 +165,23 @@ const handleKeydown = (event: KeyboardEvent) => {
       }
       return;
     case 'Tab':
-      if (event.target === inputRef.value) hide();
+      if (event.target === inputRef.value && isOpen.value) {
+        if (event.shiftKey) hide();
+        else {
+          event.preventDefault();
+          overlayRef.value?.querySelector<HTMLInputElement>('.base-multiselect-header input')?.focus();
+        }
+      }
       return;
     default:
-      if (
-        event.target === inputRef.value &&
-        isOpen.value &&
-        event.key.length === 1 &&
-        !event.ctrlKey &&
-        !event.metaKey
-      ) {
-        searchOption(event.key);
-      }
+      if (event.target === inputRef.value && isOpen.value) searchOption(event);
   }
+};
+
+const handleFocusOut = (event: FocusEvent) => {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (overlayRef.value?.contains(next) || next === inputRef.value)) return;
+  if (next) hide();
 };
 
 const handleScroll = (event: Event) => {
@@ -200,11 +200,12 @@ const handleScroll = (event: Event) => {
         role="combobox"
         aria-haspopup="listbox"
         :aria-expanded="isOpen"
-        :aria-controls="listId"
+        :aria-controls="isOpen ? listId : undefined"
         :aria-label="props.ariaLabel ?? props.placeholder"
         :aria-activedescendant="activeDescendant"
         @focus="isFocused = true"
         @blur="isFocused = false"
+        @focusout="handleFocusOut"
         @keydown="handleKeydown"
       />
     </div>
@@ -236,8 +237,16 @@ const handleScroll = (event: Event) => {
       <BaseIcon :icon="iconChevronDown" />
     </div>
     <Teleport :to="modalHost">
-      <div v-if="isOpen" ref="overlay" popover="manual" class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width" @keydown="handleKeydown">
-        <div class="base-multiselect-header">
+      <div
+        v-if="isOpen"
+        ref="overlay"
+        popover="manual"
+        class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width"
+        @focusout="handleFocusOut"
+        @mousedown.self.prevent
+        @keydown="handleKeydown"
+      >
+        <div class="base-multiselect-header" @mousedown.self.prevent>
           <BaseCheckbox
             binary
             :model-value="isAllSelected"
@@ -252,7 +261,7 @@ const handleScroll = (event: Event) => {
               role="searchbox"
               autocomplete="off"
               aria-label="候補を絞り込む"
-              :aria-owns="listId"
+              :aria-controls="listId"
             />
             <span class="base-inputicon" aria-hidden="true">
               <BaseIcon :icon="iconSearch" />
@@ -292,7 +301,7 @@ const handleScroll = (event: Event) => {
                 @click="toggleOption(option)"
                 @mousemove="focusedIndex = index"
               >
-                <BaseCheckbox binary :model-value="isSelected(option)" :tabindex="-1" />
+                <BaseCheckbox binary inert :model-value="isSelected(option)" :tabindex="-1" />
                 <slot name="option" :option="option" :index="index">
                   <span>{{ option.label }}</span>
                 </slot>
@@ -428,6 +437,7 @@ const handleScroll = (event: Event) => {
 
 .base-multiselect-overlay {
   position: fixed;
+  inline-size: anchor-size(inline);
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
@@ -461,6 +471,7 @@ const handleScroll = (event: Event) => {
 
 .base-multiselect-filter-container {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .base-multiselect-filter {

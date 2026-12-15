@@ -82,6 +82,7 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
 
 <style scoped lang="scss">
 .header {
+  anchor-name: --app-header;
   z-index: 100;
   display: flex;
   align-items: center;

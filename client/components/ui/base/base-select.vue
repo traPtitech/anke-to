@@ -2,6 +2,7 @@
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { useOptionSearch } from './use-option-search';
 import { modalHost } from './use-modal-host';
 
 // options はそのまま値として使うか、オブジェクトなら optionLabel / optionValue のキーで表示名と値を取り出す
@@ -45,15 +46,18 @@ const rootRef = useTemplateRef<HTMLElement>('root');
 const labelRef = useTemplateRef<HTMLElement>('label');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const listId = useId();
-// 名前は見出しなどのラベル (aria-labelledby / aria-label) から付ける。選んだ値は中身の文字として読まれるので、
-// ラベルが無いときだけ代わりに使う
 
 const hide = () => {
   isOpen.value = false;
   focusedIndex.value = -1;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
+const scrollToFocused = () => {
+  if (focusedIndex.value < 0) return;
+  document.getElementById(`${listId}_${focusedIndex.value}`)?.scrollIntoView({ block: 'nearest' });
+};
+
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide, onShown: scrollToFocused });
 
 const show = () => {
   anchor.value = rootRef.value;
@@ -72,11 +76,18 @@ const select = (index: number) => {
 };
 
 // キーボードで移った候補を、候補一覧の見える範囲へスクロールする
-watch(focusedIndex, async (index) => {
-  if (index < 0) return;
-  await nextTick();
-  document.getElementById(`${listId}_${index}`)?.scrollIntoView({ block: 'nearest' });
-});
+watch(
+  focusedIndex,
+  () => {
+    if (overlayRef.value?.matches(':popover-open')) scrollToFocused();
+  },
+  { flush: 'post' },
+);
+
+const searchOption = useOptionSearch(
+  (prefix) => props.options.findIndex((option) => labelOf(option).toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
 
 const handleKeydown = (event: KeyboardEvent) => {
   const count = props.options.length;
@@ -113,6 +124,8 @@ const handleKeydown = (event: KeyboardEvent) => {
     case 'Tab':
       hide();
       break;
+    default:
+      if (isOpen.value) searchOption(event);
   }
 };
 </script>
@@ -132,7 +145,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       :aria-labelledby="props.ariaLabelledby"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
-      :aria-controls="listId"
+      :aria-controls="isOpen ? listId : undefined"
       :aria-activedescendant="isOpen && focusedIndex >= 0 ? `${listId}_${focusedIndex}` : undefined"
       @focus="isFocused = true"
       @blur="isFocused = false"

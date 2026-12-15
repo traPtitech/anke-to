@@ -5,13 +5,15 @@ import { modalHost } from './use-modal-host';
 
 const props = defineProps<{ items: BaseMenuItem[] }>();
 
-defineSlots<{ item(props: { item: BaseMenuItem }): unknown }>();
+defineSlots<{ item(props: { item: BaseMenuItem; itemId: string }): unknown }>();
 
 const isOpen = ref(false);
 const focusedIndex = ref(-1);
 const listRef = useTemplateRef<HTMLElement>('list');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const menuId = useId();
+// リンクを使う項目では、リンク自身を menuitem にする
+const isLink = (item: BaseMenuItem) => Boolean(item.route && !item.disabled);
 
 const hide = (restoreFocus = false) => {
   if (!isOpen.value) return;
@@ -91,21 +93,22 @@ const handleKeydown = (event: KeyboardEvent) => {
         ref="list"
         class="base-menu-list"
         role="menu"
+        :aria-label="anchor?.getAttribute('aria-label') ?? '操作'"
         tabindex="0"
         :aria-activedescendant="focusedIndex >= 0 ? `${menuId}_${focusedIndex}` : undefined"
         @keydown="handleKeydown"
       >
         <li
           v-for="(item, index) in props.items"
-          :id="`${menuId}_${index}`"
+          :id="isLink(item) ? undefined : `${menuId}_${index}`"
           :key="index"
           :class="['base-menu-item', { 'base-focus': focusedIndex === index, 'base-disabled': item.disabled }]"
-          role="menuitem"
-          :aria-label="item.label"
-          :aria-disabled="item.disabled ? 'true' : 'false'"
+          :role="isLink(item) ? 'none' : 'menuitem'"
+          :aria-label="isLink(item) ? undefined : item.label"
+          :aria-disabled="item.disabled || undefined"
         >
           <div class="base-menu-item-content" @click="hide(true)">
-            <slot name="item" :item="item" />
+            <slot name="item" :item="item" :item-id="`${menuId}_${index}`" />
           </div>
         </li>
       </ul>

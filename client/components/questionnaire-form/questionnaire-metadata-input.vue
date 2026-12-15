@@ -33,6 +33,7 @@ const responseViewableByOptions = Object.entries(responseViewableByOptionsMap).m
   value: value as GatewayResponseShareType,
 }));
 
+const visibilityLabelId = useId();
 const allowDuplicateId = useId();
 const isAnonymousId = useId();
 </script>
@@ -46,6 +47,7 @@ const isAnonymousId = useId();
         :invalid="showTitleRequiredErrorAfterBlur"
         size="large"
         required
+        aria-label="タイトル"
         placeholder="タイトル (必須)"
         @focus="isTitleFocused = true"
         @blur="isTitleFocused = false"
@@ -57,11 +59,11 @@ const isAnonymousId = useId();
         </small>
       </div>
     </div>
-    <BaseTextarea v-model="state.description" placeholder="説明" auto-resize />
+    <BaseTextarea v-model="state.description" aria-label="説明" placeholder="説明" auto-resize />
     <div class="form-elements">
       <div class="form-element">
-        <p class="form-label">結果の公開範囲</p>
-        <div class="radio-group">
+        <p :id="visibilityLabelId" class="form-label">結果の公開範囲</p>
+        <div class="radio-group" role="radiogroup" :aria-labelledby="visibilityLabelId">
           <label
             v-for="option in responseViewableByOptions"
             :key="option.value"

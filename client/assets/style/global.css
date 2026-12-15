@@ -16,7 +16,7 @@
 
 /* 基準の要素に付けて出すポップアップ (use-anchored-overlay)。アンカーは showPopover({ source }) の基準要素。
    基準の真下に左端を揃えて出し、下に入らなければ上へ、右にはみ出すなら右端揃えへ反転する。
-   上下どちらにも入らなければ、8rem 以上ある側 (下を優先) に入る高さへ縮めて中をスクロールさせる
+   上下どちらにも入らなければ、高さを縮めて中をスクロールさせる。最低限の高さは8remと画面の高さの32%の小さい方
    (どれにも当てはまらないと、ブラウザが画面内へずらして基準を覆う)。
    Chromium は position-try-fallbacks の先頭 5つしか試さないので、5つを超えて足さない */
 .base-anchored-overlay {
@@ -33,19 +33,20 @@
 
 /* 縮めた高さは、上下の隙間 (--base-anchored-gap、既定 2px、最大 6px) を引いても入るようにする */
 @position-try --base-anchored-below-scroll {
-  min-block-size: 8rem;
+  min-block-size: min(8rem, 32vh);
   max-block-size: calc(100% - 12px);
   position-area: block-end span-inline-end;
 }
 
 @position-try --base-anchored-above-scroll {
-  min-block-size: 8rem;
+  min-block-size: min(8rem, 32vh);
   max-block-size: calc(100% - 12px);
   position-area: block-start span-inline-end;
 }
 
 .base-anchored-overlay-match-width {
   min-inline-size: anchor-size(inline);
+  max-inline-size: 100%;
 }
 
 :root {

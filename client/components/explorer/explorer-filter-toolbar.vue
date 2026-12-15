@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useAnchoredOverlay } from '~/components/ui/base/use-anchored-overlay';
 import type { BaseMenuItem } from '~/components/ui/base/types';
 
 const props = defineProps<{
@@ -51,22 +52,6 @@ const focusSortMenuItem = (index: number) => {
   sortMenuItemRefs.value[focusedSortMenuItemIndex.value]?.focus();
 };
 
-// メニューは popover="manual" で top layer に出し、ボタンをアンカー兼呼び出し元にする (位置は CSS のアンカー配置)
-const openSortMenu = async (focus: 'selected' | 'first' | 'last' = 'selected') => {
-  isSortMenuOpen.value = true;
-  sortMenuRef.value?.showPopover({ source: sortMenuTriggerRef.value ?? undefined });
-  await nextTick();
-
-  if (focus === 'last') {
-    focusSortMenuItem(flatSortMenuItems.value.length - 1);
-    return;
-  }
-
-  const selectedIndex =
-    focus === 'selected' ? flatSortMenuItems.value.findIndex((item) => props.isSortMenuItemSelected(item)) : -1;
-  focusSortMenuItem(Math.max(0, selectedIndex));
-};
-
 const closeSortMenu = (restoreTriggerFocus = false) => {
   isSortMenuOpen.value = false;
   sortMenuRef.value?.hidePopover();
@@ -75,18 +60,31 @@ const closeSortMenu = (restoreTriggerFocus = false) => {
   }
 };
 
+const { anchor } = useAnchoredOverlay(sortMenuRef, isSortMenuOpen, {
+  container: sortMenuRootRef,
+  onClose: () => closeSortMenu(),
+  onShown: () => focusSortMenuItem(focusedSortMenuItemIndex.value),
+});
+
+const openSortMenu = (focus: 'selected' | 'first' | 'last' = 'selected') => {
+  const selectedIndex = focus === 'selected' ? flatSortMenuItems.value.findIndex(props.isSortMenuItemSelected) : -1;
+  focusedSortMenuItemIndex.value = focus === 'last' ? flatSortMenuItems.value.length - 1 : Math.max(0, selectedIndex);
+  anchor.value = sortMenuTriggerRef.value;
+  isSortMenuOpen.value = true;
+};
+
 const toggleSortMenu = () => {
   if (isSortMenuOpen.value) {
     closeSortMenu();
     return;
   }
-  void openSortMenu();
+  openSortMenu();
 };
 
 const handleSortMenuTriggerKeydown = (event: KeyboardEvent) => {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
   event.preventDefault();
-  void openSortMenu(event.key === 'ArrowUp' ? 'last' : 'first');
+  openSortMenu(event.key === 'ArrowUp' ? 'last' : 'first');
 };
 
 const handleSortMenuKeydown = (event: KeyboardEvent) => {
@@ -106,6 +104,12 @@ const handleSortMenuKeydown = (event: KeyboardEvent) => {
     case 'End':
       event.preventDefault();
       focusSortMenuItem(flatSortMenuItems.value.length - 1);
+      break;
+    case 'Tab':
+      if (event.shiftKey) {
+        event.preventDefault();
+        closeSortMenu(true);
+      }
       break;
     case 'Escape':
       event.preventDefault();
@@ -135,17 +139,7 @@ const selectSortMenuItem = (item: BaseMenuItem) => {
   });
 };
 
-// 外のクリックで閉じる (ボタンとメニューの中は除く)
-const closeSortMenuFromOutside = (event: PointerEvent) => {
-  const path = event.composedPath();
-  if (!isSortMenuOpen.value) return;
-  if ([sortMenuRootRef.value, sortMenuRef.value].some((element) => element && path.includes(element))) return;
-  closeSortMenu();
-};
-
-onMounted(() => document.addEventListener('pointerdown', closeSortMenuFromOutside, true));
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', closeSortMenuFromOutside, true);
   if (sortActionTimer !== undefined) {
     clearTimeout(sortActionTimer);
   }
@@ -177,6 +171,7 @@ onBeforeUnmount(() => {
         tabindex="-1"
         class="sort-menu-overlay base-anchored-overlay"
         role="menu"
+        aria-label="並べ方"
         @keydown="handleSortMenuKeydown"
       >
         <div
@@ -229,7 +224,7 @@ onBeforeUnmount(() => {
       <button
         type="button"
         class="advanced-filter-toggle"
-        :aria-controls="props.advancedFilterId"
+        :aria-controls="props.isFilterExpanded ? props.advancedFilterId : undefined"
         :aria-expanded="props.isFilterExpanded"
         :aria-label="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
         :title="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"

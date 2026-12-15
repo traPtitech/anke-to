@@ -5,6 +5,7 @@ import { explorerQueryKeys } from '~/composables/explorer/query-params';
 import Header from '~/components/layout-elements/header.vue';
 import { PAGE_SCROLLER_ID, scrollPageToTop } from '~/utils/scroll';
 
+const main = useTemplateRef<HTMLElement>('main');
 const router = useRouter();
 const route = useRoute();
 const isExplorerRoute = computed(() => route.path.startsWith('/explorer'));
@@ -12,7 +13,11 @@ const isExplorerRoute = computed(() => route.path.startsWith('/explorer'));
 // 別のページへ移ったら、前のページのスクロール位置を持ち越さない
 watch(
   () => route.path,
-  () => scrollPageToTop(),
+  () => {
+    scrollPageToTop();
+    // 遷移先で既に入力欄などにフォーカスしていれば、そのままにする
+    if (document.activeElement === document.body) main.value?.focus({ preventScroll: true });
+  },
   { flush: 'post' },
 );
 const applySearchToQuery = (value: string) => {
@@ -45,7 +50,7 @@ const headerSearchText = useExplorerSearch(applySearchToQuery);
   <div class="container">
     <Header v-model:search="headerSearchText" />
 
-    <main :id="PAGE_SCROLLER_ID" :class="{ 'main-explorer': isExplorerRoute }">
+    <main :id="PAGE_SCROLLER_ID" ref="main" tabindex="-1" :class="{ 'main-explorer': isExplorerRoute }">
       <slot />
     </main>
   </div>

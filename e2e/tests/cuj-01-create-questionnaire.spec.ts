@@ -23,6 +23,37 @@ const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: str
 };
 
 test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('narrow screens keep question fields and the calendar within reach', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/questionnaires/new');
+    for (const name of ['数値', '目盛り']) {
+      await page.getByRole('button', { name, exact: true }).click();
+      expect(await page.locator('#app-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.locator('.due-date-mode-option').click();
+    const input = page.locator('.base-datepicker-input');
+    for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }]) {
+      await page.setViewportSize(viewport);
+      await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await input.click();
+      const panel = page.locator('.base-datepicker-panel');
+      await expect(panel).toBeVisible();
+      const field = await input.boundingBox();
+      const calendar = await panel.boundingBox();
+      expect(calendar!.x).toBeGreaterThanOrEqual(0);
+      expect(calendar!.x + calendar!.width).toBeLessThanOrEqual(viewport.width);
+      expect(calendar!.y >= field!.y + field!.height || calendar!.y + calendar!.height <= field!.y).toBe(true);
+      await page.keyboard.press('Tab');
+      const focusedDay = panel.locator('button.base-datepicker-day:focus');
+      await expect(focusedDay).toBeEnabled();
+      await page.keyboard.press('Enter');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+      await expect(input).toBeFocused();
+    }
+  });
+
   test('alice creates and publishes a questionnaire with all 6 question types, validation checks, and webhook notification', async ({
     asUser,
   }) => {
@@ -152,6 +183,7 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await submitButton.click();
 
     await expect(page).toHaveURL(/\/questionnaires\/\d+$/);
+    await expect(page.getByRole('main')).toBeFocused();
     const createdId = Number(new URL(page.url()).pathname.split('/').pop());
     expect(createdId).toBeGreaterThan(0);
 

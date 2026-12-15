@@ -72,7 +72,7 @@ const tabStopTime = computed(() => {
   return stop?.date.getTime();
 });
 const dayTabIndex = (day: Day) => {
-  if (!day.selectable) return undefined;
+  if (!day.selectable) return -1;
   return day.date.getTime() === tabStopTime.value ? 0 : -1;
 };
 
@@ -106,8 +106,7 @@ const show = () => {
 const inputRef = useTemplateRef<HTMLInputElement>('input');
 let reopenOnFocus = true;
 
-const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLElement>('.base-datepicker-day') ?? [])];
-const isSelectableDay = (day: HTMLElement) => day.getAttribute('aria-disabled') !== 'true';
+const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLButtonElement>('.base-datepicker-day') ?? [])];
 const focusDayIn = async () => {
   lastFocusedTime.value = null;
   await nextTick();
@@ -146,12 +145,12 @@ const handlePanelKeydown = (event: KeyboardEvent) => {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
   if (step === undefined || !(event.target instanceof HTMLElement)) return;
   const days = dayElements();
-  const index = days.indexOf(event.target);
+  const index = days.findIndex((day) => day === event.target);
   if (index < 0) return;
   event.preventDefault();
   for (let next = index + step; next >= 0 && next < days.length; next += step) {
     const day = days[next];
-    if (day && isSelectableDay(day)) {
+    if (day && !day.disabled) {
       day.focus();
       return;
     }
@@ -196,7 +195,7 @@ const handleFocus = () => {
       aria-haspopup="dialog"
       :aria-label="props.ariaLabel"
       :aria-expanded="isOpen"
-      :aria-controls="panelId"
+      :aria-controls="isOpen ? panelId : undefined"
       :aria-invalid="props.invalid ? 'true' : 'false'"
       @click="show()"
       @focus="handleFocus"
@@ -268,20 +267,20 @@ const handleFocus = () => {
                       { 'base-datepicker-other-month': day.otherMonth, 'base-datepicker-today': day.today },
                     ]"
                   >
-                    <span
+                    <button
+                      type="button"
                       :class="[
                         'base-datepicker-day',
                         { 'base-datepicker-day-selected': day.selected, 'base-disabled': !day.selectable },
                       ]"
                       :tabindex="dayTabIndex(day)"
-                      :aria-selected="day.selected"
-                      :aria-disabled="!day.selectable"
+                      :disabled="!day.selectable"
+                      :aria-pressed="day.selected"
                       @click="selectDay(day)"
                       @focus="lastFocusedTime = day.date.getTime()"
-                      @keydown.enter.prevent="selectDay(day)"
                     >
                       {{ day.date.getDate() }}
-                    </span>
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -334,6 +333,7 @@ const handleFocus = () => {
   justify-content: space-evenly;
   width: auto;
   padding: 1rem;
+  position-try-order: most-height;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
@@ -419,11 +419,14 @@ const handleFocus = () => {
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
+  padding: 0;
   margin: 0 auto;
   overflow: hidden;
+  font: inherit;
   color: var(--app-surface-700);
   cursor: pointer;
   outline-color: transparent;
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 50%;
   transition:
@@ -464,8 +467,12 @@ const handleFocus = () => {
 
 @media screen and (max-width: 480px) {
   .base-datepicker-panel {
-    max-width: calc(100vw - 8px);
+    max-width: 100%;
     padding: 0.5rem;
+  }
+
+  .base-datepicker-day {
+    width: min(2.5rem, 10vw);
   }
 
   .base-datepicker-day-cell {

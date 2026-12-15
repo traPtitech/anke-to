@@ -15,7 +15,6 @@ const model = defineModel<boolean>({ default: false });
     <input
       :id="props.inputId"
       type="checkbox"
-      switch
       role="switch"
       class="base-toggleswitch-input"
       :checked="model"

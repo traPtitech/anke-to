@@ -22,6 +22,7 @@ const { showError } = useQuestionValidity(() => question.value);
     v-else
     v-model="question.answer"
     class="question-element-text-long"
+    :aria-label="question.title"
     placeholder="回答を入力"
     auto-resize
     :required="question.is_required"

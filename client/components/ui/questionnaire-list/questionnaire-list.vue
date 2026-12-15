@@ -105,8 +105,15 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
     </ul>
 
     <BaseMenu ref="actionMenuRef" :items="actionMenuItems">
-      <template #item="{ item }">
-        <NuxtLink v-if="item.route && !item.disabled" :to="item.route" class="action-menu-item-link" tabindex="-1">
+      <template #item="{ item, itemId }">
+        <NuxtLink
+          v-if="item.route && !item.disabled"
+          :id="itemId"
+          role="menuitem"
+          :to="item.route"
+          class="action-menu-item-link"
+          tabindex="-1"
+        >
           <Icon v-if="item.icon" :name="item.icon" size="18px" />
           <span>{{ item.label }}</span>
         </NuxtLink>

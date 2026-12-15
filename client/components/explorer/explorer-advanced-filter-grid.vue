@@ -83,6 +83,7 @@ const administrationScopeOptions = [
   { label: '管理中 (全て)', value: 'administered' },
   { label: '管理中 (下書き)', value: 'draft' },
 ] satisfies SelectOption<AdministrationScope>[];
+const filterId = useId();
 </script>
 
 <template>
@@ -99,23 +100,43 @@ const administrationScopeOptions = [
 
     <div class="advanced-filter-grid">
       <div class="advanced-filter-block">
-        <div class="advanced-filter-title">対象</div>
-        <BaseSelectButton v-model="targetScope" :options="targetScopeOptions" class="filter-select" />
+        <div :id="`${filterId}-target`" class="advanced-filter-title">対象</div>
+        <BaseSelectButton
+          v-model="targetScope"
+          :aria-labelledby="`${filterId}-target`"
+          :options="targetScopeOptions"
+          class="filter-select"
+        />
       </div>
 
       <div class="advanced-filter-block">
-        <div class="advanced-filter-title">回答状態</div>
-        <BaseSelectButton v-model="responseScope" :options="responseScopeOptions" class="filter-select" />
+        <div :id="`${filterId}-response`" class="advanced-filter-title">回答状態</div>
+        <BaseSelectButton
+          v-model="responseScope"
+          :aria-labelledby="`${filterId}-response`"
+          :options="responseScopeOptions"
+          class="filter-select"
+        />
       </div>
 
       <div class="advanced-filter-block">
-        <div class="advanced-filter-title">下書き</div>
-        <BaseSelectButton v-model="draftScope" :options="draftScopeOptions" class="filter-select" />
+        <div :id="`${filterId}-draft`" class="advanced-filter-title">下書き</div>
+        <BaseSelectButton
+          v-model="draftScope"
+          :aria-labelledby="`${filterId}-draft`"
+          :options="draftScopeOptions"
+          class="filter-select"
+        />
       </div>
 
       <div class="advanced-filter-block">
-        <div class="advanced-filter-title">管理</div>
-        <BaseSelectButton v-model="administrationScope" :options="administrationScopeOptions" class="filter-select" />
+        <div :id="`${filterId}-administration`" class="advanced-filter-title">管理</div>
+        <BaseSelectButton
+          v-model="administrationScope"
+          :aria-labelledby="`${filterId}-administration`"
+          :options="administrationScopeOptions"
+          class="filter-select"
+        />
       </div>
     </div>
   </div>

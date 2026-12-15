@@ -3,6 +3,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { afterEach, describe, expect, it } from 'vitest';
 import BaseInputNumber from './base-input-number.vue';
+import BaseToggleSwitch from './base-toggle-switch.vue';
 import BaseRating from './base-rating.vue';
 
 const unmounts: (() => void)[] = [];
@@ -61,4 +62,14 @@ describe('BaseRating', () => {
     expect(model()).toBeNull();
     expect(document.activeElement).toBe(wrapper.findAll('input')[2]!.element);
   });
+});
+
+it('スイッチは標準のチェックボックスで状態を伝える', async () => {
+  const { wrapper } = await mountWithModel(BaseToggleSwitch, { modelValue: false, ariaLabel: '必須' });
+  const input = wrapper.get<HTMLInputElement>('input[role="switch"]');
+  expect(input.attributes('type')).toBe('checkbox');
+  expect(input.attributes('switch')).toBeUndefined();
+  expect(input.attributes('aria-label')).toBe('必須');
+  await input.setValue(true);
+  expect(input.element.checked).toBe(true);
 });
