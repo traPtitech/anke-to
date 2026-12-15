@@ -164,6 +164,14 @@ func (*Questionnaire) UpdateQuestionnaire(ctx context.Context, title string, des
 }
 
 func (*Questionnaire) LockQuestionnaireForUpdate(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
+	return lockQuestionnaire(ctx, questionnaireID, "UPDATE")
+}
+
+func (*Questionnaire) LockQuestionnaireForResponse(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
+	return lockQuestionnaire(ctx, questionnaireID, "SHARE")
+}
+
+func lockQuestionnaire(ctx context.Context, questionnaireID int, strength string) (*Questionnaires, error) {
 	db, err := getTx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tx: %w", err)
@@ -171,7 +179,7 @@ func (*Questionnaire) LockQuestionnaireForUpdate(ctx context.Context, questionna
 
 	var questionnaire Questionnaires
 	err = db.
-		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Clauses(clause.Locking{Strength: strength}).
 		Where("id = ?", questionnaireID).
 		First(&questionnaire).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {

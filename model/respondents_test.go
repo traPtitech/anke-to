@@ -1783,3 +1783,47 @@ func TestInsertRespondentConcurrentCreation(t *testing.T) {
 	require.NoError(t, db.WithContext(ctx).Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
 	require.Equal(t, int64(1), count)
 }
+
+func TestAllowedResponsesCanCommitIndependently(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "複数回答", "", null.Time{}, "private", true, false, true)
+	require.NoError(t, err)
+
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		if _, err := respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{}); err != nil {
+			return err
+		}
+		// 別の接続での登録が完了するまで、先のトランザクションを開いたままにする。
+		_, err := respondentImpl.InsertRespondent(ctx, userTwo, qid, null.Time{})
+		return err
+	})
+	require.NoError(t, err)
+}
+
+func TestInsertRespondentChecksCurrentSettingsAndAnswers(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "設定変更", "", null.Time{}, "private", true, false, true)
+	require.NoError(t, err)
+
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		tx, err := getTx(txCtx)
+		if err != nil {
+			return err
+		}
+		var snapshot Questionnaires
+		if err := tx.First(&snapshot, qid).Error; err != nil {
+			return err
+		}
+		if err := questionnaireImpl.UpdateQuestionnaire(ctx, "設定変更", "", null.Time{}, "private", qid, true, false, false); err != nil {
+			return err
+		}
+		if _, err := respondentImpl.InsertRespondent(ctx, userOne, qid, null.Time{}); err != nil {
+			return err
+		}
+		_, err = respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
+	require.ErrorIs(t, err, ErrDuplicatedAnswered)
+}

@@ -14,6 +14,7 @@ func Migrations() []*gormigrate.Migration {
 		migrationSchemaDrift(),
 		migrationIdempotencyKeys(),
 		migrationMemberCollations(),
+		migrationRespondentCreationLocks(),
 	}
 }
 
@@ -34,5 +35,6 @@ func AllTables() []interface{} {
 		&ReminderTargets{},
 		&Validations{},
 		&IdempotencyKeys{},
+		&respondentCreationLock{},
 	}
 }

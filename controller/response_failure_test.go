@@ -58,7 +58,7 @@ func TestPostQuestionnaireResponseRepositoryFailureStoresNothing(t *testing.T) {
 		internalError(
 			"GetResponseReadPrivilegeInfoByQuestionnaireID",
 			"GetQuestionnaireLimit",
-			"LockQuestionnaireForUpdate",
+			"LockQuestionnaireForResponse",
 			"GetQuestions",
 			"GetValidations",
 			"GetOptions",
@@ -69,7 +69,7 @@ func TestPostQuestionnaireResponseRepositoryFailureStoresNothing(t *testing.T) {
 		notFound(
 			"GetResponseReadPrivilegeInfoByQuestionnaireID",
 			"GetQuestionnaireLimit",
-			"LockQuestionnaireForUpdate",
+			"LockQuestionnaireForResponse",
 		)...,
 	)
 	for i, f := range failures {

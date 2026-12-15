@@ -1331,7 +1331,7 @@ func (q *Questionnaire) createQuestionnaireResponse(c echo.Context, questionnair
 		if err := idem.reserve(ctx); err != nil {
 			return err
 		}
-		lockedQ, err := q.LockQuestionnaireForUpdate(ctx, questionnaireID)
+		lockedQ, err := q.LockQuestionnaireForResponse(ctx, questionnaireID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
 				return echo.NewHTTPError(http.StatusNotFound, err)
