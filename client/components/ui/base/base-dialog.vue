@@ -28,12 +28,18 @@ const restoreFocus = () => {
   previouslyFocused = null;
 };
 
+// トーストなどは閉じるアニメーションが終わるまでダイアログの中に残す (暗幕の下に隠さない)
+const handleAfterLeave = (element: Element) => {
+  if (element instanceof HTMLElement) removeModalHost(element);
+  restoreFocus();
+};
+
 watch(
   dialogRef,
   (dialog, previous) => {
-    if (previous) removeModalHost(previous);
     if (!dialog) {
-      if (!previous?.isConnected) restoreFocus();
+      // Transition が無く、要素がもう消えているときはここで後片付けする (あれば after-leave で行う)
+      if (previous && !previous.isConnected) handleAfterLeave(previous);
       return;
     }
     previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -42,11 +48,6 @@ watch(
   },
   { flush: 'post' },
 );
-
-// 閉じ始めたら、トーストなどは先にダイアログの外へ戻す
-watch(visible, (value) => {
-  if (!value && dialogRef.value) removeModalHost(dialogRef.value);
-});
 
 onBeforeUnmount(() => {
   if (dialogRef.value) removeModalHost(dialogRef.value);
@@ -59,14 +60,15 @@ let pressedOnBackdrop = false;
 const handlePointerdown = (event: PointerEvent) => {
   pressedOnBackdrop = event.target === event.currentTarget;
 };
+// ダブルクリックの 2回目 (detail > 1) は、開くボタンを押した続きなので閉じない
 const handleClick = (event: MouseEvent) => {
-  if (pressedOnBackdrop && event.target === event.currentTarget) close();
+  if (pressedOnBackdrop && event.detail <= 1 && event.target === event.currentTarget) close();
   pressedOnBackdrop = false;
 };
 </script>
 
 <template>
-  <Transition name="base-dialog" @after-leave="restoreFocus">
+  <Transition name="base-dialog" @after-leave="handleAfterLeave">
     <dialog
       v-if="visible"
       ref="dialog"

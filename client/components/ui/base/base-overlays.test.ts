@@ -461,6 +461,11 @@ describe('BaseDialog', () => {
     // 中のクリックでは閉じない
     await click($('.inner-first'));
     expect(wrapper.props('visible')).toBe(true);
+    // 開くボタンのダブルクリックの 2回目が背景に届いても閉じない
+    reopened.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await flushPromises();
+    expect(wrapper.props('visible')).toBe(true);
     // 背景で押して離す
     reopened.dispatchEvent(new Event('pointerdown', { bubbles: true }));
     reopened.dispatchEvent(new MouseEvent('click', { bubbles: true }));

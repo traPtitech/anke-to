@@ -51,6 +51,16 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   pointer-events: none;
 }
 
+/* 狭い画面では下端にダイアログや回答フォームの操作ボタンが並ぶので、通知は上端に出して塞がない */
+@media (width <= 768px) {
+  .base-toast {
+    top: 12px;
+    right: 12px;
+    bottom: auto;
+    width: calc(100vw - 24px);
+  }
+}
+
 .base-toast-message {
   display: grid;
   grid-template-rows: 1fr;
