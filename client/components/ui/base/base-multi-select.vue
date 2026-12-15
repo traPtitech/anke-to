@@ -236,7 +236,7 @@ const handleScroll = (event: Event) => {
       <BaseIcon :icon="iconChevronDown" />
     </div>
     <Teleport :to="modalHost">
-      <div v-if="isOpen" ref="overlay" popover="auto" class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width" @keydown="handleKeydown">
+      <div v-if="isOpen" ref="overlay" popover="manual" class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width" @keydown="handleKeydown">
         <div class="base-multiselect-header">
           <BaseCheckbox
             binary

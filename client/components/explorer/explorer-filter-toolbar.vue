@@ -51,8 +51,7 @@ const focusSortMenuItem = (index: number) => {
   sortMenuItemRefs.value[focusedSortMenuItemIndex.value]?.focus();
 };
 
-// メニューは popover="auto" で top layer に出し、ボタンをアンカー兼呼び出し元にする (位置は CSS のアンカー配置)。
-// 外のクリックで閉じるのはブラウザに任せ、閉じたら toggle イベントで状態を合わせる
+// メニューは popover="manual" で top layer に出し、ボタンをアンカー兼呼び出し元にする (位置は CSS のアンカー配置)
 const openSortMenu = async (focus: 'selected' | 'first' | 'last' = 'selected') => {
   isSortMenuOpen.value = true;
   sortMenuRef.value?.showPopover({ source: sortMenuTriggerRef.value ?? undefined });
@@ -136,11 +135,17 @@ const selectSortMenuItem = (item: BaseMenuItem) => {
   });
 };
 
-const handleSortMenuToggle = (event: Event) => {
-  if ('newState' in event && event.newState === 'closed') isSortMenuOpen.value = false;
+// 外のクリックで閉じる (ボタンとメニューの中は除く)
+const closeSortMenuFromOutside = (event: PointerEvent) => {
+  const path = event.composedPath();
+  if (!isSortMenuOpen.value) return;
+  if ([sortMenuRootRef.value, sortMenuRef.value].some((element) => element && path.includes(element))) return;
+  closeSortMenu();
 };
 
+onMounted(() => document.addEventListener('pointerdown', closeSortMenuFromOutside, true));
 onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', closeSortMenuFromOutside, true);
   if (sortActionTimer !== undefined) {
     clearTimeout(sortActionTimer);
   }
@@ -168,11 +173,11 @@ onBeforeUnmount(() => {
       <div
         :id="sortMenuId"
         ref="sortMenuRef"
-        popover="auto"
-        class="sort-menu-overlay"
+        popover="manual"
+        tabindex="-1"
+        class="sort-menu-overlay base-anchored-overlay"
         role="menu"
         @keydown="handleSortMenuKeydown"
-        @toggle="handleSortMenuToggle"
       >
         <div
           v-for="(group, groupIndex) in props.sortMenuItems"
@@ -250,9 +255,8 @@ onBeforeUnmount(() => {
 }
 
 .sort-menu-overlay {
-  position-area: block-end span-inline-end;
-  position-try-fallbacks: flip-block, flip-inline;
-  margin-block: 6px;
+  --base-anchored-gap: 6px;
+
   min-width: 260px;
   padding: 6px 0;
   border: 1px solid var(--app-surface-200);

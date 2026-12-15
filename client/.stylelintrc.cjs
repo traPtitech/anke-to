@@ -18,8 +18,6 @@ module.exports = {
           // 効かないブラウザでも、選択できたり大きさを変えられたりするだけで壊れない
           'user-select': ['/^.+$/'],
           resize: ['/^.+$/'],
-          // web-features 3.50 で newly available (2026-12-08)。プラグインのデータが追いついたら外す
-          'position-visibility': ['anchor-visible'],
         },
       },
     ],

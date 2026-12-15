@@ -8,18 +8,22 @@ declare global {
 }
 
 type Options = {
-  /** ブラウザがパネルを閉じたとき (外のクリック、Escape、ほかのポップアップが開いたとき) に呼ばれる */
+  /** 外のクリック、または基準要素がスクロールで見えなくなったときに呼ばれる */
   onClose: () => void;
+  /** この要素の中のクリックは外のクリックとして扱わない (基準要素を含む入力欄の枠やアイコンなど) */
+  container?: Readonly<Ref<HTMLElement | null>>;
+  /** パネルを top layer に出した後に呼ばれる。中へフォーカスを移すならここで行う (出す前は display: none で移せない) */
+  onShown?: () => void;
 };
 
-const GUTTER = 2;
-
 /**
- * popover="auto" のパネルを、基準要素 (anchor) をアンカーにして top layer に出す。
- * - 位置は CSS のアンカー配置で決める (.base-anchored-overlay)。下に入らなければ上に、右にはみ出すなら左に反転し、
- *   基準要素が画面の外に出たら隠れる。スクロールやリサイズで付いていくのもブラウザに任せる
- * - 外のクリックと Escape で閉じる (light dismiss) のもブラウザに任せ、閉じたら onClose で状態を合わせる。
- *   基準要素は呼び出し元 (source) になるので、基準要素の上の押下では閉じない (開閉は各コンポーネントが行う)
+ * popover="manual" のパネルを、基準要素 (anchor) をアンカーにして top layer に出す。
+ * - 位置は CSS のアンカー配置で決める (global.css の .base-anchored-overlay)。下に入らなければ上に、
+ *   右にはみ出すなら左に反転し、どちらにも入らなければ広い側に入る高さに縮めて中をスクロールさせる。
+ *   スクロールやリサイズで付いていくのもブラウザに任せる
+ * - 外のクリックで閉じるのはここで行う。popover="auto" の light dismiss は、基準要素の上の押下でも閉じ、
+ *   その toggle イベントが後から届いて各コンポーネントの開閉と競合するため使わない。Escape は各コンポーネントが扱う
+ * - 基準要素がスクロールで見えなくなったら閉じる (IntersectionObserver。祖先のスクロール領域での切り取りも見る)
  */
 export const useAnchoredOverlay = (
   overlay: Readonly<Ref<HTMLElement | null>>,
@@ -28,41 +32,51 @@ export const useAnchoredOverlay = (
 ) => {
   const anchor = shallowRef<HTMLElement | null>(null);
 
-  const handleToggle = (event: Event) => {
-    if ('newState' in event && event.newState === 'closed' && isOpen.value) options.onClose();
+  const isInside = (path: EventTarget[]) =>
+    [overlay.value, anchor.value, options.container?.value].some((element) => element && path.includes(element));
+
+  const handlePointerDown = (event: PointerEvent) => {
+    if (!isInside(event.composedPath())) options.onClose();
   };
 
-  // 上下どちらにも入りきらず下に出したときは、パネルの下端が見えるところまで基準要素を含む領域をスクロールする
-  // (基準要素がスクロールする領域の上端より上へ隠れない範囲で。スクロールすればパネルも付いてくる)
-  const revealBelow = () => {
+  let observer: IntersectionObserver | undefined;
+  const observeAnchor = (target: HTMLElement) => {
+    observer?.disconnect();
+    if (typeof IntersectionObserver === 'undefined') return;
+    observer = new IntersectionObserver(([entry]) => {
+      if (entry && !entry.isIntersecting && isOpen.value) options.onClose();
+    });
+    observer.observe(target);
+  };
+
+  const unbind = () => {
+    document.removeEventListener('pointerdown', handlePointerDown, true);
+    observer?.disconnect();
+    observer = undefined;
+  };
+
+  /** 開いたまま基準要素を替えたときにも呼ぶ (アンカーを付け替える) */
+  const show = () => {
     const panel = overlay.value;
     const target = anchor.value;
-    if (!panel || !target) return;
-    const overflow = panel.getBoundingClientRect().bottom - window.innerHeight;
-    if (overflow <= 0) return;
-    const scrollBy = (scroller: Element | Window, visibleTop: number) => {
-      const amount = Math.min(overflow + GUTTER, target.getBoundingClientRect().top - visibleTop - GUTTER);
-      if (amount > 0) scroller.scrollBy({ top: amount });
-    };
-    for (let parent = target.parentElement; parent; parent = parent.parentElement) {
-      const { overflowY } = getComputedStyle(parent);
-      if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
-        scrollBy(parent, Math.max(0, parent.getBoundingClientRect().top));
-        return;
-      }
-    }
-    scrollBy(window, 0);
+    if (!panel) return;
+    // 開いたままアンカーを替えるときは出し直す (閉じているときの hidePopover は何もしない)
+    panel.hidePopover();
+    panel.showPopover({ source: target ?? undefined });
+    if (target) observeAnchor(target);
+    options.onShown?.();
   };
 
   watch(isOpen, async (open) => {
+    unbind();
     if (!open) return;
     await nextTick();
-    const panel = overlay.value;
-    if (!panel) return;
-    panel.addEventListener('toggle', handleToggle);
-    panel.showPopover({ source: anchor.value ?? undefined });
-    revealBelow();
+    if (!isOpen.value) return;
+    show();
+    document.addEventListener('pointerdown', handlePointerDown, true);
   });
 
-  return { anchor };
+  onBeforeUnmount(unbind);
+
+  return { anchor, show };
 };

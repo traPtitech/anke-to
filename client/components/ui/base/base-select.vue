@@ -71,6 +71,13 @@ const select = (index: number) => {
   hide();
 };
 
+// キーボードで移った候補を、候補一覧の見える範囲へスクロールする
+watch(focusedIndex, async (index) => {
+  if (index < 0) return;
+  await nextTick();
+  document.getElementById(`${listId}_${index}`)?.scrollIntoView({ block: 'nearest' });
+});
+
 const handleKeydown = (event: KeyboardEvent) => {
   const count = props.options.length;
   switch (event.key) {
@@ -83,6 +90,12 @@ const handleKeydown = (event: KeyboardEvent) => {
       event.preventDefault();
       if (!isOpen.value) show();
       else focusedIndex.value = Math.max(0, focusedIndex.value - 1);
+      break;
+    case 'Home':
+    case 'End':
+      if (!isOpen.value) break;
+      event.preventDefault();
+      focusedIndex.value = event.key === 'Home' ? 0 : count - 1;
       break;
     case 'Enter':
     case ' ':
@@ -134,7 +147,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       <div
         v-if="isOpen"
         ref="overlay"
-        popover="auto"
+        popover="manual"
         :class="['base-select-overlay', 'base-anchored-overlay', 'base-anchored-overlay-match-width', props.panelClass]"
         @click.stop
         @mousedown.prevent

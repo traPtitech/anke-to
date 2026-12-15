@@ -24,10 +24,8 @@ const click = async (target: Element | null) => {
   if (target instanceof HTMLElement) target.click();
   await flushPromises();
 };
-// 外のクリックや Escape でブラウザがポップアップを閉じた (light dismiss) ときの代わり。
-// happy-dom には Popover API が無いので、test/setup-popover.ts の hidePopover が toggle イベントを出す
-const lightDismiss = async (selector: string) => {
-  $(selector)?.hidePopover();
+const pointerDownOutside = async () => {
+  document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
   await flushPromises();
 };
 
@@ -110,10 +108,10 @@ describe('BaseSelect', () => {
     expect($('.base-select-overlay')).toBeNull();
   });
 
-  it('ブラウザが閉じたら (外のクリックなど) 状態を合わせ、もう一度押すと開閉する', async () => {
+  it('外を押すと閉じ、もう一度押すと開閉する', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     await wrapper.get('.base-select').trigger('click');
-    await lightDismiss('.base-select-overlay');
+    await pointerDownOutside();
     expect($('.base-select-overlay')).toBeNull();
     await wrapper.get('.base-select').trigger('click');
     await wrapper.get('.base-select').trigger('click');
@@ -236,14 +234,35 @@ describe('BaseMenu', () => {
     unmounts.push(() => wrapper.unmount());
     const trigger = document.createElement('button');
     document.body.append(trigger);
-    const open = async () => {
+    const openFrom = async (from: HTMLElement) => {
       const event = new MouseEvent('click');
-      Object.defineProperty(event, 'currentTarget', { value: trigger });
+      Object.defineProperty(event, 'currentTarget', { value: from });
       wrapper.vm.toggle(event);
       await flushPromises();
     };
-    return { wrapper, trigger, open };
+    const open = () => openFrom(trigger);
+    return { wrapper, trigger, open, openFrom };
   };
+
+  it('出した後にメニューへフォーカスを移し、開いたまま別のボタンで押すとそちらへ付け替える', async () => {
+    const { open, openFrom, trigger } = await mountMenu();
+    const showPopover = vi.spyOn(HTMLElement.prototype, 'showPopover');
+    try {
+      await open();
+      expect(document.activeElement).toBe($('.base-menu-list'));
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const other = document.createElement('button');
+      document.body.append(other);
+      await openFrom(other);
+      expect($('.base-menu')).not.toBeNull();
+      expect(showPopover).toHaveBeenLastCalledWith({ source: other });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(other.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe($('.base-menu-list'));
+    } finally {
+      showPopover.mockRestore();
+    }
+  });
 
   it('押したボタンの下に開き、項目を押すと閉じてボタンへフォーカスを戻す。もう一度 toggle すると閉じる', async () => {
     const { open, trigger } = await mountMenu();
@@ -345,7 +364,7 @@ describe('BaseDatePicker', () => {
     await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
     expect($('.base-datepicker-panel')).toBeNull();
     await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
-    await lightDismiss('.base-datepicker-panel');
+    await pointerDownOutside();
     expect($('.base-datepicker-panel')).toBeNull();
   });
 });
@@ -482,7 +501,7 @@ describe('ポップアップの位置', () => {
       await wrapper.get('.base-select').trigger('click');
       await flushPromises();
       const panel = $('.base-select-overlay')!;
-      expect(panel.getAttribute('popover')).toBe('auto');
+      expect(panel.getAttribute('popover')).toBe('manual');
       expect(showPopover).toHaveBeenCalledExactlyOnceWith({ source: wrapper.get('.base-select').element });
       expect(panel.classList.contains('base-anchored-overlay')).toBe(true);
       expect(panel.classList.contains('base-anchored-overlay-match-width')).toBe(true);
@@ -490,43 +509,6 @@ describe('ポップアップの位置', () => {
       expect(panel.getAttribute('style')).toBeNull();
     } finally {
       showPopover.mockRestore();
-    }
-  });
-
-  it('上下どちらにも入りきらないときは下に出し、パネルの下端が見えるまで外側の領域をスクロールする', async () => {
-    const scroller = document.createElement('div');
-    scroller.style.overflowY = 'auto';
-    Object.defineProperty(scroller, 'scrollHeight', { value: 3000 });
-    Object.defineProperty(scroller, 'clientHeight', { value: 768 });
-    const scrollBy = vi.fn();
-    Object.defineProperty(scroller, 'scrollBy', { value: scrollBy });
-    document.body.append(scroller);
-    const wrapper = await mountSuspended(BaseSelect, {
-      attachTo: scroller,
-      props: { options: ['a'], modelValue: 'a' },
-    });
-    unmounts.push(() => wrapper.unmount());
-    const root = wrapper.get('.base-select').element;
-    Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
-    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      // スクロールする領域は画面の 64px から (ヘッダーの下)、基準は 300px の位置、
-      // パネルは 700px の高さで基準のすぐ下 (下端 1040px)
-      if (this === scroller) return new DOMRect(0, 64, 100, 704);
-      return this.classList.contains('base-select-overlay')
-        ? new DOMRect(0, 340, 100, 700)
-        : new DOMRect(0, 300, 100, 40);
-    });
-    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 700 });
-    try {
-      await wrapper.get('.base-select').trigger('click');
-      await flushPromises();
-      // はみ出す分 (272px と隙間) を目指すが、基準がスクロールする領域の上端 (64px) より上へ隠れるほどはスクロールしない
-      expect(1040 - window.innerHeight + 2).toBeGreaterThan(300 - 64 - 2);
-      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 300 - 64 - 2 });
-    } finally {
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
-      rect.mockRestore();
     }
   });
 });

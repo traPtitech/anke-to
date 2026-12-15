@@ -21,21 +21,28 @@ const hide = (restoreFocus = false) => {
   if (restoreFocus) anchor.value?.focus();
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: () => hide() });
+const { anchor, show } = useAnchoredOverlay(overlayRef, isOpen, {
+  onClose: () => hide(),
+  onShown: () => listRef.value?.focus({ preventScroll: true }),
+});
 
-/** 押されたボタンの下にメニューを開く。開いているときは閉じる */
+/** 押されたボタンの下にメニューを開く。同じボタンで開いているときは閉じ、別のボタンならそちらへ付け替える */
 const toggle = (event: Event) => {
-  if (isOpen.value) {
+  const trigger = event.currentTarget;
+  if (isOpen.value && trigger === anchor.value) {
     hide();
     return;
   }
-  if (!(event.currentTarget instanceof HTMLElement)) return;
-  anchor.value = event.currentTarget;
+  if (!(trigger instanceof HTMLElement)) return;
+  const reanchor = isOpen.value;
+  anchor.value?.setAttribute('aria-expanded', 'false');
+  anchor.value = trigger;
   // 開閉の状態を、押されたボタンから支援技術に伝える
-  anchor.value.setAttribute('aria-haspopup', 'menu');
-  anchor.value.setAttribute('aria-expanded', 'true');
-  isOpen.value = true;
-  void nextTick(() => listRef.value?.focus({ preventScroll: true }));
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'true');
+  focusedIndex.value = -1;
+  if (reanchor) show();
+  else isOpen.value = true;
 };
 
 defineExpose({ toggle, hide });
@@ -78,7 +85,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 <template>
   <Teleport :to="modalHost">
-    <div v-if="isOpen" ref="overlay" popover="auto" class="base-menu base-menu-overlay base-anchored-overlay">
+    <div v-if="isOpen" ref="overlay" popover="manual" class="base-menu base-menu-overlay base-anchored-overlay">
       <ul
         :id="menuId"
         ref="list"

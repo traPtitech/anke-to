@@ -93,12 +93,13 @@ const hide = () => {
   isOpen.value = false;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide, container: rootRef });
 
 const show = () => {
   viewYear.value = model.value.getFullYear();
   viewMonth.value = model.value.getMonth();
-  anchor.value = rootRef.value;
+  // 入力欄をアンカーにする。パネルの中から Tab で出たとき、入力欄の次の要素へ進む
+  anchor.value = inputRef.value;
   isOpen.value = true;
 };
 
@@ -157,10 +158,12 @@ const handlePanelKeydown = (event: KeyboardEvent) => {
   }
 };
 
-// フォーカスがパネルと入力欄の外へ出たら閉じる
+// フォーカスがパネルと入力欄の外の要素へ移ったら閉じる。移り先が無い (フォーカスできない所を押した) ときは閉じない。
+// 外を押したときは use-anchored-overlay が閉じ、アイコンを押したときはアイコンの側で開閉する
 const handlePanelFocusout = (event: FocusEvent) => {
   const next = event.relatedTarget;
-  if (next instanceof Node && (overlayRef.value?.contains(next) || rootRef.value?.contains(next))) return;
+  if (!(next instanceof Node)) return;
+  if (overlayRef.value?.contains(next) || rootRef.value?.contains(next)) return;
   hide();
 };
 
@@ -208,10 +211,11 @@ const handleFocus = () => {
         v-if="isOpen"
         :id="panelId"
         ref="overlay"
-        popover="auto"
+        popover="manual"
         class="base-datepicker-panel base-anchored-overlay base-anchored-overlay-match-width"
         role="dialog"
         aria-label="日付を選ぶ"
+        tabindex="-1"
         @keydown="handlePanelKeydown"
         @focusout="handlePanelFocusout"
       >
