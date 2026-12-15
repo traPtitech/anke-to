@@ -29,7 +29,7 @@ services:
       - mysql
 
   mysql:
-    image: mariadb:12.1.2@sha256:e487701b1f7e3f47319fe005b417c72becb67824a58b7bd35c6505f070f66dcd
+    image: mariadb:13.1.2@sha256:396c449ce655b679f6abca2ecbcf7c2dfe1df233b3f22d83f2db17d5fcd1006c
     restart: always
     environment:
       MYSQL_ROOT_PASSWORD: password
