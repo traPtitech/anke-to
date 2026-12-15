@@ -70,35 +70,24 @@ type RespondentDetail struct {
 
 // InsertRespondent 回答の追加
 func (*Respondent) InsertRespondent(ctx context.Context, userID string, questionnaireID int, submittedAt null.Time) (int, error) {
-	if hasActiveTx(ctx) {
-		return insertRespondentTx(ctx, userID, questionnaireID, submittedAt)
-	}
-
-	var id int
-	// 未回答時のギャップロックは不要。同じアンケートへの登録は専用の行で調停する。
-	err := NewTransaction().Do(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(txCtx context.Context) error {
-		var err error
-		id, err = insertRespondentTx(txCtx, userID, questionnaireID, submittedAt)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return id, nil
-}
-
-func insertRespondentTx(ctx context.Context, userID string, questionnaireID int, submittedAt null.Time) (int, error) {
-	// 設定の変更と回答の登録で同じ親行を先にロックする。
-	questionnaire, err := NewQuestionnaire().LockQuestionnaireForResponse(ctx, questionnaireID)
-	if err != nil {
-		return 0, err
-	}
 	db, err := getTx(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("failed to get tx: %w", err)
 	}
 
+	var questionnaire Questionnaires
 	var respondent Respondents
+
+	err = db.
+		Where("id = ?", questionnaireID).
+		First(&questionnaire).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return 0, ErrRecordNotFound
+	}
+	if err != nil {
+		return 0, fmt.Errorf("failed to get questionnaire: %w", err)
+	}
+
 	if submittedAt.Valid {
 		respondent = Respondents{
 			QuestionnaireID: questionnaireID,
@@ -113,21 +102,27 @@ func insertRespondentTx(ctx context.Context, userID string, questionnaireID int,
 	}
 
 	if !questionnaire.IsDuplicateAnswerAllowed {
-		// 初回は行を作成し、以降は同じ主キーへの更新で先行する登録の完了を待つ。
-		err = db.Exec(currentReadStatement+"INSERT INTO respondent_creation_locks (questionnaire_id) VALUES (?) ON DUPLICATE KEY UPDATE questionnaire_id = VALUES(questionnaire_id)", questionnaireID).Error
+		// Lock the questionnaire row to serialize concurrent insert attempts.
+		// SELECT ... FOR UPDATE on respondents would not lock non-existent rows,
+		// allowing both transactions to pass the duplicate check simultaneously.
+		// By locking the parent questionnaire row (which always exists), we ensure
+		// only one transaction can proceed through the check+insert at a time.
+		err = db.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("id = ?", questionnaireID).
+			First(&Questionnaires{}).Error
 		if err != nil {
-			return 0, fmt.Errorf("failed to serialize respondent creation: %w", err)
+			return 0, fmt.Errorf("failed to lock questionnaire row: %w", err)
 		}
-
-		// 呼び出し元のトランザクションで既に読み取りが行われていても現在の状態を確認する。
-		result := db.Raw(currentReadStatement+
-			"SELECT response_id FROM respondents WHERE questionnaire_id = ? AND user_traqid = ? AND deleted_at IS NULL LIMIT 1 FOR UPDATE", questionnaireID, userID).
-			Find(&Respondents{})
-		if result.Error != nil {
-			return 0, fmt.Errorf("failed to check duplicate answer: %w", result.Error)
-		}
-		if result.RowsAffected != 0 {
+		err = db.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("questionnaire_id = ? AND user_traqid = ?", questionnaireID, userID).
+			First(&Respondents{}).Error
+		if err == nil {
 			return 0, ErrDuplicatedAnswered
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, fmt.Errorf("failed to check duplicate answer: %w", err)
 		}
 	}
 

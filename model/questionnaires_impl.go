@@ -184,27 +184,6 @@ func (*Questionnaire) LockQuestionnaireForUpdate(ctx context.Context, questionna
 	return &questionnaire, nil
 }
 
-// MariaDB の既存のスナップショットに左右されず、この文だけ現在の行を読む。
-const currentReadStatement = "SET STATEMENT innodb_snapshot_isolation = OFF FOR "
-
-func (*Questionnaire) LockQuestionnaireForResponse(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
-	db, err := getTx(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get tx: %w", err)
-	}
-	var questionnaire Questionnaires
-	result := db.Raw(currentReadStatement+
-		"SELECT * FROM questionnaires WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE", questionnaireID).
-		Find(&questionnaire)
-	if result.Error != nil {
-		return nil, fmt.Errorf("failed to lock questionnaire: %w", result.Error)
-	}
-	if result.RowsAffected == 0 {
-		return nil, ErrRecordNotFound
-	}
-	return &questionnaire, nil
-}
-
 // UpdateQuestionnaireLimit アンケートの回答期限の更新
 func (*Questionnaire) UpdateQuestionnaireLimit(ctx context.Context, questionnaireID int, resTimeLimit null.Time) error {
 	db, err := getTx(ctx)

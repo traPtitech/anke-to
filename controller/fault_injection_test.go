@@ -90,13 +90,6 @@ func (r faultyQuestionnaireRepo) LockQuestionnaireForUpdate(ctx context.Context,
 	return r.IQuestionnaire.LockQuestionnaireForUpdate(ctx, questionnaireID)
 }
 
-func (r faultyQuestionnaireRepo) LockQuestionnaireForResponse(ctx context.Context, questionnaireID int) (*model.Questionnaires, error) {
-	if err := r.p.check("LockQuestionnaireForResponse"); err != nil {
-		return nil, err
-	}
-	return r.IQuestionnaire.LockQuestionnaireForResponse(ctx, questionnaireID)
-}
-
 func (r faultyQuestionnaireRepo) DeleteQuestionnaire(ctx context.Context, questionnaireID int) error {
 	if err := r.p.check("DeleteQuestionnaire"); err != nil {
 		return err
