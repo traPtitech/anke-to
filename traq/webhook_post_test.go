@@ -47,7 +47,7 @@ func TestWebhookPostMessageReportsTransportFailures(t *testing.T) {
 
 	t.Run("unparsable base URL", func(t *testing.T) {
 		t.Setenv("TRAQ_WEBHOOK_BASE_URL", "http://bad host\x7f")
-		assert.Error(t, NewWebhook().PostMessage("hello"))
+		assert.EqualError(t, NewWebhook().PostMessage("hello"), "failed to create webhook request")
 	})
 
 	t.Run("unreachable server", func(t *testing.T) {
@@ -56,7 +56,7 @@ func TestWebhookPostMessageReportsTransportFailures(t *testing.T) {
 		addr := ln.Addr().String()
 		require.NoError(t, ln.Close())
 		t.Setenv("TRAQ_WEBHOOK_BASE_URL", "http://"+addr)
-		assert.Error(t, NewWebhook().PostMessage("hello"))
+		assert.EqualError(t, NewWebhook().PostMessage("hello"), "failed to send webhook request")
 	})
 
 	t.Run("connection dropped mid response", func(t *testing.T) {
@@ -67,6 +67,6 @@ func TestWebhookPostMessageReportsTransportFailures(t *testing.T) {
 		}))
 		defer srv.Close()
 		t.Setenv("TRAQ_WEBHOOK_BASE_URL", srv.URL)
-		assert.ErrorContains(t, NewWebhook().PostMessage("hello"), "failed to read response body")
+		assert.EqualError(t, NewWebhook().PostMessage("hello"), "failed to read response body")
 	})
 }
