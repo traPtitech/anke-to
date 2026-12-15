@@ -30,17 +30,15 @@ export const resolveFromTraqMarkdownIt = (packageName: string, require = createR
   return path.join(path.dirname(packageJsonPath), esmEntryOf(packageJson));
 };
 
-// traq-markdown-it とそのプラグインが import する highlight.js と KaTeX を遅延読み込み用の
-// 薄いモジュールに差し替える (詳細は components/ui/markdown/lazy-modules.ts)。
-// 本体は #markdown-*-full として traq-markdown-it から見た実体のパスに解決し、別チャンクにする。
+// markdown-it-katex が import する KaTeX を遅延読み込み用の薄いモジュール
+// (components/ui/markdown/lazy-katex.ts) に差し替える。本体は #markdown-katex-full として
+// traq-markdown-it から見た実体のパスに解決し、数式があるときだけ読み込む別チャンクにする。
 // 開発サーバーで依存を事前バンドルする場合はこのプラグインが効かず、従来どおり一括で読み込まれる。
 export const lazyMarkdownModules = (resolveFull = resolveFromTraqMarkdownIt) => {
   const shims: Record<string, string> = {
-    'highlight.js': `${markdownDir}lazy-highlight.ts`,
     katex: `${markdownDir}lazy-katex.ts`,
   };
   const fullModules: Record<string, string> = {
-    '#markdown-highlight-full': 'highlight.js',
     '#markdown-katex-full': 'katex',
   };
 

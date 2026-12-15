@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+
 export default defineNuxtConfig({
   modules: ['@pinia/nuxt', 'pinia-plugin-persistedstate/nuxt', '@nuxt/icon'],
   ssr: false,
@@ -6,8 +8,11 @@ export default defineNuxtConfig({
     dirs: ['./utils'],
   },
   devtools: { enabled: true },
-  css: ['ress', '~/assets/style/global.css', '~/assets/style/hljs-github.css'],
+  css: ['ress', '~/assets/style/global.css'],
   spaLoadingTemplate: 'spa-loading-template.html',
+  // コードブロックの色付けはしない。traq-markdown-it が import する highlight.js を色付けしないものに
+  // 差し替える。Vite プラグインと違い alias は開発時の依存の事前バンドルにも効く
+  alias: { 'highlight.js': fileURLToPath(new URL('./components/ui/markdown/no-highlight.ts', import.meta.url)) },
   experimental: {
     defaults: {
       nuxtLink: {
@@ -41,7 +46,7 @@ export default defineNuxtConfig({
   hooks: {
     'build:manifest': (manifest) => {
       // The SPA entry otherwise emits prefetch hints for every page and the
-      // 500 KiB-gzip Markdown renderer in the initial HTML.
+      // Markdown renderer in the initial HTML.
       for (const chunk of Object.values(manifest)) {
         chunk.prefetch = false;
       }

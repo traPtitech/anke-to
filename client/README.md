@@ -66,7 +66,7 @@ pnpm openapi:anke-to
 
 - UI 部品は外部の UI ライブラリを使わず、`components/ui/base/` の自前の部品 (BaseButton, BaseSelect, BaseDataTable など) を使います。UI ライブラリは読み込むだけで初期表示の JS が大きく増えるためです。色や角丸は `assets/style/global.css` の `--app-*` 変数を使います。
 - アイコンはビルド時に同梱し、実行時に Iconify API へは取りに行きません。名前を文字列で組み立てるアイコンはスキャンで見つからないため、`nuxt.config.ts` の `icon.clientBundle.icons` に書きます。
-- Markdown の描画に使う highlight.js と KaTeX、traQ のスタンプやユーザーの一覧は、本文がコードブロック・数式・スタンプなどを含むときだけ読み込みます (`components/ui/markdown/`)。
+- コードブロックの色付けはしません (highlight.js は読み込まない)。Markdown の描画に使う KaTeX、traQ のスタンプやユーザーの一覧は、本文が数式・スタンプなどを含むときだけ読み込みます (`components/ui/markdown/`)。
 - 数百件になりうる一覧は `composables/use-progressive-count.ts` で少しずつ描画します。表には使わず、行数が多くなりうる表は下の仮想スクロールにします。
 - 行数が多くなりうる BaseDataTable は、行の高さを固定して仮想スクロール (`virtual-row-height` と `scroll-height`) にします (例: `number-result.vue`)。
 - 回答者の数だけ並ぶリンクに NuxtLink は使わず、`composables/use-response-link.ts` と素の `<a>` で描きます。NuxtLink は1つごとに RouterLink の生成と先読みの監視を行うので、数百個並べると重くなります (`components/questionnaire-result/no-nuxt-link.test.ts` で検査)。
