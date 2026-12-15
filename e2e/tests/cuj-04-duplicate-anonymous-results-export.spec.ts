@@ -217,9 +217,15 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await expect(dialog).toBeVisible();
 
     // トーストはダイアログの上に出て、閉じるボタンを押せる (ダイアログの外は inert になる)
+    await page.setViewportSize({ width: 640, height: 360 });
     await dialog.getByRole('button', { name: 'コピー' }).click();
     const toast = page.locator('.base-toast-message').first();
     await expect(toast).toBeVisible();
+    const header = dialog.locator('.base-dialog-header');
+    await expect.poll(async () => {
+      const box = (await header.boundingBox())!;
+      return (await toast.boundingBox())!.y - box.y - box.height;
+    }).toBeGreaterThanOrEqual(0);
     await toast.getByRole('button', { name: '閉じる' }).click();
     await expect(toast).toBeHidden();
 

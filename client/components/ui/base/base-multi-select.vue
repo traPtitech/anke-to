@@ -103,7 +103,13 @@ watch(filterText, () => {
   if (scrollerRef.value) scrollerRef.value.scrollTop = 0;
 });
 
+const { searchOption, resetSearch } = useOptionSearch(
+  (prefix) => filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
+
 const hide = () => {
+  resetSearch();
   isOpen.value = false;
   focusedIndex.value = -1;
   filterText.value = '';
@@ -136,11 +142,6 @@ const handleRootClick = (event: MouseEvent) => {
   if (isOpen.value) closeToInput();
   else show();
 };
-
-const searchOption = useOptionSearch(
-  (prefix) => filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(prefix)),
-  focusedIndex,
-);
 
 const handleKeydown = (event: KeyboardEvent) => {
   const count = filteredOptions.value.length;
@@ -265,6 +266,7 @@ const handleScroll = (event: Event) => {
             binary
             :model-value="isAllSelected"
             :aria-label="isAllSelected ? 'すべての選択を外す' : 'すべて選択'"
+            @keydown.enter.stop.prevent
             @keydown.shift.tab.prevent="closeToInput"
             @update:model-value="toggleAll($event === true)"
           />

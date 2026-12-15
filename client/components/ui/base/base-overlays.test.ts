@@ -144,6 +144,13 @@ describe('BaseSelect', () => {
     expect(input.hasAttribute('aria-controls')).toBe(false);
   });
 
+  it('候補一覧を開き直すと直前の検索文字を引き継がない', async () => {
+    const { wrapper } = await mountWithModel(BaseSelect, { options: ['Bravo', 'Option'], modelValue: 'Bravo' });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const k of ['ArrowDown', 'b', 'Escape', 'ArrowDown', 'o']) await key(input, k);
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Option');
+  });
+
   it('外を押すと閉じ、もう一度押すと開閉する', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     await wrapper.get('.base-select').trigger('click');
@@ -219,6 +226,26 @@ describe('BaseMultiSelect', () => {
       expect(document.activeElement).toBe(input);
       expect($('.base-multiselect-overlay')).toBeNull();
     }
+  });
+
+  it('全選択のEnterで個別の候補を選択せず、検索欄のEnterでは選択する', async () => {
+    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    await key(input, 'ArrowDown');
+    await key(input, 'Tab');
+    await key(document.activeElement, 'Enter');
+    expect(model()).toEqual([]);
+    const filter = $('.base-multiselect-filter')!;
+    filter.focus();
+    await key(filter, 'Enter');
+    expect(model()).toEqual(['alice']);
+  });
+
+  it('複数選択を開き直すと候補の先頭から新しく検索できる', async () => {
+    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const k of ['ArrowDown', 'b', 'Escape', 'ArrowDown', 'c']) await key(input, k);
+    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Carol');
   });
 
   it('絞り込んだ候補だけを全選択・全解除し、一致しなければその旨を出す', async () => {

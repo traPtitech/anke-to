@@ -34,9 +34,16 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await trigger.click();
     await expect(panel).toBeHidden();
 
-    await users.press('Enter');
+    await users.press('ArrowDown');
     await page.keyboard.press('Tab');
-    await expect(panel.getByRole('checkbox', { name: 'すべて選択' })).toBeFocused();
+    const selectAll = panel.getByRole('checkbox', { name: 'すべて選択' });
+    await expect(selectAll).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel.locator('[aria-selected="true"]')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(panel.getByRole('checkbox', { name: 'すべての選択を外す' })).toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(selectAll).not.toBeChecked();
     await page.keyboard.press('Shift+Tab');
     await expect(users).toBeFocused();
     await expect(panel).toBeHidden();
@@ -85,7 +92,11 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
       expect(calendar!.y >= field!.y + field!.height || calendar!.y + calendar!.height <= field!.y).toBe(true);
       await page.keyboard.press('Tab');
       const focusedDay = panel.locator('button.base-datepicker-day:focus');
-      await expect(focusedDay).toBeEnabled();
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      // 月末は右に移れないので、前日を選ぶ
+      await page.keyboard.press('ArrowRight');
+      if (await focusedDay.getAttribute('aria-pressed') === 'true') await page.keyboard.press('ArrowLeft');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'false');
       await page.keyboard.press('Enter');
       await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
       if (viewport.width > viewport.height) {

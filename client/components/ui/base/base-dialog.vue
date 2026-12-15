@@ -144,6 +144,7 @@ const handleClick = (event: MouseEvent) => {
   align-items: center;
   justify-content: space-between;
   padding: 1.5rem;
+  anchor-name: --dialog-header;
 }
 
 .base-dialog-title {

@@ -58,7 +58,7 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   }
 
   .base-toast {
-    top: 12px;
+    top: calc(anchor(--dialog-header bottom, 0px) + 12px);
     right: 12px;
     bottom: auto;
     width: calc(100vw - 24px);

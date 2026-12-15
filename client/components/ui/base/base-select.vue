@@ -47,7 +47,13 @@ const labelRef = useTemplateRef<HTMLElement>('label');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const listId = useId();
 
+const { searchOption, resetSearch } = useOptionSearch(
+  (prefix) => props.options.findIndex((option) => labelOf(option).toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
+
 const hide = () => {
+  resetSearch();
   isOpen.value = false;
   focusedIndex.value = -1;
 };
@@ -82,11 +88,6 @@ watch(
     if (overlayRef.value?.matches(':popover-open')) scrollToFocused();
   },
   { flush: 'post' },
-);
-
-const searchOption = useOptionSearch(
-  (prefix) => props.options.findIndex((option) => labelOf(option).toLowerCase().startsWith(prefix)),
-  focusedIndex,
 );
 
 const handleKeydown = (event: KeyboardEvent) => {
