@@ -93,9 +93,16 @@ const hide = () => {
   isOpen.value = false;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide, container: rootRef });
+const tabStopDay = () => overlayRef.value?.querySelector<HTMLButtonElement>('.base-datepicker-day[tabindex="0"]');
+
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
+  onClose: hide,
+  container: rootRef,
+  onShown: () => tabStopDay()?.scrollIntoView({ block: 'nearest' }),
+});
 
 const show = () => {
+  lastFocusedTime.value = null;
   viewYear.value = model.value.getFullYear();
   viewMonth.value = model.value.getMonth();
   // 入力欄をアンカーにする。パネルの中から Tab で出たとき、入力欄の次の要素へ進む
@@ -110,9 +117,7 @@ const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLButtonElem
 const focusDayIn = async () => {
   lastFocusedTime.value = null;
   await nextTick();
-  dayElements()
-    .find((day) => day.tabIndex === 0)
-    ?.focus();
+  tabStopDay()?.focus();
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -332,8 +337,15 @@ const handleFocus = () => {
   gap: 8px;
   justify-content: space-evenly;
   width: auto;
+  /* 高さを後から縮める候補を試すと、WebKit では再配置時にスクロールが先頭へ戻る。
+     最初から各候補の高さを空き領域に収め、最も広い側に出す */
+  max-block-size: calc(100% - 12px);
   padding: 1rem;
   position-try-order: most-height;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
@@ -467,12 +479,24 @@ const handleFocus = () => {
 
 @media screen and (max-width: 480px) {
   .base-datepicker-panel {
-    max-width: 100%;
+    inline-size: anchor-size(inline);
     padding: 0.5rem;
   }
 
+  .base-datepicker-calendar-container {
+    width: 100%;
+  }
+
+  .base-datepicker-calendar {
+    min-width: 0;
+  }
+
+  .base-datepicker-day-view {
+    table-layout: fixed;
+  }
+
   .base-datepicker-day {
-    width: min(2.5rem, 10vw);
+    width: min(2.5rem, 100%);
   }
 
   .base-datepicker-day-cell {

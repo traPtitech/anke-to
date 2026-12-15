@@ -66,7 +66,11 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     }
     await page.locator('.due-date-mode-option').click();
     const input = page.locator('.base-datepicker-input');
-    for (const viewport of [{ width: 320, height: 568 }, { width: 375, height: 667 }]) {
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 375, height: 667 },
+      { width: 844, height: 390 },
+    ]) {
       await page.setViewportSize(viewport);
       await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
       await input.click();
@@ -74,6 +78,8 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
       await expect(panel).toBeVisible();
       const field = await input.boundingBox();
       const calendar = await panel.boundingBox();
+      if (viewport.width <= 480) expect(calendar!.width).toBeCloseTo(field!.width, 0);
+      await expect(panel.locator('.base-datepicker-day[aria-pressed="true"]')).toBeInViewport({ ratio: 0.99 });
       expect(calendar!.x).toBeGreaterThanOrEqual(0);
       expect(calendar!.x + calendar!.width).toBeLessThanOrEqual(viewport.width);
       expect(calendar!.y >= field!.y + field!.height || calendar!.y + calendar!.height <= field!.y).toBe(true);
@@ -82,6 +88,15 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
       await expect(focusedDay).toBeEnabled();
       await page.keyboard.press('Enter');
       await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      if (viewport.width > viewport.height) {
+        await panel.getByRole('button', { name: '次の月' }).click();
+        const lastDay = panel.locator('.base-datepicker-day:enabled').last();
+        await lastDay.scrollIntoViewIfNeeded();
+        const rect = await lastDay.boundingBox();
+        // 座標を指定し、クリック直前の自動スクロールで位置ずれを隠さない
+        await page.mouse.click(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+        await expect(lastDay).toHaveAttribute('aria-pressed', 'true');
+      }
       await page.keyboard.press('Escape');
       await expect(input).toBeFocused();
     }
