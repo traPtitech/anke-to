@@ -75,7 +75,8 @@ func (*Respondent) InsertRespondent(ctx context.Context, userID string, question
 	}
 
 	var id int
-	err := NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+	// 未回答時のギャップロックは不要。同じアンケートへの登録は専用の行で調停する。
+	err := NewTransaction().Do(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(txCtx context.Context) error {
 		var err error
 		id, err = insertRespondentTx(txCtx, userID, questionnaireID, submittedAt)
 		return err

@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -1327,7 +1328,7 @@ func (q *Questionnaire) createQuestionnaireResponse(c echo.Context, questionnair
 	}
 
 	var responseID int
-	err = q.ITransaction.Do(c.Request().Context(), nil, func(ctx context.Context) error {
+	err = q.ITransaction.Do(c.Request().Context(), &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context) error {
 		if err := idem.reserve(ctx); err != nil {
 			return err
 		}
