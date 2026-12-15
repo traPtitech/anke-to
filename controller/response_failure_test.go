@@ -13,7 +13,6 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"gopkg.in/guregu/null.v4"
-	"gopkg.in/guregu/null.v4"
 )
 
 type repoFailure struct {
