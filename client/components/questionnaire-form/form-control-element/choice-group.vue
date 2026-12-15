@@ -91,7 +91,7 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
         <div class="choice-group-row">
           <div class="choice-group-leading-cell">
             <div v-if="!isLastOption(index)" class="drag-handle">
-              <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
+              <Icon size="24px" name="mdi:drag-vertical" class="drag-icon" />
             </div>
             <div v-else class="dummy-spacer" />
           </div>

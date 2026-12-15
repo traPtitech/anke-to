@@ -12,7 +12,7 @@ defineEmits<{
     <p class="add-question-toolbar-label">+ 質問を追加</p>
     <div class="add-question-buttons">
       <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Text')">
-        <Icon size="18px" name="ic:outline-short-text" />
+        <Icon size="18px" name="mdi:text-short" />
         <span>1行テキスト</span>
       </BaseButton>
       <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'TextLong')">
@@ -32,7 +32,7 @@ defineEmits<{
         <span>ラジオボタン</span>
       </BaseButton>
       <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Scale')">
-        <Icon size="18px" name="ic:outline-linear-scale" />
+        <Icon size="18px" name="mdi:ray-start-end" />
         <span>目盛り</span>
       </BaseButton>
     </div>

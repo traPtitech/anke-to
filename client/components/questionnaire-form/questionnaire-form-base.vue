@@ -47,7 +47,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
             <div class="question-card-body">
               <div class="question-side-buttons">
                 <div class="drag-handle">
-                  <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
+                  <Icon size="24px" name="mdi:drag-vertical" class="drag-icon" />
                 </div>
                 <BaseButton
                   text
