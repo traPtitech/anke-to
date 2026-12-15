@@ -1,4 +1,7 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
+import BaseSelect from '~/components/ui/base/base-select.vue';
+import BaseDialog from '~/components/ui/base/base-dialog.vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
 import {
@@ -70,23 +73,17 @@ const handleDownloadExportText = () => {
 
 <template>
   <div class="questionnaire-result-export-dialog">
-    <Button class="result-export-trigger" severity="secondary" outlined @click="isExportDialogVisible = true">
+    <BaseButton class="result-export-trigger" severity="secondary" outlined @click="isExportDialogVisible = true">
       <Icon name="mdi:file-export-outline" size="18px" />
       <span>出力</span>
-    </Button>
+    </BaseButton>
 
-    <Dialog
-      v-model:visible="isExportDialogVisible"
-      modal
-      dismissable-mask
-      header="出力"
-      :style="{ width: 'min(840px, 96vw)' }"
-    >
+    <BaseDialog v-model:visible="isExportDialogVisible" header="出力" :style="{ width: 'min(840px, 96vw)' }">
       <div class="export-dialog-content">
         <div class="export-option-grid">
           <label class="export-option-label">
             <span>出力対象</span>
-            <Select
+            <BaseSelect
               v-model="exportTarget"
               :options="exportTargetOptions"
               option-label="label"
@@ -97,7 +94,7 @@ const handleDownloadExportText = () => {
 
           <label class="export-option-label">
             <span>出力形式</span>
-            <Select
+            <BaseSelect
               v-model="exportFormat"
               :options="exportFormatOptions"
               option-label="label"
@@ -113,17 +110,17 @@ const handleDownloadExportText = () => {
         </label>
 
         <div class="export-dialog-actions">
-          <Button severity="secondary" outlined @click="handleCopyExportText">
+          <BaseButton severity="secondary" outlined @click="handleCopyExportText">
             <Icon name="mdi:content-copy" size="16px" />
             <span>コピー</span>
-          </Button>
-          <Button severity="secondary" @click="handleDownloadExportText">
+          </BaseButton>
+          <BaseButton severity="secondary" @click="handleDownloadExportText">
             <Icon name="mdi:download" size="16px" />
             <span>ダウンロード</span>
-          </Button>
+          </BaseButton>
         </div>
       </div>
-    </Dialog>
+    </BaseDialog>
   </div>
 </template>
 
@@ -192,7 +189,7 @@ const handleDownloadExportText = () => {
     justify-content: stretch;
   }
 
-  .export-dialog-actions :deep(.p-button) {
+  .export-dialog-actions :deep(.base-button) {
     flex: 1;
   }
 }

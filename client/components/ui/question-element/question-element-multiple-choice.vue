@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseCheckbox from '~/components/ui/base/base-checkbox.vue';
 import { type QuestionElementMode, type QuestionElementMultipleChoice, useQuestionValidity } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
@@ -29,20 +30,21 @@ const name = `question-element-multiple-choice-${useId()}`;
       :break-before="question.options.length > 0"
     />
   </QuestionAnswerView>
-  <CheckboxGroup v-else v-model="question.answer" class="question-element-multiple-choice-container">
+  <div v-else class="question-element-multiple-choice-container">
     <div v-for="(option, i) in question.options" :key="optionIds[i]" class="question-element-multiple-choice-element">
-      <Checkbox
+      <BaseCheckbox
+        v-model="question.answer"
         :value="option"
         :input-id="`${optionIds[i]}`"
         :name="name"
         :required="question.is_required"
-        :class="{ 'p-invalid': showError }"
+        :invalid="showError"
       />
       <label :for="`${optionIds[i]}`" class="question-element-multiple-choice-label">
         {{ option }}
       </label>
     </div>
-  </CheckboxGroup>
+  </div>
 </template>
 
 <style lang="scss" scoped>

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BasePaginator from '~/components/ui/base/base-paginator.vue';
 import ExplorerFilterPanel from '~/components/explorer/explorer-filter-panel.vue';
 import ExplorerLoadingSkeleton from '~/components/explorer/explorer-loading-skeleton.vue';
 import { buildExplorerPayload } from '~/components/explorer/filter-payload';
@@ -51,24 +52,22 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
     </template>
 
     <template v-else>
-      <Paginator
+      <BasePaginator
         v-if="sortedQuestionnaires.length > 0"
-        :first="(currentPage - 1) * EXPLORER_PAGE_SIZE"
+        :page="currentPage - 1"
         :rows="EXPLORER_PAGE_SIZE"
         :total-records="totalRecordsForPaginator"
-        template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
         @page="handlePageChange"
       />
 
       <QuestionnaireList :questionnaires="sortedQuestionnaires" />
 
-      <Paginator
+      <BasePaginator
         v-if="sortedQuestionnaires.length > 0"
         class="paginator"
-        :first="(currentPage - 1) * EXPLORER_PAGE_SIZE"
+        :page="currentPage - 1"
         :rows="EXPLORER_PAGE_SIZE"
         :total-records="totalRecordsForPaginator"
-        template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
         @page="handlePageChange"
       />
     </template>

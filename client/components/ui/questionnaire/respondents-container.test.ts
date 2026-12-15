@@ -6,7 +6,7 @@ import { sampleQuestionnaire } from '~/test/fixtures';
 import RespondentsContainer from './respondents-container.vue';
 
 const { toast } = vi.hoisted(() => ({ toast: vi.fn() }));
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toast }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: toast }) }));
 
 const users = [
   { traq_id: '1', name: 'alice', is_bot: false },

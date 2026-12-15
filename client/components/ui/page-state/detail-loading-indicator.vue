@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseProgressSpinner from '~/components/ui/base/base-progress-spinner.vue';
 const props = withDefaults(
   defineProps<{
     variant?: 'questionnaire' | 'response';
@@ -19,7 +20,7 @@ const loadingText = computed(() => {
 
 <template>
   <div class="detail-loading-indicator" :class="props.variant" role="status" aria-live="polite">
-    <ProgressSpinner class="detail-loading-spinner" stroke-width="4" animation-duration="0.8s" fill="transparent" />
+    <BaseProgressSpinner class="detail-loading-spinner" :stroke-width="4" animation-duration="0.8s" />
     <p class="loading-text">{{ loadingText }}</p>
   </div>
 </template>
@@ -53,7 +54,7 @@ const loadingText = computed(() => {
   height: 44px;
 }
 
-.detail-loading-spinner :deep(.p-progressspinner-circle) {
+.detail-loading-spinner :deep(.base-progressspinner-circle) {
   stroke: var(--app-primary-500);
 }
 

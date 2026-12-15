@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
+import BaseToggleSwitch from '~/components/ui/base/base-toggle-switch.vue';
 import { Container, Draggable } from 'vue3-smooth-dnd';
 import AddQuestionButtons from './add-question-buttons.vue';
 import FormControl from './form-control.vue';
@@ -40,21 +42,22 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
             <div class="question-card-number">{{ i + 1 }} 問目</div>
             <div class="question-card-required-switch">
               <label>必須</label>
-              <ToggleSwitch v-model="question.is_required" />
+              <BaseToggleSwitch v-model="question.is_required" />
             </div>
             <div class="question-card-body">
               <div class="question-side-buttons">
                 <div class="drag-handle">
                   <Icon size="24px" name="ic:outline-drag-indicator" class="drag-icon" />
                 </div>
-                <Button
+                <BaseButton
                   text
-                  class="p-button-icon-only question-add-button"
+                  icon-only
+                  class="question-add-button"
                   title="質問を追加"
                   @click="handleAddQuestion(question.question_type, i)"
                 >
                   <Icon size="24px" name="mdi:plus-circle-outline" />
-                </Button>
+                </BaseButton>
               </div>
               <FormControl
                 class="question-control"

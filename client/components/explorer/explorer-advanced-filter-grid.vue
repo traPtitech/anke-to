@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
+import BaseSelectButton from '~/components/ui/base/base-select-button.vue';
 import type {
   AdministrationScope,
   DraftScope,
@@ -87,7 +89,7 @@ const administrationScopeOptions = [
   <div class="advanced-filter-panel">
     <div class="mobile-search-field">
       <Icon class="mobile-search-icon" name="mdi:magnify" size="22px" />
-      <InputText
+      <BaseInputText
         v-model="searchText"
         placeholder="タイトルで検索"
         aria-label="アンケートのタイトルで検索"
@@ -98,50 +100,22 @@ const administrationScopeOptions = [
     <div class="advanced-filter-grid">
       <div class="advanced-filter-block">
         <div class="advanced-filter-title">対象</div>
-        <SelectButton
-          v-model="targetScope"
-          :options="targetScopeOptions"
-          option-label="label"
-          option-value="value"
-          :allow-empty="false"
-          class="filter-select"
-        />
+        <BaseSelectButton v-model="targetScope" :options="targetScopeOptions" class="filter-select" />
       </div>
 
       <div class="advanced-filter-block">
         <div class="advanced-filter-title">回答状態</div>
-        <SelectButton
-          v-model="responseScope"
-          :options="responseScopeOptions"
-          option-label="label"
-          option-value="value"
-          :allow-empty="false"
-          class="filter-select"
-        />
+        <BaseSelectButton v-model="responseScope" :options="responseScopeOptions" class="filter-select" />
       </div>
 
       <div class="advanced-filter-block">
         <div class="advanced-filter-title">下書き</div>
-        <SelectButton
-          v-model="draftScope"
-          :options="draftScopeOptions"
-          option-label="label"
-          option-value="value"
-          :allow-empty="false"
-          class="filter-select"
-        />
+        <BaseSelectButton v-model="draftScope" :options="draftScopeOptions" class="filter-select" />
       </div>
 
       <div class="advanced-filter-block">
         <div class="advanced-filter-title">管理</div>
-        <SelectButton
-          v-model="administrationScope"
-          :options="administrationScopeOptions"
-          option-label="label"
-          option-value="value"
-          :allow-empty="false"
-          class="filter-select"
-        />
+        <BaseSelectButton v-model="administrationScope" :options="administrationScopeOptions" class="filter-select" />
       </div>
     </div>
   </div>
@@ -192,7 +166,7 @@ const administrationScopeOptions = [
   width: 100%;
 }
 
-:deep(.filter-select .p-togglebutton) {
+:deep(.filter-select .base-togglebutton) {
   font-size: 14px;
   font-weight: 500;
 }

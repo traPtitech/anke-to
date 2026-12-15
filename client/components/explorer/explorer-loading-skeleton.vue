@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BasePaginator from '~/components/ui/base/base-paginator.vue';
 const props = withDefaults(
   defineProps<{
     cardCount?: number;
@@ -9,13 +10,7 @@ const props = withDefaults(
 
 <template>
   <div class="explorer-loading-skeleton" aria-hidden="true">
-    <Paginator
-      :first="0"
-      :rows="1"
-      :total-records="1"
-      tabindex="-1"
-      template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
-    />
+    <BasePaginator :page="0" :rows="1" :total-records="1" :tabindex="-1" />
 
     <div class="skeleton-card-list">
       <article v-for="index in props.cardCount" :key="`skeleton-${index}`" class="skeleton-card">
@@ -26,13 +21,7 @@ const props = withDefaults(
       </article>
     </div>
 
-    <Paginator
-      :first="0"
-      :rows="1"
-      :total-records="1"
-      template="FirstPageLink PrevPageLink PageLinks NextPageLink LastPageLink"
-      tabindex="-1"
-    />
+    <BasePaginator :page="0" :rows="1" :total-records="1" :tabindex="-1" />
   </div>
 </template>
 

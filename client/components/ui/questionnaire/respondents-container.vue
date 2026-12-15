@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '~/components/ui/base/base-button.vue';
 import UserAndGroupList from '~/components/questionnaire-detail/user-and-group-list.vue';
 import UserList from '~/components/questionnaire-detail/user-list.vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
@@ -98,7 +99,7 @@ const handleCopyRespondents = async () => {
       <div class="sidebar-people-item">
         <div class="sidebar-people-header">
           <QuestionnaireLabel>回答済み ({{ answeredDisplayCount }})</QuestionnaireLabel>
-          <Button
+          <BaseButton
             v-if="!props.questionnaire.is_anonymous && respondents.length > 0"
             class="copy-mentions-trigger"
             severity="secondary"
@@ -106,7 +107,7 @@ const handleCopyRespondents = async () => {
             @click="handleCopyRespondents"
           >
             <Icon name="mdi:content-copy" size="14px" />
-          </Button>
+          </BaseButton>
         </div>
         <UserList
           v-if="!props.questionnaire.is_anonymous && respondents.length > 0"
@@ -120,7 +121,7 @@ const handleCopyRespondents = async () => {
       <div v-if="!props.questionnaire.is_anonymous" class="sidebar-people-item">
         <div class="sidebar-people-header">
           <QuestionnaireLabel>未回答</QuestionnaireLabel>
-          <Button
+          <BaseButton
             v-if="nonAnsweredTargets.length > 0"
             class="copy-mentions-trigger"
             severity="secondary"
@@ -128,7 +129,7 @@ const handleCopyRespondents = async () => {
             @click="handleCopyMentions"
           >
             <Icon name="mdi:content-copy" size="14px" />
-          </Button>
+          </BaseButton>
         </div>
         <UserList v-if="nonAnsweredTargets.length > 0" :users="nonAnsweredTargets" dialog-title="未回答ユーザー一覧" />
         <div v-else>

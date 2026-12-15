@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementNumber } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
@@ -28,15 +29,15 @@ const answerModel = computed({
     <QuestionAnswerText v-if="question.answer !== undefined" :value="question.answer" />
     <QuestionAnswerEmpty v-else />
   </QuestionAnswerView>
-  <!-- PrimeVue InputNumber は max-fraction-digits 未指定だと整数のみになるため、OpenAPI number (double) 向けに小数を許容する -->
-  <InputNumber
+  <!-- BaseInputNumber は max-fraction-digits 未指定だと整数のみになるため、OpenAPI number (double) 向けに小数を許容する -->
+  <BaseInputNumber
     v-else
     v-model="answerModel"
     class="question-element-number"
     placeholder="回答を入力"
     :max-fraction-digits="10"
     :required="question.is_required"
-    :class="{ 'p-invalid': showError }"
+    :invalid="showError"
   />
 </template>
 

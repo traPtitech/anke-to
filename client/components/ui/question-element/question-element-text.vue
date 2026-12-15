@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementText } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
@@ -17,13 +18,13 @@ const { showError } = useQuestionValidity(() => question.value);
     <QuestionAnswerText v-if="question.answer" :value="question.answer" />
     <QuestionAnswerEmpty v-else />
   </QuestionAnswerView>
-  <InputText
+  <BaseInputText
     v-else
     v-model="question.answer"
     class="question-element-text"
     placeholder="回答を入力"
     :required="question.is_required"
-    :class="{ 'p-invalid': showError }"
+    :invalid="showError"
   />
 </template>
 

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 import ButtonLink from '~/components/ui/button-link.vue';
 import { useMe } from '~/composables/type-fetch/anke-to/client';
 import { useQuestionnaireActions } from './action';
@@ -37,7 +38,7 @@ const handleClose = async () => {
         <Icon name="mdi:pencil-outline" size="20px" />
         <span>編集する</span>
       </ButtonLink>
-      <Button
+      <BaseButton
         severity="secondary"
         outlined
         :disabled="!canEdit || isDueOver || closeLoading"
@@ -52,9 +53,8 @@ const handleClose = async () => {
           :class="{ 'loading-icon': closeLoading }"
         />
         <span>締め切る</span>
-      </Button>
-      <Button
-        class="admin-action-btn-danger"
+      </BaseButton>
+      <BaseButton
         severity="warn"
         outlined
         :disabled="!canEdit"
@@ -63,7 +63,7 @@ const handleClose = async () => {
         @click="actionDelete(detail)"
       >
         <Icon name="mdi:trash-can-outline" size="20px" />
-      </Button>
+      </BaseButton>
     </div>
   </div>
 </template>
@@ -89,16 +89,6 @@ const handleClose = async () => {
   gap: 8px;
   display: grid;
   grid-template-columns: 1fr auto auto;
-}
-
-.admin-action-btn-danger {
-  border-color: var(--app-orange-400);
-  color: var(--app-orange-600);
-}
-
-.admin-action-btn-danger:hover:not(:disabled) {
-  background-color: var(--app-orange-50);
-  border-color: var(--app-orange-500);
 }
 
 .loading-icon {

@@ -64,11 +64,11 @@ pnpm openapi:anke-to
 
 弱い端末や遅い回線でも使えるよう、次を守ってください。
 
-- PrimeVue のコンポーネントを使い始めるときは `theme/primevue-components.ts` に追加し、`theme/preset.ts` に対応する Lara のトークンも追加します。足りないと `theme/preset.test.ts` が失敗します。
+- UI 部品は外部の UI ライブラリを使わず、`components/ui/base/` の自前の部品 (BaseButton, BaseSelect, BaseDataTable など) を使います。UI ライブラリは読み込むだけで初期表示の JS が大きく増えるためです。色や角丸は `assets/style/global.css` の `--app-*` 変数を使います。
 - アイコンはビルド時に同梱し、実行時に Iconify API へは取りに行きません。名前を文字列で組み立てるアイコンはスキャンで見つからないため、`nuxt.config.ts` の `icon.clientBundle.icons` に書きます。
 - Markdown の描画に使う highlight.js と KaTeX、traQ のスタンプやユーザーの一覧は、本文がコードブロック・数式・スタンプなどを含むときだけ読み込みます (`components/ui/markdown/`)。
-- 数百件になりうる一覧は `composables/use-progressive-count.ts` で少しずつ描画します。ただし PrimeVue の DataTable には使いません。DataTable は `value` が変わるたびに全行を描き直すため、少しずつ増やすと全体の描画量が行数の2乗に比例して増えます。
-- 行数が多くなりうる DataTable は、行の高さを固定して仮想スクロール (`virtual-scroller-options`) にします (例: `number-result.vue`)。DataTable は1行あたりの描画コストが素の table の約9倍あります。
+- 数百件になりうる一覧は `composables/use-progressive-count.ts` で少しずつ描画します。表には使わず、行数が多くなりうる表は下の仮想スクロールにします。
+- 行数が多くなりうる BaseDataTable は、行の高さを固定して仮想スクロール (`virtual-row-height` と `scroll-height`) にします (例: `number-result.vue`)。
 - 回答者の数だけ並ぶリンクに NuxtLink は使わず、`composables/use-response-link.ts` と素の `<a>` で描きます。NuxtLink は1つごとに RouterLink の生成と先読みの監視を行うので、数百個並べると重くなります (`components/questionnaire-result/no-nuxt-link.test.ts` で検査)。
 - 初回表示のページのチャンクは `modules/initial-route-preload.ts` が index.html から先読みさせます。ページを追加しても設定は不要です。
 

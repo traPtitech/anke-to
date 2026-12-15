@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseToast from '~/components/ui/base/base-toast.vue';
 import { provideMarkdownRenderer } from '~/components/ui/markdown/composables';
 // レイアウトは 1 つしかないため、layouts/ の非同期読み込みを使わずに entry へ含める。
 // <NuxtLayout> だとページのチャンクを読み終えてから更にレイアウトのチャンクを取りに行き、
@@ -10,7 +11,7 @@ provideMarkdownRenderer();
 
 <template>
   <DefaultLayout>
-    <Toast position="bottom-right" />
+    <BaseToast />
     <NuxtPage />
   </DefaultLayout>
 </template>

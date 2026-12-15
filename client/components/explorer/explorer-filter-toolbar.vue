@@ -1,13 +1,13 @@
 <script setup lang="ts">
-import type { MenuItem } from 'primevue/menuitem';
+import type { BaseMenuItem } from '~/components/ui/base/types';
 
 const props = defineProps<{
   sortMenuLabel: string;
-  sortMenuItems: MenuItem[];
+  sortMenuItems: BaseMenuItem[];
   onlyActiveDue: boolean;
   isFilterExpanded: boolean;
   advancedFilterId: string;
-  isSortMenuItemSelected: (item: MenuItem) => boolean;
+  isSortMenuItemSelected: (item: BaseMenuItem) => boolean;
 }>();
 
 const emit = defineEmits<{
@@ -29,14 +29,12 @@ const toggleActiveId = useId();
 const sortMenuId = useId();
 let sortActionTimer: ReturnType<typeof setTimeout> | undefined;
 
-const itemLabel = (item: MenuItem) => (typeof item.label === 'function' ? item.label() : (item.label ?? ''));
+const itemLabel = (item: BaseMenuItem) => item.label ?? '';
 
 const flatSortMenuItems = computed(() => props.sortMenuItems.flatMap((group) => group.items ?? []));
 
 const menuItemIndex = (groupIndex: number, itemIndex: number) =>
-  props.sortMenuItems
-    .slice(0, groupIndex)
-    .reduce((total, group) => total + (group.items?.length ?? 0), itemIndex);
+  props.sortMenuItems.slice(0, groupIndex).reduce((total, group) => total + (group.items?.length ?? 0), itemIndex);
 
 const setSortMenuItemRef = (element: unknown, index: number) => {
   if (element instanceof HTMLButtonElement) {
@@ -62,9 +60,7 @@ const openSortMenu = async (focus: 'selected' | 'first' | 'last' = 'selected') =
   }
 
   const selectedIndex =
-    focus === 'selected'
-      ? flatSortMenuItems.value.findIndex((item) => props.isSortMenuItemSelected(item))
-      : -1;
+    focus === 'selected' ? flatSortMenuItems.value.findIndex((item) => props.isSortMenuItemSelected(item)) : -1;
   focusSortMenuItem(Math.max(0, selectedIndex));
 };
 
@@ -122,7 +118,7 @@ const handleSortMenuFocusOut = (event: FocusEvent) => {
   closeSortMenu();
 };
 
-const selectSortMenuItem = (item: MenuItem, event: MouseEvent) => {
+const selectSortMenuItem = (item: BaseMenuItem) => {
   const command = item.command;
   closeSortMenu(true);
 
@@ -130,7 +126,7 @@ const selectSortMenuItem = (item: MenuItem, event: MouseEvent) => {
   // Capture the command now because the menu item proxy is replaced when the
   // computed sort options update.
   sortActionTimer = setTimeout(() => {
-    command?.({ originalEvent: event, item });
+    command?.();
     sortActionTimer = undefined;
   });
 };
@@ -197,7 +193,7 @@ onBeforeUnmount(() => {
             class="sort-menu-item-link"
             :class="{ selected: props.isSortMenuItemSelected(item) }"
             @focus="focusedSortMenuItemIndex = menuItemIndex(groupIndex, itemIndex)"
-            @click="selectSortMenuItem(item, $event)"
+            @click="selectSortMenuItem(item)"
           >
             <Icon
               name="mdi:check"
@@ -227,10 +223,10 @@ onBeforeUnmount(() => {
 
       <button
         type="button"
-      class="advanced-filter-toggle"
-      :aria-controls="props.advancedFilterId"
-      :aria-expanded="props.isFilterExpanded"
-      :aria-label="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
+        class="advanced-filter-toggle"
+        :aria-controls="props.advancedFilterId"
+        :aria-expanded="props.isFilterExpanded"
+        :aria-label="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
         :title="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
         @click="emit('toggleFilterExpanded')"
       >

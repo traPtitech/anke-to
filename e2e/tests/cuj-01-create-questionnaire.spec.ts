@@ -4,9 +4,9 @@ import type { Locator, Page } from '@playwright/test';
 
 const selectMultiOption = async (page: Page, trigger: Locator, optionText: string) => {
   await trigger.click();
-  const overlay = page.locator('.p-multiselect-overlay').last();
+  const overlay = page.locator('.base-multiselect-overlay').last();
   await expect(overlay).toBeVisible();
-  const filterInput = overlay.locator('input.p-multiselect-filter');
+  const filterInput = overlay.locator('input.base-multiselect-filter');
   await filterInput.fill(optionText);
   const option = overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionText}\\s*$`) }).first();
   await option.click();
@@ -14,9 +14,9 @@ const selectMultiOption = async (page: Page, trigger: Locator, optionText: strin
   await expect(overlay).toBeHidden();
 };
 
-const selectPrimeOption = async (page: Page, trigger: Locator, optionLabel: string) => {
+const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: string) => {
   await trigger.click();
-  const overlay = page.locator('.p-select-overlay').last();
+  const overlay = page.locator('.base-select-overlay').last();
   await expect(overlay).toBeVisible();
   await overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionLabel}\\s*$`) }).first().click();
   await expect(overlay).toBeHidden();
@@ -58,8 +58,8 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await titleInput.fill(title);
     await page.getByPlaceholder('説明').fill('**重要**: [traP](https://trap.jp)\n- 確認項目');
 
-    await selectMultiOption(page, targetSection.locator('.p-multiselect').nth(1), 'SysAd');
-    await selectMultiOption(page, targetSection.locator('.p-multiselect').nth(0), 'carol');
+    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(1), 'SysAd');
+    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(0), 'carol');
 
     const dueSwitch = page.getByRole('switch', { name: '設定する' });
     if (await dueSwitch.isChecked()) {
@@ -113,9 +113,9 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await q4.getByPlaceholder('選択肢を追加').fill('選択肢Beta');
     const q4RequiredSwitch = q4.locator('.question-card-required-switch input[type="checkbox"]');
     await expect(q4RequiredSwitch).not.toBeChecked();
-    await q4.locator('.question-card-required-switch .p-toggleswitch').click();
+    await q4.locator('.question-card-required-switch .base-toggleswitch').click();
     await expect(q4RequiredSwitch).toBeChecked();
-    await q4.locator('.question-card-required-switch .p-toggleswitch').click();
+    await q4.locator('.question-card-required-switch .base-toggleswitch').click();
     await expect(q4RequiredSwitch).not.toBeChecked();
 
     const q5 = cards.nth(4);
@@ -125,8 +125,8 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
 
     const q6 = cards.nth(5);
     await q6.getByPlaceholder('質問 (必須)').fill('Q6 目盛り評価');
-    await selectPrimeOption(page, q6.locator('.p-select').nth(0), '0');
-    await selectPrimeOption(page, q6.locator('.p-select').nth(1), '5');
+    await selectSingleOption(page, q6.locator('.base-select').nth(0), '0');
+    await selectSingleOption(page, q6.locator('.base-select').nth(1), '5');
     await q6.getByPlaceholder('最小値のラベル (任意)').fill('最小');
     await q6.getByPlaceholder('最大値のラベル (任意)').fill('最大');
 

@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseDialog from '~/components/ui/base/base-dialog.vue';
 import { useMe } from '~/composables/type-fetch/anke-to/client';
 import GroupChip from '~/components/ui/group-chip.vue';
 
@@ -41,10 +42,8 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
       </button>
     </div>
 
-    <Dialog
+    <BaseDialog
       v-model:visible="isDialogVisible"
-      modal
-      dismissable-mask
       :header="props.dialogTitle ?? 'グループ一覧'"
       :style="{ width: 'min(640px, 92vw)' }"
     >
@@ -61,7 +60,7 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
           <span>@{{ group.name }}</span>
         </div>
       </div>
-    </Dialog>
+    </BaseDialog>
   </div>
 </template>
 

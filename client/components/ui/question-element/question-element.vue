@@ -1,10 +1,6 @@
 <script lang="ts" setup>
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
-import {
-  useQuestionValidity,
-  type QuestionElement,
-  type QuestionElementMode,
-} from './composables';
+import { useQuestionValidity, type QuestionElement, type QuestionElementMode } from './composables';
 import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionElementMultipleChoice from './question-element-multiple-choice.vue';
 import QuestionElementNumber from './question-element-number.vue';

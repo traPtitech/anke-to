@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseToggleSwitch from '~/components/ui/base/base-toggle-switch.vue';
 import { findLatestDraft } from '~/models/response';
 import ButtonLink from '~/components/ui/button-link.vue';
 import { useGetMyRemindStatus, useMe } from '~/composables/type-fetch/anke-to/client';
@@ -91,7 +92,7 @@ const handleRemindSwitchUpdate = (nextValue: boolean | undefined) => {
         <span>質問一覧を見る</span>
       </ButtonLink>
       <div class="remind-switch-item">
-        <ToggleSwitch
+        <BaseToggleSwitch
           :input-id="remindSwitchId"
           :disabled="!canRespond"
           :model-value="isRemindEnabled"

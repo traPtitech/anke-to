@@ -1,4 +1,4 @@
-import type { MenuItem } from 'primevue/menuitem';
+import type { BaseMenuItem } from '~/components/ui/base/types';
 import type { Ref } from 'vue';
 import {
   applyAdvancedFilterState,
@@ -118,15 +118,15 @@ export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading }: UseExplo
     void setSortQuery(sortCategory.value, direction);
   };
 
-  const sortMenuItems = computed<MenuItem[]>(() => {
-    const fieldItems: MenuItem[] = sortFieldOptions.map((option) => ({
+  const sortMenuItems = computed<BaseMenuItem[]>(() => {
+    const fieldItems: BaseMenuItem[] = sortFieldOptions.map((option) => ({
       label: option.label,
       command: () => {
         setSortCategory(option.value);
       },
     }));
 
-    const directionItems: MenuItem[] = sortDirectionOptions.map((direction) => ({
+    const directionItems: BaseMenuItem[] = sortDirectionOptions.map((direction) => ({
       label: getSortDirectionLabel(direction, sortCategory.value),
       icon: getSortDirectionIcon(direction, sortCategory.value),
       command: () => {
@@ -146,7 +146,7 @@ export const useExplorerFilterPanel = ({ tabCounts, tabCountsLoading }: UseExplo
     ];
   });
 
-  const isSortMenuItemSelected = (item: MenuItem) => {
+  const isSortMenuItemSelected = (item: BaseMenuItem) => {
     const itemLabel = item.label ?? '';
 
     const selectedField = sortFieldOptions.find((option) => option.value === sortCategory.value);

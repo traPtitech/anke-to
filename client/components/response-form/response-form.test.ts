@@ -13,7 +13,7 @@ const { post, patch, navigate, toast } = vi.hoisted(() => ({
   toast: vi.fn(),
 }));
 mockNuxtImport('navigateTo', () => navigate);
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: toast }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: toast }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({ postNewResponse: post, patchResponse: patch }));
 
 const global = { stubs: { Icon: true, MarkdownBlock: true } };

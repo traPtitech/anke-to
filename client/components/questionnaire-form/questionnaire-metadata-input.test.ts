@@ -69,7 +69,7 @@ const preset = (label: string) => {
   if (!match) throw new Error(label + ' がありません');
   return match;
 };
-const dueDateInput = () => wrapper.get<HTMLInputElement>('.response-due-date-time-input [data-pc-name="pcinputtext"]');
+const dueDateInput = () => wrapper.get<HTMLInputElement>('.response-due-date-time-input .base-datepicker-input');
 
 it('タイトル・説明・公開範囲・回答の設定を編集し、不足している項目を指摘する', async () => {
   const state = await mountInput();
@@ -129,10 +129,8 @@ it('時刻の増減は日付をまたがず時と分をそれぞれ循環させ�
   const state = await mountInput({ response_due_date_time: new Date(2026, 5, 20, 23, 59).toISOString() });
   await dueDateInput().trigger('focus');
   await flushPromises();
-  const increments = wrapper.findAll('.custom-time-picker [data-pc-section="incrementbutton"]');
   const press = async (index: number) => {
-    await increments[index]!.trigger('mousedown', { button: 0 });
-    await increments[index]!.trigger('mouseup');
+    await wrapper.findAll('.custom-time-picker .base-inputnumber-increment-button')[index]!.trigger('click');
     await flushPromises();
   };
   await press(0);
@@ -150,7 +148,7 @@ it('過去の期限を指摘し、外部で期限が更新されると表示へ�
   expect(wrapper.text()).not.toContain('過去の日時を設定することはできません');
 });
 
-const selector = (index: number) => wrapper.findAll('[data-pc-name="multiselect"]')[index]!;
+const selector = (index: number) => wrapper.findAll('.base-multiselect')[index]!;
 const open = async (index: number) => {
   await selector(index).trigger('click');
   await flushPromises();
@@ -196,11 +194,11 @@ it('全員グループは対象者にだけ指定でき、管理者には通常�
 it('絞り込んだ候補の全選択と解除は、候補外の選択を変えない', async () => {
   const state = await mountInput({ admin: { users: ['bob'], groups: [] } });
   await open(2);
-  const filter = wrapper.get('[data-pc-name="pcfilter"]');
+  const filter = wrapper.get('.base-multiselect-filter');
   await filter.setValue('ALI');
   await flushPromises();
   expect(options().map((o) => o.text())).toEqual(['alice']);
-  const selectAll = () => wrapper.get<HTMLInputElement>('[data-pc-name="pcheadercheckbox"] input');
+  const selectAll = () => wrapper.get<HTMLInputElement>('.base-multiselect-header .base-checkbox-input');
   expect(selectAll().element.checked).toBe(false);
   await selectAll().trigger('change');
   await flushPromises();

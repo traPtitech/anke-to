@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseCheckbox from '~/components/ui/base/base-checkbox.vue';
 import type { QuestionSettingsMultipleChoice } from '../type';
 import ChoiceGroup from './choice-group.vue';
 
@@ -20,6 +21,6 @@ const options = computed({
 
 <template>
   <ChoiceGroup v-model="options" :show-choice-option-required-error="showChoiceOptionRequiredError">
-    <Checkbox :model-value="false" disabled />
+    <BaseCheckbox :model-value="false" disabled />
   </ChoiceGroup>
 </template>

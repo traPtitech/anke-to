@@ -89,7 +89,7 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
     const page1Ids = await extractDetailIds();
     expect(page1Ids).toHaveLength(20);
 
-    await page.locator('.p-paginator-page', { hasText: /^2$/ }).first().click();
+    await page.locator('.base-paginator-page', { hasText: /^2$/ }).first().click();
     await expect(page).toHaveURL(/page=2/);
     await expect(page.locator('.card-list .card')).toHaveCount(6);
     const page2Ids = await extractDetailIds();
@@ -98,7 +98,7 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
     const allPagedIds = new Set([...page1Ids, ...page2Ids]);
     expect(allPagedIds.size).toBe(26);
 
-    await page.locator('.p-paginator-page', { hasText: /^1$/ }).first().click();
+    await page.locator('.base-paginator-page', { hasText: /^1$/ }).first().click();
     await expect(page.locator('.card-list .card')).toHaveCount(20);
 
     await page.locator('.tab-row button', { hasText: '回答済み' }).click();

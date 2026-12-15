@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 
-import type { MenuItem } from 'primevue/menuitem';
+import type { BaseMenuItem } from '~/components/ui/base/types';
 import { mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import ExplorerFilterToolbar from './explorer-filter-toolbar.vue';
 
 const createWrapper = (titleCommand = vi.fn()) => {
-  const sortMenuItems: MenuItem[] = [
+  const sortMenuItems: BaseMenuItem[] = [
     {
       label: '並べ替え項目',
       items: [

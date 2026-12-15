@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseDialog from '~/components/ui/base/base-dialog.vue';
 import { computed, ref } from 'vue';
 import { useMe } from '~/composables/type-fetch/anke-to/client';
 import UserChip from '~/components/ui/user-chip.vue';
@@ -48,10 +49,8 @@ const hiddenUserCount = computed(() => userCounts.value.length - visibleUserCoun
       </button>
     </div>
 
-    <Dialog
+    <BaseDialog
       v-model:visible="isDialogVisible"
-      modal
-      dismissable-mask
       :header="props.dialogTitle ?? 'ユーザー一覧'"
       :style="{ width: 'min(720px, 92vw)' }"
     >
@@ -74,7 +73,7 @@ const hiddenUserCount = computed(() => userCounts.value.length - visibleUserCoun
           <span v-if="count > 1" class="dialog-user-count">({{ count }})</span>
         </div>
       </div>
-    </Dialog>
+    </BaseDialog>
   </div>
 </template>
 

@@ -4,9 +4,9 @@ import type { Locator, Page } from '@playwright/test';
 
 const selectMultiOption = async (page: Page, trigger: Locator, optionText: string) => {
   await trigger.click();
-  const overlay = page.locator('.p-multiselect-overlay').last();
+  const overlay = page.locator('.base-multiselect-overlay').last();
   await expect(overlay).toBeVisible();
-  const filterInput = overlay.locator('input.p-multiselect-filter');
+  const filterInput = overlay.locator('input.base-multiselect-filter');
   await filterInput.fill(optionText);
   const option = overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*@?${optionText}\\s*$`) }).first();
   await option.click();
@@ -46,7 +46,7 @@ test.describe('CUJ-02: Questionnaire Draft, Edit, Re-save, Unpublish Guard, Dupl
     }
     await page.getByRole('button', { name: '1週間後' }).click();
     const targetSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^対象者$/ }) });
-    await selectMultiOption(page, targetSection.locator('.p-multiselect').nth(1), 'traP');
+    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(1), 'traP');
 
     await page.getByRole('button', { name: '1行テキスト' }).click();
     const addedText = page.locator('.question-card').nth(1);
@@ -70,7 +70,7 @@ test.describe('CUJ-02: Questionnaire Draft, Edit, Re-save, Unpublish Guard, Dupl
       saveDraftBtn.click(),
     ]);
     expect(firstPatchRes.status()).toBe(200);
-    await expect(page.locator('.p-toast-message', { hasText: 'アンケートを一時保存しました' }).first()).toBeVisible();
+    await expect(page.locator('.base-toast-message', { hasText: 'アンケートを一時保存しました' }).first()).toBeVisible();
 
     const afterFirstRes = await alice.api.get(`/api/questionnaires/${questionnaireId}`);
     expect(afterFirstRes.status()).toBe(200);

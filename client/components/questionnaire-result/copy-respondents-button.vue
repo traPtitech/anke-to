@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 const props = defineProps<{
   respondents: string[];
   actionLabel: string;
@@ -29,7 +30,7 @@ const handleCopy = async () => {
 </script>
 
 <template>
-  <Button
+  <BaseButton
     class="copy-respondents-button"
     severity="secondary"
     outlined
@@ -39,7 +40,7 @@ const handleCopy = async () => {
   >
     <Icon name="mdi:content-copy" size="14px" />
     <span v-if="props.showLabel">回答者をコピー</span>
-  </Button>
+  </BaseButton>
 </template>
 
 <style lang="scss" scoped>

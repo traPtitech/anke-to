@@ -1,5 +1,6 @@
 <script lang="ts" setup>
-import type { MenuItem } from 'primevue/menuitem';
+import BaseMenu from '~/components/ui/base/base-menu.vue';
+import type { BaseMenuItem } from '~/components/ui/base/types';
 import type { GatewayQuestionnaireSummary } from '~/models/questionnaire';
 import { canRespond, canViewResults, checkIsDueOver, formatResponseDueDateTime } from '~/models/questionnaire';
 import ButtonLink from '../button-link.vue';
@@ -10,7 +11,7 @@ defineProps<{
 }>();
 
 const actionMenuRef = ref<{ toggle: (event: MouseEvent) => void } | null>(null);
-const actionMenuItems = ref<MenuItem[]>([]);
+const actionMenuItems = ref<BaseMenuItem[]>([]);
 
 const statusLabel = (questionnaire: GatewayQuestionnaireSummary) => {
   if (!questionnaire.is_published) return '下書き';
@@ -28,7 +29,7 @@ const statusClass = (questionnaire: GatewayQuestionnaireSummary) => {
   return 'is-open';
 };
 
-const buildActionMenuItems = (questionnaire: GatewayQuestionnaireSummary): MenuItem[] => {
+const buildActionMenuItems = (questionnaire: GatewayQuestionnaireSummary): BaseMenuItem[] => {
   return [
     {
       label: '結果を見る',
@@ -103,14 +104,9 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
       </li>
     </ul>
 
-    <Menu ref="actionMenuRef" :model="actionMenuItems" popup>
-      <template #item="{ item, props: itemProps }">
-        <NuxtLink
-          v-if="item.route && !item.disabled"
-          :to="item.route"
-          class="action-menu-item-link"
-          v-bind="itemProps.action"
-        >
+    <BaseMenu ref="actionMenuRef" :items="actionMenuItems">
+      <template #item="{ item }">
+        <NuxtLink v-if="item.route && !item.disabled" :to="item.route" class="action-menu-item-link" tabindex="-1">
           <Icon v-if="item.icon" :name="item.icon" size="18px" />
           <span>{{ item.label }}</span>
         </NuxtLink>
@@ -119,7 +115,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
           <span>{{ item.label }}</span>
         </span>
       </template>
-    </Menu>
+    </BaseMenu>
   </div>
 </template>
 
@@ -330,6 +326,11 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   text-decoration: none;
   color: var(--app-text);
   padding: 8px 16px;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
+  outline: 0 none;
+  user-select: none;
 }
 
 .action-menu-item-link.is-disabled {

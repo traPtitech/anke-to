@@ -27,7 +27,7 @@ describe('NumberResult', () => {
   it('表の高さを超える行数では仮想スクロールにして、全行は描画しない', async () => {
     const wrapper = await mountNumberResult(300);
 
-    const scroller = wrapper.find('.p-virtualscroller');
+    const scroller = wrapper.find('.base-datatable-virtual');
     expect(scroller.exists()).toBe(true);
     expect(scroller.attributes('style')).toContain('height: 500px');
     expect(wrapper.findAll('tbody tr').length).toBeLessThan(300);
@@ -36,8 +36,8 @@ describe('NumberResult', () => {
   it('表に収まる行数では仮想スクロールにせず、全行を回答の順のまま描画して高さの上限だけを付ける', async () => {
     const wrapper = await mountNumberResult(3);
 
-    expect(wrapper.find('.p-virtualscroller').exists()).toBe(false);
-    expect(wrapper.find('.p-datatable-table-container').attributes('style')).toContain('max-height: 500px');
+    expect(wrapper.find('.base-datatable-virtual').exists()).toBe(false);
+    expect(wrapper.find('.base-datatable-table-container').attributes('style')).toContain('max-height: 500px');
     expect(wrapper.findAll('tbody tr').map((tr) => tr.find('td').text())).toEqual(['3', '2', '1']);
   });
 });

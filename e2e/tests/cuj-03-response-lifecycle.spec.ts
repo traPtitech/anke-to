@@ -106,7 +106,7 @@ test.describe('CUJ-03: Response Full Lifecycle', () => {
     await qEls.nth(3).locator('label', { hasText: 'OptionA' }).click();
     await qEls.nth(4).locator('label', { hasText: 'Check1' }).click();
     await qEls.nth(4).locator('label', { hasText: 'Check3' }).click();
-    await qEls.nth(5).locator('.p-rating-option').nth(0).click();
+    await qEls.nth(5).locator('.base-rating-option').nth(0).click();
 
     await expect(submitBtn).toBeEnabled();
 

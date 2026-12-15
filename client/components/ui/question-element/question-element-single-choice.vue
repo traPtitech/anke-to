@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseRadioButton from '~/components/ui/base/base-radio-button.vue';
 import { useQuestionValidity, type QuestionElementMode, type QuestionElementSingleChoice } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
@@ -24,15 +25,13 @@ const optionIds = question.value.options.map(() => useId());
   </QuestionAnswerView>
   <div v-else class="question-element-single-choice-container">
     <div v-for="(option, i) in question.options" :key="i" class="question-element-single-choice-element">
-      <RadioButton
+      <BaseRadioButton
         v-model="question.answer"
         :value="option"
         :name="name"
         :input-id="optionIds[i]"
-        :aria-required="question.is_required"
-        :input-props="{ required: question.is_required }"
-        :pt="{ hiddenInput: { required: question.is_required } }"
-        :class="{ 'p-invalid': showError }"
+        :required="question.is_required"
+        :invalid="showError"
       />
       <label :for="optionIds[i]" class="question-element-single-choice-label">
         {{ option }}

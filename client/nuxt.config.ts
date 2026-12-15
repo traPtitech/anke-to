@@ -1,7 +1,5 @@
-import { primeVueComponents } from './theme/primevue-components';
-
 export default defineNuxtConfig({
-  modules: ['@pinia/nuxt', 'pinia-plugin-persistedstate/nuxt', '@nuxt/icon', '@primevue/nuxt-module'],
+  modules: ['@pinia/nuxt', 'pinia-plugin-persistedstate/nuxt', '@nuxt/icon'],
   ssr: false,
   components: false,
   imports: {
@@ -42,8 +40,8 @@ export default defineNuxtConfig({
   },
   hooks: {
     'build:manifest': (manifest) => {
-      // The SPA entry otherwise emits prefetch hints for every page, PrimeVue
-      // component and the 500 KiB-gzip Markdown renderer in the initial HTML.
+      // The SPA entry otherwise emits prefetch hints for every page and the
+      // 500 KiB-gzip Markdown renderer in the initial HTML.
       for (const chunk of Object.values(manifest)) {
         chunk.prefetch = false;
       }
@@ -64,21 +62,5 @@ export default defineNuxtConfig({
         'mdi:sort-alphabetical-descending',
       ],
     },
-  },
-  primevue: {
-    components: {
-      include: primeVueComponents,
-    },
-    composables: {
-      include: ['useToast'],
-    },
-    directives: {
-      exclude: '*',
-    },
-    // テーマはバンドルから読み込み、各コンポーネントの CSS は PrimeVue がマウント時に注入する。
-    // 既定の設定ではプリセットと include した全コンポーネントの CSS が index.html に直書きされ、
-    // どのページでも 270 KB 近い HTML を読み込んで解析することになる。
-    importTheme: { as: 'BrandTheme', from: '~/theme/preset' },
-    loadStyles: false,
   },
 });

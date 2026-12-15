@@ -26,7 +26,6 @@ const handleClick = (event: MouseEvent) => {
   event.preventDefault();
   event.stopPropagation();
 };
-
 </script>
 
 <template>

@@ -13,7 +13,7 @@ const { remove, remind } = vi.hoisted(() => ({ remove: vi.fn(), remind: vi.fn() 
 const detail = ref(sampleQuestionnaire());
 const responses = ref<GatewayResponse[]>([]);
 mockNuxtImport('useRouteQuestionnaireId', () => () => 10);
-vi.mock('primevue/usetoast', () => ({ useToast: () => ({ add: vi.fn() }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: vi.fn() }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({
   useGetQuestionnaire: () => ({ data: detail, error: ref() }),
   useGetQuestionnaireResponses: () => ({ data: responses, error: ref() }),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import BaseButton from '~/components/ui/base/base-button.vue';
 const props = withDefaults(
   defineProps<{
     title: string;
@@ -26,10 +27,10 @@ defineEmits<{
     <p class="error-state-title">{{ props.title }}</p>
     <p v-if="props.message" class="error-state-message">{{ props.message }}</p>
     <slot name="actions">
-      <Button v-if="props.showRetry" class="error-state-retry" severity="secondary" @click="$emit('retry')">
+      <BaseButton v-if="props.showRetry" class="error-state-retry" severity="secondary" @click="$emit('retry')">
         <Icon name="mdi:refresh" size="18px" />
         <span>{{ props.retryLabel }}</span>
-      </Button>
+      </BaseButton>
     </slot>
   </div>
 </template>

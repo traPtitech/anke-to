@@ -31,10 +31,7 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
         <UserChip :username="respondent.name" />
       </a>
     </div>
-    <CopyRespondentsButton
-      :respondents="respondentNames"
-      :action-label="`「${props.answer}」の回答者をコピー`"
-    />
+    <CopyRespondentsButton :respondents="respondentNames" :action-label="`「${props.answer}」の回答者をコピー`" />
   </div>
 </template>
 

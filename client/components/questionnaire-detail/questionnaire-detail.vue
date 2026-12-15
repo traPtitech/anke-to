@@ -1,4 +1,5 @@
 <script lang="ts" setup>
+import BaseButton from '~/components/ui/base/base-button.vue';
 import QuestionnaireBasicInfoContainer from '~/components/ui/questionnaire/basic-info-container.vue';
 import QuestionnaireMiscInfoContainer from '~/components/ui/questionnaire/misc-info-container.vue';
 import QuestionnaireRespondentsContainer from '~/components/ui/questionnaire/respondents-container.vue';
@@ -41,10 +42,10 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
           <QuestionnaireMyResponsesContainer :detail="detail" :responses="myResponses" />
         </section>
 
-        <Button severity="secondary" outlined @click="actionDuplicate(detail)" class="duplicate-button">
+        <BaseButton severity="secondary" outlined class="duplicate-button" @click="actionDuplicate(detail)">
           <Icon name="mdi:content-copy" size="20px" />
           <span>コピーして新しいアンケートを作る</span>
-        </Button>
+        </BaseButton>
       </div>
 
       <aside class="detail-sidebar">

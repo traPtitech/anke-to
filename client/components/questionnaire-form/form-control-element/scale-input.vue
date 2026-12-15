@@ -1,4 +1,6 @@
 <script lang="ts" setup>
+import BaseInputText from '~/components/ui/base/base-input-text.vue';
+import BaseSelect from '~/components/ui/base/base-select.vue';
 import type { QuestionSettingsScale } from '../type';
 
 const question = defineModel<QuestionSettingsScale>({
@@ -9,7 +11,7 @@ const question = defineModel<QuestionSettingsScale>({
 <template>
   <div class="scale-input-container">
     <div class="scale-input-group">
-      <Select
+      <BaseSelect
         v-model="question.min_value"
         placeholder="最小値"
         :options="[0, 1]"
@@ -17,16 +19,16 @@ const question = defineModel<QuestionSettingsScale>({
         scroll-height="320px"
         panel-class="scale-input-Select-panel"
       />
-      <InputText v-model="question.min_label" placeholder="最小値のラベル (任意)" class="scale-input-label-input" />
+      <BaseInputText v-model="question.min_label" placeholder="最小値のラベル (任意)" class="scale-input-label-input" />
     </div>
     <div class="scale-input-group">
-      <Select
+      <BaseSelect
         v-model="question.max_value"
         placeholder="最大値"
         :options="[2, 3, 4, 5, 6, 7, 8, 9, 10]"
         scroll-height="320px"
       />
-      <InputText v-model="question.max_label" placeholder="最大値のラベル (任意)" class="scale-input-label-input" />
+      <BaseInputText v-model="question.max_label" placeholder="最大値のラベル (任意)" class="scale-input-label-input" />
     </div>
   </div>
 </template>

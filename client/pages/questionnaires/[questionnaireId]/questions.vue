@@ -84,7 +84,10 @@ const handleRetry = async () => {
           </ul>
 
           <div
-            v-if="(question.question_type === 'Text' || question.question_type === 'TextLong') && question.max_length !== undefined"
+            v-if="
+              (question.question_type === 'Text' || question.question_type === 'TextLong') &&
+              question.max_length !== undefined
+            "
             class="question-meta"
           >
             <span>最大文字数: {{ question.max_length }}文字</span>
