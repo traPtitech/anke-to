@@ -11,8 +11,9 @@ const route = useRoute();
 const questionnaireId = useRouteQuestionnaireId();
 
 const responseId = computed(() => {
-  const parsed = Number(route.params.responseId);
-  return Number.isNaN(parsed) ? null : parsed;
+  // "0100" や "1e2" のような書き方は別の URL として扱い、見つからないことにする
+  const raw = route.params.responseId;
+  return typeof raw === 'string' && /^[1-9]\d*$/.test(raw) ? Number(raw) : null;
 });
 
 const {
@@ -63,7 +64,6 @@ const handlePageChange = (page: number) => {
   }
 
   void navigateTo(toResponsePath(targetResponseId));
-  window.scrollTo({ top: 0, behavior: 'auto' });
 };
 
 const handleRetry = async () => {

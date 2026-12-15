@@ -505,7 +505,7 @@ export const useQuestionnaireResponseExport = ({
 }) => {
   const fileNameBase = computed(() => {
     const value = toValue(questionnaire);
-    return sanitizeFileName(`questionnaire-${value.questionnaire_id}-${value.title}-responses`);
+    return sanitizeFileName(`questionnaire-${value.questionnaire_id}-${value.title}`);
   });
 
   const createPreviewText = (option: ExportOption): string => {

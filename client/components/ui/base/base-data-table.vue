@@ -163,6 +163,8 @@ const handleScroll = (event: Event) => {
 <style>
 .base-datatable-column-title {
   font-weight: 700;
+  /* 狭い画面で見出しが1〜2文字ずつ折り返さないよう、語の途中では折り返さない (「・」などの区切りでは折り返す) */
+  word-break: keep-all;
   vertical-align: middle;
 }
 
@@ -266,5 +268,12 @@ const handleScroll = (event: Event) => {
   outline: 0 none transparent;
   outline-offset: 0;
   box-shadow: inset 0 0 0 0.2rem var(--app-primary-200);
+}
+
+@media (max-width: 560px) {
+  .base-datatable-header-cell,
+  .base-datatable-tbody > tr > td {
+    padding-inline: 0.5rem;
+  }
 }
 </style>

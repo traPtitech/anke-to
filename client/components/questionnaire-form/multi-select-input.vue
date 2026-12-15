@@ -17,7 +17,6 @@ const items = defineModel<string[]>({ required: true });
 <template>
   <BaseMultiSelect
     v-model="items"
-    class="stable-height-multi-select"
     :options="props.options"
     :placeholder="props.placeholder"
     :scroll-height="320"

@@ -1,3 +1,4 @@
+import { scrollPageToTop } from '~/utils/scroll';
 import { getQueryValue } from '~/components/explorer/filter-query';
 import { setRouteQueryParams } from '~/components/explorer/filter-route';
 import type { ExplorerFilterPayload } from '~/components/explorer/filter-types';
@@ -69,7 +70,7 @@ export const useExplorerQuestionnaires = ({
 
   const handlePageChange = (page: number) => {
     currentPage.value = page + 1;
-    window.scrollTo({ top: 0, behavior: 'auto' });
+    scrollPageToTop();
   };
 
   const handleRetry = () => {

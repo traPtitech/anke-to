@@ -136,8 +136,11 @@ const handleKeydown = (event: KeyboardEvent) => {
   switch (event.key) {
     case 'ArrowDown':
       event.preventDefault();
-      if (!isOpen.value) show();
-      else focusedIndex.value = Math.min(count - 1, focusedIndex.value + 1);
+      // 閉じているときは開いて先頭の候補に移り、そのまま Enter で選べるようにする
+      if (!isOpen.value) {
+        show();
+        if (count > 0) focusedIndex.value = 0;
+      } else focusedIndex.value = Math.min(count - 1, focusedIndex.value + 1);
       return;
     case 'ArrowUp':
       event.preventDefault();
@@ -262,6 +265,7 @@ const handleScroll = (event: Event) => {
               class="base-multiselect-list base-virtualscroller-content"
               role="listbox"
               aria-multiselectable="true"
+              @mousedown.prevent
               :style="{ transform: `translate3d(0px, ${visibleRange.start * props.itemSize}px, 0px)` }"
             >
               <li
@@ -347,8 +351,10 @@ const handleScroll = (event: Event) => {
   display: flex;
   flex: 1 1 auto;
   align-items: center;
-  max-height: 40px;
-  overflow: hidden;
+  min-width: 0;
+  /* 選んだものが多いときは折り返して数行分まで見せ、残りはスクロールで見せる (すべてを確かめて外せるように) */
+  max-height: 7.5rem;
+  overflow-y: auto;
   cursor: pointer;
 }
 
@@ -370,7 +376,10 @@ const handleScroll = (event: Event) => {
 }
 
 .base-multiselect-label:has(.base-chip) {
+  flex-wrap: wrap;
+  max-height: none;
   padding: calc(0.625rem / 2) calc(0.75rem / 2);
+  white-space: normal;
 }
 
 .base-chip {

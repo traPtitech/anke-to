@@ -3,10 +3,18 @@ import { useExplorerSearch } from '~/composables/explorer/use-explorer-search';
 import { setRouteQueryParams } from '~/components/explorer/filter-route';
 import { explorerQueryKeys } from '~/composables/explorer/query-params';
 import Header from '~/components/layout-elements/header.vue';
+import { PAGE_SCROLLER_ID, scrollPageToTop } from '~/utils/scroll';
 
 const router = useRouter();
 const route = useRoute();
 const isExplorerRoute = computed(() => route.path.startsWith('/explorer'));
+
+// 別のページへ移ったら、前のページのスクロール位置を持ち越さない
+watch(
+  () => route.path,
+  () => scrollPageToTop(),
+  { flush: 'post' },
+);
 const applySearchToQuery = (value: string) => {
   const normalized = value.trim();
 
@@ -37,7 +45,7 @@ const headerSearchText = useExplorerSearch(applySearchToQuery);
   <div class="container">
     <Header v-model:search="headerSearchText" />
 
-    <main :class="{ 'main-explorer': isExplorerRoute }">
+    <main :id="PAGE_SCROLLER_ID" :class="{ 'main-explorer': isExplorerRoute }">
       <slot />
     </main>
   </div>

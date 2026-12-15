@@ -20,8 +20,11 @@ const close = () => {
 const focusableSelector =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-// Tab での移動をダイアログ内に閉じ込め、Escape で閉じる
+// Tab での移動をダイアログ内に閉じ込め、Escape で閉じる。
+// フォーカスがダイアログの外 (body やトースト) にあっても効くよう document で受ける。
+// 開いている Select などが先に処理した Escape (preventDefault 済み) では閉じない。
 const handleKeydown = (event: KeyboardEvent) => {
+  if (event.defaultPrevented) return;
   if (event.key === 'Escape') {
     event.stopPropagation();
     close();
@@ -45,20 +48,29 @@ const handleKeydown = (event: KeyboardEvent) => {
   }
 };
 
-watch(visible, async (value) => {
-  if (value) {
-    previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    document.body.classList.add('base-overflow-hidden');
-    await nextTick();
-    dialogRef.value?.querySelector<HTMLElement>('.base-dialog-close-button')?.focus();
-  } else {
-    document.body.classList.remove('base-overflow-hidden');
-    previouslyFocused?.focus();
-    previouslyFocused = null;
-  }
-});
+watch(
+  visible,
+  async (value) => {
+    if (value) {
+      document.addEventListener('keydown', handleKeydown);
+      previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      document.body.classList.add('base-overflow-hidden');
+      await nextTick();
+      dialogRef.value?.querySelector<HTMLElement>('.base-dialog-close-button')?.focus();
+    } else {
+      document.removeEventListener('keydown', handleKeydown);
+      document.body.classList.remove('base-overflow-hidden');
+      previouslyFocused?.focus();
+      previouslyFocused = null;
+    }
+  },
+  { immediate: true },
+);
 
-onBeforeUnmount(() => document.body.classList.remove('base-overflow-hidden'));
+onBeforeUnmount(() => {
+  document.removeEventListener('keydown', handleKeydown);
+  document.body.classList.remove('base-overflow-hidden');
+});
 </script>
 
 <template>
@@ -73,7 +85,6 @@ onBeforeUnmount(() => document.body.classList.remove('base-overflow-hidden'));
           tabindex="-1"
           :aria-labelledby="titleId"
           v-bind="$attrs"
-          @keydown="handleKeydown"
         >
           <div class="base-dialog-header">
             <span :id="titleId" class="base-dialog-title">{{ props.header }}</span>

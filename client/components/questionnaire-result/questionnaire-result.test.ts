@@ -209,7 +209,7 @@ it('出力ダイアログで選んだ内容を、プレビューと同じまま�
   });
   await button('ダウンロード').trigger('click');
 
-  expect(downloads).toEqual(['questionnaire-10-合宿調査-responses-responses.csv']);
+  expect(downloads).toEqual(['questionnaire-10-合宿調査-responses.csv']);
   const blob = createUrl.mock.calls[0]![0] as Blob;
   expect(blob.type).toBe('text/csv;charset=utf-8');
   expect(await blob.text()).toBe(preview());

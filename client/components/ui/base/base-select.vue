@@ -129,7 +129,13 @@ const handleKeydown = (event: KeyboardEvent) => {
       <BaseIcon :icon="iconChevronDown" />
     </div>
     <Teleport to="body">
-      <div v-if="isOpen" ref="overlay" :class="['base-select-overlay', props.panelClass]" @click.stop>
+      <div
+        v-if="isOpen"
+        ref="overlay"
+        :class="['base-select-overlay', props.panelClass]"
+        @click.stop
+        @mousedown.prevent
+      >
         <div class="base-select-list-container" :style="{ maxHeight: props.scrollHeight }">
           <ul :id="listId" class="base-select-list" role="listbox">
             <li

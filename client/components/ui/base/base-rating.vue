@@ -13,13 +13,22 @@ const props = defineProps<{
 const model = defineModel<number | null | undefined>();
 const focusedValue = ref<number | null>(null);
 
+const rootRef = useTemplateRef<HTMLElement>('root');
+
+// 星そのものはフォーカスできないので、押した星のラジオへフォーカスを移し、続けて矢印キーで選べるようにする
 const select = (value: number) => {
   model.value = model.value === value ? null : value;
+  rootRef.value?.querySelector<HTMLInputElement>(`input[value="${value}"]`)?.focus({ preventScroll: true });
+};
+
+// マウスで押したときは枠を出さず、キーボードで移ったときだけ出す
+const handleFocus = (event: FocusEvent, value: number) => {
+  focusedValue.value = event.target instanceof HTMLElement && event.target.matches(':focus-visible') ? value : null;
 };
 </script>
 
 <template>
-  <div :class="['base-rating', { 'base-invalid': props.invalid }]" :aria-required="props.required">
+  <div ref="root" :class="['base-rating', { 'base-invalid': props.invalid }]" :aria-required="props.required">
     <div
       v-for="value in props.stars"
       :key="value"
@@ -40,7 +49,7 @@ const select = (value: number) => {
           :checked="model === value"
           :required="props.required"
           :aria-label="`${value}`"
-          @focus="focusedValue = value"
+          @focus="handleFocus($event, value)"
           @blur="focusedValue = null"
           @change="model = value"
         />

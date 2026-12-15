@@ -51,6 +51,8 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   display: grid;
   grid-template-rows: 1fr;
   margin: 0 0 1rem;
+  /* 下にあるボタンを押せなくしない。閉じるボタンだけ押せるようにする */
+  pointer-events: none;
   border-style: solid;
   border-width: 0 0 0 6px;
   border-radius: 6px;
@@ -105,6 +107,7 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   margin: -25% 0 0;
   overflow: hidden;
   color: inherit;
+  pointer-events: auto;
   cursor: pointer;
   user-select: none;
   outline-color: transparent;

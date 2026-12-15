@@ -44,7 +44,7 @@ const activate = (index: number) => {
   item.command?.();
   const link = listRef.value?.querySelectorAll<HTMLElement>('.base-menu-item-content')[index]?.querySelector('a');
   link?.click();
-  hide();
+  hide(true);
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -94,7 +94,7 @@ const handleKeydown = (event: KeyboardEvent) => {
           :aria-label="item.label"
           :aria-disabled="item.disabled ? 'true' : 'false'"
         >
-          <div class="base-menu-item-content" @click="hide()">
+          <div class="base-menu-item-content" @click="hide(true)">
             <slot name="item" :item="item" />
           </div>
         </li>

@@ -74,6 +74,10 @@ describe('BaseSelect', () => {
     expect(wrapper.get('[role="combobox"]').text()).toBe('果物');
     await wrapper.get('.base-select').trigger('click');
     expect($$('[role="option"]').map((o) => o.textContent?.trim())).toEqual(['りんご', 'みかん', 'ぶどう']);
+    // 候補を押してもフォーカスは入力欄から body へ落ちない
+    const mousedown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    $$('[role="option"]')[1]!.dispatchEvent(mousedown);
+    expect(mousedown.defaultPrevented).toBe(true);
     await click($$('[role="option"]')[1]!);
     expect(model()).toBe('orange');
     expect($('.base-select-overlay')).toBeNull();
@@ -169,9 +173,10 @@ describe('BaseMultiSelect', () => {
   it('キーボードで候補を移って選び、Escape で閉じる', async () => {
     const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
     const input = wrapper.get('input[role="combobox"]').element;
+    // 閉じているときの下矢印で開いて先頭の候補に移り、そのまま Enter で選べる
     await key(input, 'ArrowDown');
     expect($('.base-multiselect-overlay')).not.toBeNull();
-    await key(input, 'ArrowDown');
+    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Alice');
     await key(input, 'ArrowDown');
     await key(input, 'ArrowUp');
     await key(input, 'Enter');
@@ -233,12 +238,13 @@ describe('BaseMenu', () => {
     return { wrapper, trigger, open };
   };
 
-  it('押したボタンの下に開き、項目を押すと閉じる。もう一度 toggle すると閉じる', async () => {
-    const { open } = await mountMenu();
+  it('押したボタンの下に開き、項目を押すと閉じてボタンへフォーカスを戻す。もう一度 toggle すると閉じる', async () => {
+    const { open, trigger } = await mountMenu();
     await open();
     expect($$('[role="menuitem"]').map((li) => li.textContent)).toEqual(['実行', '使えない', 'もう一つ']);
     await click($('.base-menu-item-content'));
     expect($('.base-menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
     await open();
     await open();
     expect($('.base-menu')).toBeNull();
@@ -344,6 +350,8 @@ describe('BaseDatePicker のキーボード操作', () => {
     await key(document.activeElement, 'ArrowRight');
     await key(document.activeElement, 'ArrowDown');
     expect(document.activeElement?.textContent?.trim()).toBe('25');
+    // Tab で止まる日は今いる日だけ。次の Tab で時刻などパネルの次の欄へ進める
+    expect($$('.base-datepicker-day[tabindex="0"]').map((day) => day.textContent?.trim())).toEqual(['25']);
     await key(document.activeElement, 'ArrowUp');
     await key(document.activeElement, 'ArrowLeft');
     await key(document.activeElement, 'ArrowLeft');
@@ -423,6 +431,30 @@ describe('BaseDialog', () => {
     await click($('.base-dialog-mask'));
     expect(wrapper.props('visible')).toBe(false);
   });
+
+  it('フォーカスがダイアログの外 (トーストなど) にあっても Escape で閉じ、先に処理された Escape では閉じない', async () => {
+    const { wrapper } = await mountDialog();
+    await wrapper.setProps({ visible: true });
+    await flushPromises();
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    outside.focus();
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    handled.preventDefault();
+    outside.dispatchEvent(handled);
+    await flushPromises();
+    expect(wrapper.props('visible')).toBe(true);
+    await key(outside, 'Tab');
+    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
+    outside.focus();
+    await key(outside, 'Escape');
+    expect(wrapper.props('visible')).toBe(false);
+    // 閉じた後は document のキー操作を拾わない
+    const onUpdate = vi.fn();
+    await wrapper.setProps({ 'onUpdate:visible': onUpdate });
+    await key(outside, 'Escape');
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
 });
 
 describe('ポップアップの位置', () => {
@@ -464,6 +496,41 @@ describe('ポップアップの位置', () => {
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'offsetWidth', original.offsetWidth);
       Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original.offsetHeight);
+    }
+  });
+
+  it('上下どちらにも入りきらないときは下に出し、パネルの下端が見えるまで外側の領域をスクロールする', async () => {
+    const scroller = document.createElement('div');
+    scroller.style.overflowY = 'auto';
+    Object.defineProperty(scroller, 'scrollHeight', { value: 3000 });
+    Object.defineProperty(scroller, 'clientHeight', { value: 768 });
+    const scrollBy = vi.fn();
+    scroller.scrollBy = scrollBy as typeof scroller.scrollBy;
+    document.body.append(scroller);
+    const wrapper = await mountSuspended(BaseSelect, {
+      attachTo: scroller,
+      props: { options: ['a'], modelValue: 'a' },
+    });
+    unmounts.push(() => wrapper.unmount());
+    const root = wrapper.get('.base-select').element;
+    Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
+    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      // 基準は画面の 300px の位置、パネルは 700px の高さで基準のすぐ下 (下端 1040px)
+      return this.classList.contains('base-select-overlay')
+        ? new DOMRect(0, 340, 100, 700)
+        : new DOMRect(0, 300, 100, 40);
+    });
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
+    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 700 });
+    try {
+      await wrapper.get('.base-select').trigger('click');
+      await flushPromises();
+      expect($('.base-select-overlay')!.style.transformOrigin).toBe('center top');
+      // はみ出す 272px と隙間の分だけ。基準が画面の上端より上へ行くほどはスクロールしない
+      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 1040 - window.innerHeight + 2 });
+    } finally {
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
+      rect.mockRestore();
     }
   });
 });
