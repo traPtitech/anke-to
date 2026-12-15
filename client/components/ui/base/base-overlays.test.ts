@@ -189,6 +189,38 @@ describe('BaseMultiSelect', () => {
     expect(model()).toEqual([]);
   });
 
+  it('開いたままチップを押して外し、入力欄の再クリックで閉じる', async () => {
+    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: ['alice'] });
+    const trigger = wrapper.get('.base-multiselect-label').element;
+    await click(trigger);
+    for (const target of [wrapper.get('.base-chip-remove-icon').element, trigger]) {
+      const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      target.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+      expect($('.base-multiselect-overlay')).not.toBeNull();
+      await click(target);
+    }
+    expect(model()).toEqual([]);
+    expect($('.base-multiselect-overlay')).toBeNull();
+  });
+
+  it('全選択からのShift+Tabは入力欄に戻し、検索欄からのTabは既定の移動を続ける', async () => {
+    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const shiftKey of [true, false]) {
+      await key(input, 'Enter');
+      await key(input, 'Tab');
+      const target = shiftKey ? $('.base-multiselect-header input')! : $('.base-multiselect-filter')!;
+      target.focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      target.dispatchEvent(tab);
+      await flushPromises();
+      expect(tab.defaultPrevented).toBe(shiftKey);
+      expect(document.activeElement).toBe(input);
+      expect($('.base-multiselect-overlay')).toBeNull();
+    }
+  });
+
   it('絞り込んだ候補だけを全選択・全解除し、一致しなければその旨を出す', async () => {
     const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: ['alice'] });
     await wrapper.get('.base-multiselect').trigger('click');

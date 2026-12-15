@@ -23,6 +23,39 @@ const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: str
 };
 
 test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('multi-select keeps pointer and keyboard navigation in sync', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.goto('/questionnaires/new');
+    const users = page.getByRole('combobox', { name: '対象者のユーザー' });
+    const trigger = page.locator('.base-multiselect-label').first();
+    const panel = page.locator('.base-multiselect-overlay');
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    await trigger.click();
+    await expect(panel).toBeHidden();
+
+    await users.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('checkbox', { name: 'すべて選択' })).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(users).toBeFocused();
+    await expect(panel).toBeHidden();
+
+    await users.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('combobox', { name: '対象者のグループ' })).toBeFocused();
+
+    await trigger.click();
+    await panel.getByRole('option', { name: 'carol', exact: true }).click();
+    await page.getByRole('button', { name: 'carol の選択を外す' }).click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('option', { name: 'carol', exact: true })).toHaveAttribute('aria-selected', 'false');
+  });
+
   test('narrow screens keep question fields and the calendar within reach', async ({ asUser }) => {
     const { page } = await asUser('alice');
     await page.setViewportSize({ width: 320, height: 568 });

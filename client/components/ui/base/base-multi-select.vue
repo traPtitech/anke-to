@@ -118,12 +118,22 @@ const show = () => {
   inputRef.value?.focus({ preventScroll: true });
 };
 
+// click より先にフォーカスが外れると、閉じた直後に同じクリックで開き直してしまう
+const handleRootMouseDown = (event: MouseEvent) => {
+  if (isOpen.value && event.target instanceof Node && !overlayRef.value?.contains(event.target)) event.preventDefault();
+};
+
+const closeToInput = () => {
+  hide();
+  inputRef.value?.focus({ preventScroll: true });
+};
+
 const handleRootClick = (event: MouseEvent) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
   // 候補一覧の中のクリック (Teleport を使わない環境では root の中に入る) では開閉しない
   if (target.closest('.base-chip-remove-icon, .base-multiselect-overlay')) return;
-  if (isOpen.value) hide();
+  if (isOpen.value) closeToInput();
   else show();
 };
 
@@ -160,8 +170,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       if (isOpen.value) {
         event.preventDefault();
         event.stopPropagation();
-        hide();
-        inputRef.value?.focus();
+        closeToInput();
       }
       return;
     case 'Tab':
@@ -190,7 +199,12 @@ const handleScroll = (event: Event) => {
 </script>
 
 <template>
-  <div ref="root" :class="['base-multiselect', { 'base-focus': isFocused || isOpen }]" @click="handleRootClick">
+  <div
+    ref="root"
+    :class="['base-multiselect', { 'base-focus': isFocused || isOpen }]"
+    @mousedown="handleRootMouseDown"
+    @click="handleRootClick"
+  >
     <div class="base-hidden-accessible">
       <input
         ref="input"
@@ -251,8 +265,10 @@ const handleScroll = (event: Event) => {
             binary
             :model-value="isAllSelected"
             :aria-label="isAllSelected ? 'すべての選択を外す' : 'すべて選択'"
+            @keydown.shift.tab.prevent="closeToInput"
             @update:model-value="toggleAll($event === true)"
           />
+          <!-- 絞り込み欄からは入力欄に戻して既定の Tab を続け、次の欄へ進める -->
           <div class="base-iconfield base-multiselect-filter-container">
             <input
               v-model="filterText"
@@ -262,6 +278,7 @@ const handleScroll = (event: Event) => {
               autocomplete="off"
               aria-label="候補を絞り込む"
               :aria-controls="listId"
+              @keydown.tab.exact="closeToInput"
             />
             <span class="base-inputicon" aria-hidden="true">
               <BaseIcon :icon="iconSearch" />
