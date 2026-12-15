@@ -205,14 +205,17 @@ const handleScroll = (event: Event) => {
             <!-- 候補に無い値 (一覧から外れたユーザーなど) は値そのものを出す -->
             <div class="base-chip base-multiselect-chip" :aria-label="labelByValue.get(value) ?? value">
               <div class="base-chip-label">{{ labelByValue.get(value) ?? value }}</div>
-              <BaseIcon
-                :icon="iconTimesCircle"
+              <span
                 class="base-chip-remove-icon"
+                role="button"
                 tabindex="0"
-                aria-label="選択を外す"
+                :aria-label="`${labelByValue.get(value) ?? value} の選択を外す`"
                 @click="removeValue(value)"
-                @keydown.enter="removeValue(value)"
-              />
+                @keydown.enter.prevent="removeValue(value)"
+                @keydown.space.prevent="removeValue(value)"
+              >
+                <BaseIcon :icon="iconTimesCircle" />
+              </span>
             </div>
           </span>
         </template>
@@ -387,6 +390,7 @@ const handleScroll = (event: Event) => {
 }
 
 .base-chip-remove-icon {
+  display: inline-flex;
   width: 1rem;
   height: 1rem;
   font-size: 1rem;

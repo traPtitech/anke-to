@@ -133,7 +133,11 @@ describe('BaseMultiSelect', () => {
     expect(model()).toEqual(['ghost', 'bob']);
     expect(wrapper.findAll('.base-chip-label').map((c) => c.text())).toEqual(['ghost', 'Bob']);
 
-    await wrapper.findAll('.base-chip-remove-icon')[0]!.trigger('click');
+    expect(wrapper.findAll('[role="button"]').map((b) => b.attributes('aria-label'))).toEqual([
+      'ghost の選択を外す',
+      'Bob の選択を外す',
+    ]);
+    await wrapper.findAll('.base-chip-remove-icon')[0]!.trigger('keydown', { key: ' ' });
     expect(model()).toEqual(['bob']);
     await click($$('[role="option"]').find((o) => o.textContent?.includes('Bob'))!);
     expect(model()).toEqual([]);
@@ -304,7 +308,7 @@ describe('BaseDatePicker', () => {
     expect(model()).toEqual(new Date(2026, 6, 1, 18, 30));
   });
 
-  it('Escape と Tab で閉じ、Enter・下矢印・アイコンで開く', async () => {
+  it('Escape と Shift+Tab で閉じ、Enter・下矢印・アイコンで開く', async () => {
     const { wrapper } = await mountWithModel(BaseDatePicker, { modelValue: new Date(2026, 0, 1, 0, 0) });
     const input = wrapper.get('.base-datepicker-input');
     await input.trigger('click');
@@ -313,7 +317,7 @@ describe('BaseDatePicker', () => {
     expect($('.base-datepicker-panel')).toBeNull();
     await key(input.element, 'ArrowDown');
     expect($('.base-datepicker-panel')).not.toBeNull();
-    await key(input.element, 'Tab');
+    await key(input.element, 'Tab', { shiftKey: true });
     expect($('.base-datepicker-panel')).toBeNull();
     await key(input.element, 'Enter');
     expect($('.base-datepicker-panel')).not.toBeNull();
@@ -321,6 +325,46 @@ describe('BaseDatePicker', () => {
     expect($('.base-datepicker-panel')).toBeNull();
     await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
     await pointerDownOutside();
+    expect($('.base-datepicker-panel')).toBeNull();
+  });
+});
+
+describe('BaseDatePicker のキーボード操作', () => {
+  it('Tab でパネルの選択中の日へ入り、矢印で日を移って Enter で選び、Escape で入力欄へ戻る', async () => {
+    const { wrapper, model } = await mountWithModel(BaseDatePicker, {
+      modelValue: new Date(2026, 5, 17, 9, 0),
+      minDate: new Date(2026, 5, 16),
+    });
+    const input = wrapper.get<HTMLInputElement>('.base-datepicker-input').element;
+    input.focus();
+    await flushPromises();
+    await key(input, 'Tab');
+    expect(document.activeElement?.textContent?.trim()).toBe('17');
+
+    await key(document.activeElement, 'ArrowRight');
+    await key(document.activeElement, 'ArrowDown');
+    expect(document.activeElement?.textContent?.trim()).toBe('25');
+    await key(document.activeElement, 'ArrowUp');
+    await key(document.activeElement, 'ArrowLeft');
+    await key(document.activeElement, 'ArrowLeft');
+    // 16日より前は選べないので止まる
+    await key(document.activeElement, 'ArrowLeft');
+    expect(document.activeElement?.textContent?.trim()).toBe('16');
+    await key(document.activeElement, 'Enter');
+    expect(model()).toEqual(new Date(2026, 5, 16, 9, 0));
+    await key(document.activeElement, 'Escape');
+    expect($('.base-datepicker-panel')).toBeNull();
+    expect(document.activeElement).toBe(input);
+  });
+
+  it('フォーカスがパネルの外へ出たら閉じ、アイコンから開くと入力欄にフォーカスする', async () => {
+    const { wrapper } = await mountWithModel(BaseDatePicker, { modelValue: new Date(2026, 5, 17, 9, 0) });
+    await wrapper.get('.base-datepicker-input-icon-container').trigger('click');
+    expect(document.activeElement).toBe(wrapper.get('.base-datepicker-input').element);
+    const outside = document.createElement('button');
+    document.body.append(outside);
+    $('.base-datepicker-panel')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: outside }));
+    await flushPromises();
     expect($('.base-datepicker-panel')).toBeNull();
   });
 });
@@ -367,6 +411,10 @@ describe('BaseDialog', () => {
     await key(dialog, 'Tab', { shiftKey: true });
     expect(document.activeElement?.classList.contains('inner-last')).toBe(true);
     await key(dialog, 'a');
+    // 中の文字を押してフォーカスが外れても、Tab でダイアログの中へ戻る
+    document.body.focus();
+    await key(dialog, 'Tab');
+    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
     await key(dialog, 'Escape');
     expect(wrapper.props('visible')).toBe(false);
 
@@ -378,7 +426,7 @@ describe('BaseDialog', () => {
 });
 
 describe('ポップアップの位置', () => {
-  it('下に入らなければ基準の上に出し、右にはみ出すなら右端に揃え、スクロールで付いていく', async () => {
+  it('下に入らなければ基準の上に出し、右にはみ出すなら画面内に収め、スクロールで付いていく', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     const root = wrapper.get('.base-select').element;
     let top = 850;
@@ -397,7 +445,8 @@ describe('ポップアップの位置', () => {
       const panel = $('.base-select-overlay')!;
       expect(panel.style.transformOrigin).toBe('center bottom');
       expect(panel.style.top).toBe(`${850 - 200}px`);
-      expect(panel.style.insetInlineStart).toBe(`${1000 + 100 - 300}px`);
+      // 基準の右端に揃えても画面の右端からはみ出すので、画面の右端に揃える
+      expect(panel.style.insetInlineStart).toBe(`${window.innerWidth - 300}px`);
 
       top = 100;
       window.dispatchEvent(new Event('scroll'));

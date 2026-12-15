@@ -90,6 +90,16 @@ const show = () => {
   isOpen.value = true;
 };
 
+const inputRef = useTemplateRef<HTMLInputElement>('input');
+let reopenOnFocus = true;
+
+const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLElement>('.base-datepicker-day') ?? [])];
+const focusDayIn = async () => {
+  await nextTick();
+  const days = dayElements().filter((day) => day.tabIndex >= 0);
+  (days.find((day) => day.classList.contains('base-datepicker-day-selected')) ?? days[0])?.focus();
+};
+
 const handleKeydown = (event: KeyboardEvent) => {
   if (event.key === 'Escape' && isOpen.value) {
     event.preventDefault();
@@ -97,21 +107,69 @@ const handleKeydown = (event: KeyboardEvent) => {
   } else if ((event.key === 'Enter' || event.key === 'ArrowDown') && !isOpen.value) {
     event.preventDefault();
     show();
+  } else if (event.key === 'Tab' && !event.shiftKey && isOpen.value) {
+    // キーボードでもカレンダーと時刻の入力欄を操作できるよう、パネルの中へ進む
+    event.preventDefault();
+    void focusDayIn();
   } else if (event.key === 'Tab') {
     hide();
   }
 };
 
+// パネルの中: Escape で閉じて入力欄へ戻り、矢印で日を移る
+const handlePanelKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    hide();
+    // 入力欄に戻すだけで、フォーカスで開き直さない
+    reopenOnFocus = false;
+    inputRef.value?.focus({ preventScroll: true });
+    reopenOnFocus = true;
+    return;
+  }
+  const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
+  if (step === undefined || !(event.target instanceof HTMLElement)) return;
+  const days = dayElements();
+  const index = days.indexOf(event.target);
+  if (index < 0) return;
+  event.preventDefault();
+  for (let next = index + step; next >= 0 && next < days.length; next += step) {
+    const day = days[next];
+    if (day && day.tabIndex >= 0) {
+      day.focus();
+      return;
+    }
+  }
+};
+
+// フォーカスがパネルと入力欄の外へ出たら閉じる
+const handlePanelFocusout = (event: FocusEvent) => {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (overlayRef.value?.contains(next) || rootRef.value?.contains(next))) return;
+  hide();
+};
+
+const toggleFromIcon = () => {
+  if (isOpen.value) {
+    hide();
+    return;
+  }
+  // フォーカスで開くので、入力欄にフォーカスを移すだけでよい
+  inputRef.value?.focus({ preventScroll: true });
+  show();
+};
+
 // PrimeVue の DatePicker と同じく、入力欄にフォーカスしたら開く
 const handleFocus = () => {
   isFocused.value = true;
-  show();
+  if (reopenOnFocus) show();
 };
 </script>
 
 <template>
   <span ref="root" :class="['base-datepicker', { 'base-focus': isFocused || isOpen }]">
     <input
+      ref="input"
       type="text"
       readonly
       :class="['base-inputtext', 'base-datepicker-input', { 'base-invalid': props.invalid }]"
@@ -126,7 +184,7 @@ const handleFocus = () => {
       @blur="isFocused = false"
       @keydown="handleKeydown"
     />
-    <span class="base-datepicker-input-icon-container" @click="isOpen ? hide() : show()">
+    <span class="base-datepicker-input-icon-container" @click="toggleFromIcon">
       <BaseIcon :icon="iconCalendar" class="base-datepicker-input-icon" />
     </span>
     <Teleport to="body">
@@ -137,7 +195,8 @@ const handleFocus = () => {
         class="base-datepicker-panel"
         role="dialog"
         aria-label="日付を選ぶ"
-        @keydown.esc="hide"
+        @keydown="handlePanelKeydown"
+        @focusout="handlePanelFocusout"
       >
         <div class="base-datepicker-calendar-container">
           <div class="base-datepicker-calendar">
@@ -380,5 +439,16 @@ const handleFocus = () => {
 .base-datepicker-today > .base-datepicker-day-selected {
   color: var(--app-surface-0);
   background: var(--app-primary-500);
+}
+
+@media screen and (max-width: 480px) {
+  .base-datepicker-panel {
+    max-width: calc(100vw - 8px);
+    padding: 0.5rem;
+  }
+
+  .base-datepicker-day-cell {
+    padding: 0.125rem;
+  }
 }
 </style>

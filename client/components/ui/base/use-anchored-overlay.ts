@@ -37,16 +37,19 @@ export const useAnchoredOverlay = (
 
     let top: number;
     let origin: 'top' | 'bottom' = 'top';
-    if (rect.top + target.offsetHeight + height > viewportHeight) {
+    // 下に入らず上には入るときだけ上に出す。どちらにも入らなければ下に出し、ページのスクロールで見せる
+    // (上に出して画面の上端で止めると、基準の要素を覆ってしまう)
+    const fitsBelow = rect.top + target.offsetHeight + height <= viewportHeight;
+    const fitsAbove = rect.top - height >= 0;
+    if (!fitsBelow && fitsAbove) {
       top = rect.top + scrollY - height;
       origin = 'bottom';
-      if (top < 0) top = scrollY;
     } else {
       top = target.offsetHeight + rect.top + scrollY;
     }
 
-    const left =
-      rect.left + width > viewportWidth ? Math.max(0, rect.left + scrollX + rect.width - width) : rect.left + scrollX;
+    const preferredLeft = rect.left + width > viewportWidth ? rect.left + rect.width - width : rect.left;
+    const left = Math.max(0, Math.min(preferredLeft, viewportWidth - width)) + scrollX;
 
     panel.style.top = `${top}px`;
     panel.style.insetInlineStart = `${left}px`;

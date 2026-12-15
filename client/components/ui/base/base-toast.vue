@@ -9,7 +9,7 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
 
 <template>
   <Teleport to="body">
-    <div class="base-toast" :style="messages.length > 0 ? { zIndex: 1101 } : undefined">
+    <div class="base-toast" :style="messages.length > 0 ? { zIndex: 1300 } : undefined">
       <TransitionGroup name="base-toast-message">
         <div
           v-for="message in messages"
@@ -42,7 +42,7 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   position: fixed;
   right: 20px;
   bottom: 20px;
-  width: 25rem;
+  width: min(25rem, calc(100vw - 40px));
   word-break: break-word;
   white-space: pre-line;
 }

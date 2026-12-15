@@ -32,10 +32,14 @@ const handleKeydown = (event: KeyboardEvent) => {
   const first = focusables[0];
   const last = focusables.at(-1);
   if (!first || !last) return;
-  if (event.shiftKey && document.activeElement === first) {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !focusables.includes(active)) {
+    event.preventDefault();
+    (event.shiftKey ? last : first).focus();
+  } else if (event.shiftKey && active === first) {
     event.preventDefault();
     last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
+  } else if (!event.shiftKey && active === last) {
     event.preventDefault();
     first.focus();
   }
@@ -66,6 +70,7 @@ onBeforeUnmount(() => document.body.classList.remove('base-overflow-hidden'));
           class="base-dialog"
           role="dialog"
           aria-modal="true"
+          tabindex="-1"
           :aria-labelledby="titleId"
           v-bind="$attrs"
           @keydown="handleKeydown"
@@ -116,6 +121,7 @@ onBeforeUnmount(() => document.body.classList.remove('base-overflow-hidden'));
   flex-direction: column;
   max-height: 90%;
   color: var(--app-surface-700);
+  outline: none;
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: 12px;
