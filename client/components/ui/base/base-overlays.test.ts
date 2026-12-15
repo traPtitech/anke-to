@@ -202,13 +202,17 @@ describe('BaseMultiSelect', () => {
       scrollHeight: 100,
       itemSize: 50,
     });
-    await wrapper.get('.base-multiselect').trigger('click');
+    const input = wrapper.get('input[role="combobox"]');
+    await key(input.element, 'ArrowDown');
     expect($$('[role="option"]').length).toBeLessThan(10);
+    expect(input.attributes('aria-activedescendant')).toBe($$('[role="option"]')[0]?.id);
     const scroller = $('.base-virtualscroller')!;
     scroller.scrollTop = 2500;
     scroller.dispatchEvent(new Event('scroll'));
     await flushPromises();
     expect($$('[role="option"]')[0]?.textContent).toContain('user50');
+    // 描画範囲から外れた候補の ID は伝えない
+    expect(input.attributes('aria-activedescendant')).toBeUndefined();
   });
 });
 
@@ -523,7 +527,9 @@ describe('ポップアップの位置', () => {
     const root = wrapper.get('.base-select').element;
     Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
     const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      // 基準は画面の 300px の位置、パネルは 700px の高さで基準のすぐ下 (下端 1040px)
+      // スクロールする領域は画面の 64px から (ヘッダーの下)、基準は 300px の位置、
+      // パネルは 700px の高さで基準のすぐ下 (下端 1040px)
+      if (this === scroller) return new DOMRect(0, 64, 100, 704);
       return this.classList.contains('base-select-overlay')
         ? new DOMRect(0, 340, 100, 700)
         : new DOMRect(0, 300, 100, 40);
@@ -534,8 +540,9 @@ describe('ポップアップの位置', () => {
       await wrapper.get('.base-select').trigger('click');
       await flushPromises();
       expect($('.base-select-overlay')!.style.transformOrigin).toBe('center top');
-      // はみ出す 272px と隙間の分だけ。基準が画面の上端より上へ行くほどはスクロールしない
-      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 1040 - window.innerHeight + 2 });
+      // はみ出す分 (272px と隙間) を目指すが、基準がスクロールする領域の上端 (64px) より上へ隠れるほどはスクロールしない
+      expect(1040 - window.innerHeight + 2).toBeGreaterThan(300 - 64 - 2);
+      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 300 - 64 - 2 });
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
       rect.mockRestore();

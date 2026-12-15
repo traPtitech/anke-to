@@ -13,7 +13,10 @@ export const useExplorerSearch = (apply: (value: string) => void) => {
   });
   // 入力の直後にカードなどで別のページへ移り始めたら、遅れて届く検索で移動を上書きしない
   // (ページの読み込みが遅いと、移動が終わる前に検索の待ち時間が過ぎる)
-  const removeGuard = useRouter().beforeEach(() => cancel());
+  // (同じページのままクエリだけ変わる絞り込みなどでは取り消さない)
+  const removeGuard = useRouter().beforeEach((to, from) => {
+    if (to.path !== from.path) cancel();
+  });
   onBeforeUnmount(() => {
     cancel();
     removeGuard();

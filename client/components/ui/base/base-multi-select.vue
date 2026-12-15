@@ -78,6 +78,13 @@ const visibleOptions = computed(() =>
     .map((option, i) => ({ option, index: visibleRange.value.start + i })),
 );
 
+// 描画されている候補だけを指す (スクロールで描画範囲から外れた候補の ID は伝えない)
+const activeDescendant = computed(() => {
+  const index = focusedIndex.value;
+  const { start, end } = visibleRange.value;
+  return isOpen.value && index >= start && index < end ? `${listId}_${index}` : undefined;
+});
+
 const scrollToFocused = () => {
   const scroller = scrollerRef.value;
   if (!scroller || focusedIndex.value < 0) return;
@@ -198,7 +205,7 @@ const handleScroll = (event: Event) => {
         :aria-expanded="isOpen"
         :aria-controls="listId"
         :aria-label="props.ariaLabel ?? props.placeholder"
-        :aria-activedescendant="isOpen && focusedIndex >= 0 ? `${listId}_${focusedIndex}` : undefined"
+        :aria-activedescendant="activeDescendant"
         @focus="isFocused = true"
         @blur="isFocused = false"
         @keydown="handleKeydown"
@@ -353,7 +360,8 @@ const handleScroll = (event: Event) => {
 .base-multiselect-label-container {
   display: flex;
   flex: 1 1 auto;
-  align-items: center;
+  /* 入りきらないときは上端から並べ、先頭の行までスクロールで届くようにする */
+  align-items: safe center;
   min-width: 0;
   /* 選んだものが多いときは折り返して数行分まで見せ、残りはスクロールで見せる (すべてを確かめて外せるように) */
   max-height: 7.5rem;

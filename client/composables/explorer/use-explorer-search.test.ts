@@ -44,3 +44,15 @@ it('入力の直後に別のページへ移り始めたら、遅れて届く検�
   expect(apply).not.toHaveBeenCalled();
   wrapper.unmount();
 });
+
+it('同じページのままクエリだけ変わる操作 (絞り込みなど) では、待っている検索を取り消さない', async () => {
+  vi.useFakeTimers();
+  const { wrapper, apply, search } = await mountSearch();
+  search.value = '大量';
+  const router = useRouter();
+  void router.replace({ path: router.currentRoute.value.path, query: { active: 'true' } });
+  await vi.advanceTimersByTimeAsync(0);
+  vi.advanceTimersByTime(300);
+  expect(apply).toHaveBeenCalledExactlyOnceWith('大量');
+  wrapper.unmount();
+});

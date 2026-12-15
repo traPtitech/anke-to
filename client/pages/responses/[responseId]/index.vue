@@ -10,7 +10,8 @@ const responseId = useRouteResponseId();
 const { response, responseError, questionnaire, questionnaireError, refresh } =
   useGetResponseWithQuestionnaire(responseId);
 // 他人や匿名の回答は編集できないので、自分の回答と分かったときだけ編集の導線を出す
-const { data: isMine } = useIsMyResponse(responseId, () => response.value?.questionnaire_id);
+// 自分の回答かどうかを確かめられなかったときは導線を残す (他人の回答ならサーバーが編集を拒否する)
+const { data: isMine, error: isMineError } = useIsMyResponse(responseId, () => response.value?.questionnaire_id);
 
 usePageSeo({
   title: computed(() => (questionnaire.value ? `「${questionnaire.value.title}」への回答` : '読み込み中...')),
@@ -28,7 +29,12 @@ usePageSeo({
       @retry="refresh"
     />
     <DetailLoadingIndicator v-else-if="!questionnaire || !response" variant="response" />
-    <ResponseDetail v-else :questionnaire="questionnaire" :response="response" :show-edit-action="isMine === true" />
+    <ResponseDetail
+      v-else
+      :questionnaire="questionnaire"
+      :response="response"
+      :show-edit-action="isMine === true || !!isMineError"
+    />
   </div>
 </template>
 

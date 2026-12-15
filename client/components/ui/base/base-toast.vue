@@ -45,6 +45,8 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   width: min(25rem, calc(100vw - 40px));
   word-break: break-word;
   white-space: pre-line;
+  /* 通知の下にあるボタンも押せるようにする (閉じるボタンだけは押せる) */
+  pointer-events: none;
 }
 
 .base-toast-message {

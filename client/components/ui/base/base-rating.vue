@@ -56,6 +56,7 @@ const handleFocus = (event: FocusEvent, value: number) => {
           :aria-label="`${value}`"
           @focus="handleFocus($event, value)"
           @blur="focusedValue = null"
+          @keydown="focusedValue = value"
           @change="model = value"
         />
       </span>
