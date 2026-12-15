@@ -1735,3 +1735,51 @@ func TestSortRespondentDetailNumbersKeepMissingAnswersLast(t *testing.T) {
 		})
 	}
 }
+
+func TestInsertRespondentTransactionBoundary(t *testing.T) {
+	ctx := context.Background()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "回答登録", "", null.Time{}, "private", true, false, false)
+	require.NoError(t, err)
+
+	rollback := errors.New("rollback test transaction")
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		if _, err := respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{}); err != nil {
+			return err
+		}
+		return rollback
+	})
+	require.ErrorIs(t, err, rollback)
+
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qid, null.Time{})
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qid, null.TimeFrom(time.Now()))
+	require.ErrorIs(t, err, ErrDuplicatedAnswered)
+}
+
+func TestInsertRespondentConcurrentCreation(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "同時登録", "", null.Time{}, "private", true, false, false)
+	require.NoError(t, err)
+
+	start := make(chan struct{})
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			<-start
+			_, err := respondentImpl.InsertRespondent(ctx, userOne, qid, null.TimeFrom(time.Now()))
+			results <- err
+		}()
+	}
+	close(start)
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	require.ErrorIs(t, second, ErrDuplicatedAnswered)
+
+	var count int64
+	require.NoError(t, db.WithContext(ctx).Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
+	require.Equal(t, int64(1), count)
+}
