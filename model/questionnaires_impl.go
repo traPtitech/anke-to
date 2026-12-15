@@ -164,14 +164,6 @@ func (*Questionnaire) UpdateQuestionnaire(ctx context.Context, title string, des
 }
 
 func (*Questionnaire) LockQuestionnaireForUpdate(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
-	return lockQuestionnaire(ctx, questionnaireID, "UPDATE")
-}
-
-func (*Questionnaire) LockQuestionnaireForResponse(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
-	return lockQuestionnaire(ctx, questionnaireID, "SHARE")
-}
-
-func lockQuestionnaire(ctx context.Context, questionnaireID int, strength string) (*Questionnaires, error) {
 	db, err := getTx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tx: %w", err)
@@ -179,7 +171,7 @@ func lockQuestionnaire(ctx context.Context, questionnaireID int, strength string
 
 	var questionnaire Questionnaires
 	err = db.
-		Clauses(clause.Locking{Strength: strength}).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Where("id = ?", questionnaireID).
 		First(&questionnaire).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -189,6 +181,27 @@ func lockQuestionnaire(ctx context.Context, questionnaireID int, strength string
 		return nil, fmt.Errorf("failed to lock questionnaire: %w", err)
 	}
 
+	return &questionnaire, nil
+}
+
+// MariaDB の既存のスナップショットに左右されず、この文だけ現在の行を読む。
+const currentReadStatement = "SET STATEMENT innodb_snapshot_isolation = OFF FOR "
+
+func (*Questionnaire) LockQuestionnaireForResponse(ctx context.Context, questionnaireID int) (*Questionnaires, error) {
+	db, err := getTx(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get tx: %w", err)
+	}
+	var questionnaire Questionnaires
+	result := db.Raw(currentReadStatement+
+		"SELECT * FROM questionnaires WHERE id = ? AND deleted_at IS NULL LOCK IN SHARE MODE", questionnaireID).
+		Find(&questionnaire)
+	if result.Error != nil {
+		return nil, fmt.Errorf("failed to lock questionnaire: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return nil, ErrRecordNotFound
+	}
 	return &questionnaire, nil
 }
 

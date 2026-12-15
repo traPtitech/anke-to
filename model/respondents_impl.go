@@ -113,21 +113,20 @@ func insertRespondentTx(ctx context.Context, userID string, questionnaireID int,
 
 	if !questionnaire.IsDuplicateAnswerAllowed {
 		// 初回は行を作成し、以降は同じ主キーへの更新で先行する登録の完了を待つ。
-		err = db.Exec("INSERT INTO respondent_creation_locks (questionnaire_id) VALUES (?) ON DUPLICATE KEY UPDATE questionnaire_id = VALUES(questionnaire_id)", questionnaireID).Error
+		err = db.Exec(currentReadStatement+"INSERT INTO respondent_creation_locks (questionnaire_id) VALUES (?) ON DUPLICATE KEY UPDATE questionnaire_id = VALUES(questionnaire_id)", questionnaireID).Error
 		if err != nil {
 			return 0, fmt.Errorf("failed to serialize respondent creation: %w", err)
 		}
 
 		// 呼び出し元のトランザクションで既に読み取りが行われていても現在の状態を確認する。
-		err = db.
-			Clauses(clause.Locking{Strength: "UPDATE"}).
-			Where("questionnaire_id = ? AND user_traqid = ?", questionnaireID, userID).
-			First(&Respondents{}).Error
-		if err == nil {
-			return 0, ErrDuplicatedAnswered
+		result := db.Raw(currentReadStatement+
+			"SELECT response_id FROM respondents WHERE questionnaire_id = ? AND user_traqid = ? AND deleted_at IS NULL LIMIT 1 FOR UPDATE", questionnaireID, userID).
+			Find(&Respondents{})
+		if result.Error != nil {
+			return 0, fmt.Errorf("failed to check duplicate answer: %w", result.Error)
 		}
-		if !errors.Is(err, gorm.ErrRecordNotFound) {
-			return 0, fmt.Errorf("failed to check duplicate answer: %w", err)
+		if result.RowsAffected != 0 {
+			return 0, ErrDuplicatedAnswered
 		}
 	}
 
