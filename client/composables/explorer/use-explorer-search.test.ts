@@ -33,26 +33,29 @@ it('入力が止まってから検索を反映する', async () => {
   wrapper.unmount();
 });
 
-it('入力の直後に別のページへ移り始めたら、遅れて届く検索で移動を上書きしない', async () => {
+it.each([
+  { action: '別のページへ移る', cancel: true },
+  { action: '同じページでクエリだけ変える', cancel: false },
+])('入力直後に$actionときの検索の取り消し', async ({ cancel }) => {
   vi.useFakeTimers();
   const { wrapper, apply, search } = await mountSearch();
-  search.value = '大量';
-  void useRouter().push('/questionnaires/1');
-  // 移動前のガードが走るところまで進める (移動そのものは終わらなくてよい)
-  await vi.advanceTimersByTimeAsync(0);
-  vi.advanceTimersByTime(300);
-  expect(apply).not.toHaveBeenCalled();
-  wrapper.unmount();
-});
-
-it('同じページのままクエリだけ変わる操作 (絞り込みなど) では、待っている検索を取り消さない', async () => {
-  vi.useFakeTimers();
-  const { wrapper, apply, search } = await mountSearch();
-  search.value = '大量';
   const router = useRouter();
-  void router.replace({ path: router.currentRoute.value.path, query: { active: 'true' } });
-  await vi.advanceTimersByTimeAsync(0);
-  vi.advanceTimersByTime(300);
-  expect(apply).toHaveBeenCalledExactlyOnceWith('大量');
-  wrapper.unmount();
+  // 検索のガードの後で遷移を保留し、テスト終了後に実ページの読み込みを残さない
+  const pending = Promise.withResolvers<false>();
+  const removeGuard = router.beforeEach(() => pending.promise);
+  search.value = '大量';
+  const navigation = cancel
+    ? router.push('/questionnaires/1')
+    : router.replace({ path: router.currentRoute.value.path, query: { active: 'true' } });
+  try {
+    await vi.advanceTimersByTimeAsync(0);
+    vi.advanceTimersByTime(300);
+    if (cancel) expect(apply).not.toHaveBeenCalled();
+    else expect(apply).toHaveBeenCalledExactlyOnceWith('大量');
+  } finally {
+    pending.resolve(false);
+    await navigation;
+    removeGuard();
+    wrapper.unmount();
+  }
 });
