@@ -1762,6 +1762,12 @@ func TestInsertRespondentRejectsDuplicateAfterSnapshot(t *testing.T) {
 		_, err = respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
 		return err
 	})
+	require.Error(t, err)
+	// 新しいトランザクションで再試行すると、先に保存した回答が見つかる。
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		_, err := respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
 	require.ErrorIs(t, err, ErrDuplicatedAnswered)
 	var count int64
 	require.NoError(t, db.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)

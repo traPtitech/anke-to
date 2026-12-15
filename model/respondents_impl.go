@@ -114,15 +114,15 @@ func (*Respondent) InsertRespondent(ctx context.Context, userID string, question
 		if err != nil {
 			return 0, fmt.Errorf("failed to lock questionnaire row: %w", err)
 		}
-		// 既存のスナップショットより後にコミットされた回答も確認する。
-		result := db.Raw("SET STATEMENT innodb_snapshot_isolation = OFF FOR "+
-			"SELECT response_id FROM respondents WHERE questionnaire_id = ? AND user_traqid = ? AND deleted_at IS NULL LIMIT 1 FOR UPDATE",
-			questionnaireID, userID).Find(&Respondents{})
-		if result.Error != nil {
-			return 0, fmt.Errorf("failed to check duplicate answer: %w", result.Error)
-		}
-		if result.RowsAffected != 0 {
+		err = db.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
+			Where("questionnaire_id = ? AND user_traqid = ?", questionnaireID, userID).
+			First(&Respondents{}).Error
+		if err == nil {
 			return 0, ErrDuplicatedAnswered
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return 0, fmt.Errorf("failed to check duplicate answer: %w", err)
 		}
 	}
 
