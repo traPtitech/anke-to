@@ -13,6 +13,7 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"gopkg.in/guregu/null.v4"
+	"gopkg.in/guregu/null.v4"
 )
 
 type repoFailure struct {
@@ -328,4 +329,30 @@ func TestResponseReadsFailClosedOnCorruptedAnswers(t *testing.T) {
 			assert.Empty(t, res)
 		})
 	}
+}
+
+func TestPostQuestionnaireResponseWhileAnotherResponseIsUncommitted(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	params := newSampleQuestionnaire()
+	params.IsPublished = true
+	params.IsDuplicateAnswerAllowed = true
+	due := time.Now().Add(24 * time.Hour)
+	params.ResponseDueDateTime = &due
+	detail, err := q.PostQuestionnaire(newTestEchoContext(), params)
+	require.NoError(t, err)
+	qid := detail.QuestionnaireId
+	t.Cleanup(func() { _ = q.DeleteQuestionnaire(newTestEchoContext(), qid) })
+	answers := sampleAnswersFor(t, qid, false)
+
+	err = ITransaction.Do(ctx, nil, func(txCtx context.Context) error {
+		if _, err := IRespondent.InsertRespondent(txCtx, "parallel1", qid, null.Time{}); err != nil {
+			return err
+		}
+		c := newTestEchoContext()
+		c.SetRequest(c.Request().WithContext(ctx))
+		_, err := q.PostQuestionnaireResponse(c, qid, answers, "parallel2")
+		return err
+	})
+	require.NoError(t, err)
 }
