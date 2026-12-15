@@ -1827,3 +1827,18 @@ func TestInsertRespondentChecksCurrentSettingsAndAnswers(t *testing.T) {
 	})
 	require.ErrorIs(t, err, ErrDuplicatedAnswered)
 }
+
+func TestStandaloneInsertRespondentRollsBackCreationLock(t *testing.T) {
+	ctx := context.Background()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "登録失敗", "", null.Time{}, "private", true, false, false)
+	require.NoError(t, err)
+
+	// user_traqid は VARCHAR(32)。登録用の行を作った後の INSERT を失敗させる。
+	_, err = respondentImpl.InsertRespondent(ctx, strings.Repeat("x", 33), qid, null.Time{})
+	require.Error(t, err)
+	var count int64
+	require.NoError(t, db.Model(&respondentCreationLock{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
+	require.Zero(t, count)
+	require.NoError(t, db.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
+	require.Zero(t, count)
+}
