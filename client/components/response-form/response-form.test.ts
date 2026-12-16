@@ -9,8 +9,9 @@ import type {
   GatewayQuestionSingleChoice,
   GatewayQuestionText,
 } from '~/models/question';
-import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
+import { sampleQuestion, sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import ResponseForm from './response-form.vue';
+import { convertToBody, getResponseFormState } from './store';
 
 const { post, patch, navigate, toast } = vi.hoisted(() => ({
   post: vi.fn(),
@@ -425,4 +426,32 @@ describe('回答編集開始時の設問変更への追従', () => {
       10,
     );
   });
+});
+
+it('選択肢の変更で無効になった回答だけを編集対象から外す', () => {
+  const questionnaire = sampleQuestionnaire({
+    questions: [sampleQuestion('SingleChoice'), sampleQuestion('MultipleChoice', { question_id: 2 })],
+  });
+  const response = sampleResponse({
+    body: [
+      { question_id: 1, question_type: 'SingleChoice', answer: '大広間' },
+      { question_id: 2, question_type: 'MultipleChoice', answer: ['月', '水'] },
+    ],
+  });
+  const state = getResponseFormState(questionnaire, response);
+  expect(convertToBody(state).body).toEqual([{ question_id: 2, question_type: 'MultipleChoice', answer: ['月'] }]);
+  expect(response.body[1].answer).toEqual(['月', '水']);
+});
+
+it('下書きを連続で保存するときは直前に保存した版を使う', async () => {
+  wrapper = await mountSuspended(ResponseForm, {
+    props: { questionnaire: sampleQuestionnaire(), response: sampleResponse({ revision: 3 }) },
+    global,
+  });
+  for (const revision of [3, 4]) {
+    await wrapper.get('input').setValue('下書き' + revision);
+    await button('一時保存').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenLastCalledWith(99, expect.objectContaining({ revision, is_draft: true }), 10);
+  }
 });

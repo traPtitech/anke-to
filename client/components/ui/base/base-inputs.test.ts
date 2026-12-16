@@ -31,6 +31,21 @@ const mountWithModel = async (component: Parameters<typeof mountSuspended>[0], p
 };
 
 describe('BaseInputNumber', () => {
+  it('指定桁までの小数は保ち、余分な桁だけを切り捨てる', async () => {
+    const { wrapper, model } = await mountWithModel(BaseInputNumber, { modelValue: null, maxFractionDigits: 10 });
+    const input = wrapper.get<HTMLInputElement>('input');
+    for (const [text, expected] of [
+      ['1.13', 1.13],
+      ['0.57', 0.57],
+      ['-1.12345678909', -1.123456789],
+      ['1.2.3', null],
+    ] as const) {
+      await input.setValue(text);
+      await input.trigger('blur');
+      expect(model()).toBe(expected);
+    }
+  });
+
   it('全角の数字・小数点・負号を半角にして受け付ける', async () => {
     const { wrapper, model } = await mountWithModel(BaseInputNumber, { modelValue: null, maxFractionDigits: 2 });
     const input = wrapper.get<HTMLInputElement>('input');

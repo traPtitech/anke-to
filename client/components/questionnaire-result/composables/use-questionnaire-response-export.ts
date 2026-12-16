@@ -1,4 +1,5 @@
 import { computed, toValue } from 'vue';
+import { getResultForQuestion } from './use-questionnaire-result';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
 import { isQuestionCategory, type GatewayQuestion, type QuestionTypeIn } from '~/models/question';
@@ -91,47 +92,6 @@ const toMarkdownTable = (headers: string[], rows: string[][]): string => {
   return [headerRow, separatorRow, ...dataRows].join('\n');
 };
 
-const buildQuestionAnswerEntries = (
-  question: GatewayQuestion,
-  responses: GatewayResponse[],
-): { answer: string; respondent: string }[] => {
-  const questionId = question.question_id;
-  if (questionId === undefined) {
-    return [];
-  }
-
-  const entries: { answer: string; respondent: string }[] = [];
-
-  responses
-    .filter((response) => !response.is_draft)
-    .forEach((response) => {
-      const answerMap = buildAnswerMap(response);
-      const rawAnswer = answerMap.get(questionId);
-      if (rawAnswer === undefined) {
-        return;
-      }
-
-      const respondent = String(response.respondent ?? '');
-
-      if (Array.isArray(rawAnswer)) {
-        rawAnswer.forEach((value) => {
-          entries.push({
-            answer: normalizeAnswer(value),
-            respondent,
-          });
-        });
-        return;
-      }
-
-      entries.push({
-        answer: normalizeAnswer(rawAnswer),
-        respondent,
-      });
-    });
-
-  return entries;
-};
-
 const formatRate = (count: number, total: number): string => {
   if (total <= 0) {
     return '0.00%';
@@ -160,23 +120,8 @@ const buildAnswerMap = (response: GatewayResponse): Map<number, unknown> => {
   return new Map(response.body.map((answer) => [answer.question_id, answer.answer]));
 };
 
-const getAnswerList = (question: GatewayQuestion, responses: GatewayResponse[]): unknown[] => {
-  const questionId = question.question_id;
-  if (questionId === undefined) {
-    return [];
-  }
-
-  return responses
-    .filter((response) => !response.is_draft)
-    .map((response) => {
-      const answerMap = buildAnswerMap(response);
-      return answerMap.get(questionId);
-    })
-    .filter((answer) => answer !== undefined);
-};
-
 const getSummaryQuestionItem = (question: GatewayQuestion, responses: GatewayResponse[]): SummaryQuestionItem => {
-  const answers = getAnswerList(question, responses);
+  const answers = getResultForQuestion(question, responses).responses.map((r) => r.answer);
 
   if (isQuestionCategory(question, 'choice')) {
     const optionCounts = new Map<string, number>();
@@ -257,21 +202,19 @@ const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gatew
   const lines: string[] = [`# ${questionnaire.title} 集計結果`];
 
   questionnaire.questions.forEach((question) => {
-    const entries = buildQuestionAnswerEntries(question, responses);
-    // 未回答の任意設問があるとき、回答率の分母を全提出者にすると画面上の集計 (回答した人だけ) とずれる
-    const questionResponseCount = getAnswerList(question, responses).length;
+    const { responses: answered } = getResultForQuestion(question, responses);
     const isTextQuestion = isQuestionCategory(question, 'text');
     const answerMap = new Map<string, { count: number; respondents: string[] }>();
 
-    entries.forEach((entry) => {
-      const current = answerMap.get(entry.answer) ?? {
-        count: 0,
-        respondents: [],
-      };
-      current.count += 1;
-      current.respondents.push(entry.respondent);
-      answerMap.set(entry.answer, current);
-    });
+    for (const { answer, respondent } of answered) {
+      for (const value of Array.isArray(answer) ? answer : [answer]) {
+        const key = normalizeAnswer(value);
+        const current = answerMap.get(key) ?? { count: 0, respondents: [] };
+        current.count += 1;
+        current.respondents.push(respondent);
+        answerMap.set(key, current);
+      }
+    }
 
     const sortedRows = [...answerMap.entries()]
       .sort((a, b) => {
@@ -289,12 +232,7 @@ const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gatew
           return base;
         }
 
-        return [
-          answer,
-          String(value.count),
-          formatRate(value.count, questionResponseCount),
-          value.respondents.join(', '),
-        ];
+        return [answer, String(value.count), formatRate(value.count, answered.length), value.respondents.join(', ')];
       });
 
     const headers = isTextQuestion

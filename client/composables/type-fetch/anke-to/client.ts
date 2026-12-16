@@ -295,6 +295,7 @@ export const patchResponse = async (responseID: number, data: PatchResponseBody,
     body: data,
   });
 
+  if (res.response.status === 409) return 'conflict';
   if (!res.response.ok) {
     throw new Error('Failed to patch response');
   }
@@ -305,6 +306,7 @@ export const patchResponse = async (responseID: number, data: PatchResponseBody,
     tasks.push(invalidateQuestionnaireRelatedCaches(questionnaireID));
   }
   await Promise.all(tasks);
+  return 'saved';
 };
 
 export const deleteResponse = async (responseID: number, questionnaireId?: number) => {

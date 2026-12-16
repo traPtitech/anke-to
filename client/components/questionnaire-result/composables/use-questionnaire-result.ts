@@ -35,7 +35,7 @@ const collectResponses = <A>(
     return answer === undefined ? [] : [{ response_id: r.response_id, answer, respondent: r.respondent ?? '' }];
   });
 
-const getResultForQuestion = (question: GatewayQuestion, responses: GatewayResponse[]): QuestionResult => {
+export const getResultForQuestion = (question: GatewayQuestion, responses: GatewayResponse[]): QuestionResult => {
   switch (question.question_type) {
     case 'Text':
       return {

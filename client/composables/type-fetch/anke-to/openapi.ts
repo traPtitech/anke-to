@@ -483,6 +483,8 @@ export interface components {
       body: components['schemas']['NewResponseBody'][];
     };
     Response: components['schemas']['QuestionnaireID'] & {
+      /** @description 回答の個別取得時に返す版番号 */
+      revision?: number;
       /** @example 1 */
       response_id: number;
       /** @description 回答者のtraQ ID。匿名回答の場合は返しません。 */
@@ -504,6 +506,8 @@ export interface components {
       body: components['schemas']['ResponseBody'][];
     };
     EditResponse: {
+      /** @description 編集開始時の版番号。指定すると競合時に更新を拒否します */
+      revision?: number;
       /** @example 1 */
       response_id?: number;
     } & components['schemas']['NewResponse'];
@@ -1369,6 +1373,13 @@ export interface operations {
       };
       /** @description 回答期限が過ぎたため回答できません */
       405: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description 編集開始後に回答が更新されました */
+      409: {
         headers: {
           [name: string]: unknown;
         };

@@ -73,4 +73,5 @@ export default defineNuxtConfig({
       ],
     },
   },
+  piniaPluginPersistedstate: { storage: 'sessionStorage' },
 });
