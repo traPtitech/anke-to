@@ -10,6 +10,7 @@ spec/
 .agents/
 .claude/
 .mise/
+.opencode/
 .env
 coverage/
 *.out

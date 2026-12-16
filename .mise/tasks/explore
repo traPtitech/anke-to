@@ -1,3 +1,4 @@
 #!/usr/bin/env bash
-#MISE description="探索の観点を選び、同じ実アプリで Playwright を繰り返し実行する"
+#MISE description="実画面を観察して次の操作を選ぶ。explore help で操作の一覧を表示"
+#MISE quiet=true
 exec node e2e/exploration/cli.mjs "$@"

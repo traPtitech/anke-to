@@ -93,13 +93,13 @@ export const startE2EStack = async () => {
 `;
 
 const setupStubTree = async () => {
-  const { mkdtemp, mkdir, copyFile, writeFile } = await import('node:fs/promises');
+  const { mkdtemp, mkdir, cp, writeFile } = await import('node:fs/promises');
   const os = await import('node:os');
   const root = await mkdtemp(path.join(os.tmpdir(), 'explore-session-'));
   execFileSync('git', ['init', '-q'], { cwd: root });
-  await mkdir(path.join(root, 'e2e/exploration'), { recursive: true });
   await mkdir(path.join(root, 'e2e/harness'), { recursive: true });
-  await copyFile(new URL('./session.mjs', import.meta.url), path.join(root, 'e2e/exploration/session.mjs'));
+  await cp(path.join(e2eRoot, 'exploration'), path.join(root, 'e2e/exploration'), { recursive: true });
+  await cp(path.join(e2eRoot, 'fixtures/users.ts'), path.join(root, 'e2e/fixtures/users.ts'));
   await writeFile(path.join(root, 'e2e/harness/start-stack.mjs'), STUB_STACK);
   return root;
 };

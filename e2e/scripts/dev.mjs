@@ -1,6 +1,6 @@
-import { request } from '@playwright/test';
 import { backendTelemetryEnv, startE2EStack } from '../harness/start-stack.mjs';
-import { SCENARIO_USERS, seedScenarios } from '../fixtures/scenarios.ts';
+import { seedLocalApp } from '../fixtures/scenarios.ts';
+import { SCENARIO_USERS } from '../fixtures/users.ts';
 
 const DEFAULT_USER = 'cp20';
 const port = Number(process.env.E2E_DEV_PORT || 4173);
@@ -15,15 +15,7 @@ process.on('SIGINT', () => void shutdown(130));
 process.on('SIGTERM', () => void shutdown(143));
 
 try {
-  const contexts = new Map();
-  const apiFor = async (user) => {
-    if (!contexts.has(user)) {
-      contexts.set(user, await request.newContext({ baseURL: stack.baseUrl, extraHTTPHeaders: { 'X-Forwarded-User': user } }));
-    }
-    return contexts.get(user);
-  };
-  const scenarios = await seedScenarios(apiFor);
-  await Promise.all([...contexts.values()].map((c) => c.dispose()));
+  const scenarios = await seedLocalApp(stack.baseUrl);
 
   console.log(`
 [e2e:dev] ${stack.baseUrl} (利用者: ${DEFAULT_USER})

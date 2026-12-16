@@ -2,4 +2,7 @@
 #MISE description="偽 traQ つきのフルスタックで Playwright の E2E を実行する (引数は e2e/ の test に渡す)"
 #MISE depends=["install:client", "install:e2e"]
 set -euo pipefail
+if (( $# == 0 )); then
+  node e2e/exploration/browser.test.mjs --browser
+fi
 pnpm --dir e2e test "$@"

@@ -38,9 +38,9 @@ export type CreatedQuestionnaire = Omit<Schemas['QuestionnaireDetail'], 'questio
 export type ResponseBodyPayload = Schemas['NewResponseBody'];
 export type CreatedResponse = Schemas['Response'];
 
-export const createUserApiContext = async (username: string): Promise<APIRequestContext> => {
+export const createUserApiContext = async (username: string, baseURL = getBaseUrl()): Promise<APIRequestContext> => {
   return playwrightRequest.newContext({
-    baseURL: getBaseUrl(),
+    baseURL,
     extraHTTPHeaders: {
       'X-Forwarded-User': username,
     },

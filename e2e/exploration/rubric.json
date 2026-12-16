@@ -2,89 +2,55 @@
   {
     "id": "visibility",
     "paths": ["domain/policy", "controller/middleware", "main.go", "client/models/questionnaire", "client/components/questionnaire-detail/"],
-    "spec": "respondent-visibility.spec.ts",
     "risk": "high",
-    "invariant": "回答者限定の結果は、管理者か提出済みの回答が残っている本人だけが取得できる。",
-    "variants": [
-      "未回答の共同管理者を管理者から外す。本人の一覧から開き直し、結果リンクと結果 API の両方で閲覧できなくなるか調べる。",
-      "提出済みの回答と下書きを1件ずつ作る。提出分だけを消して再読込し、下書きの編集可否と結果の閲覧可否を分けて調べる。"
-    ]
+    "invariant": "回答者限定の結果は、管理者か提出済みの回答が残っている本人だけが取得できる。"
+  },
+  {
+    "id": "targeting",
+    "paths": ["spec/domain.qnt", "domain/policy", "controller/remind_status", "controller/response", "client/components/questionnaire-detail/"],
+    "risk": "medium",
+    "invariant": "対象者の指定はリマインドの初期設定に使われる。対象者かどうかだけで、公開中のアンケートに回答できる人は変わらない。"
   },
   {
     "id": "retry",
     "paths": ["controller/idempotency", "model/idempotency", "client/composables/use-idempotency", "client/composables/type-fetch/", "client/components/questionnaire-form/new-"],
-    "spec": "publish-once.spec.ts",
     "risk": "high",
-    "invariant": "保存後に応答が届かず同じ内容を再送しても、保存件数と公開通知は増えない。",
-    "variants": [
-      "公開後の応答だけを2回続けて失わせ、同じ画面から3回目の送信で成功させる。公開 ID と偽 traQ の通知を数える。",
-      "重複回答可能なアンケートで再送後に別の回答を意図して追加する。再送と新規操作で件数の増え方を比較する。"
-    ]
+    "invariant": "保存後に応答が届かず同じ内容を再送しても、保存件数と公開通知は増えない。"
   },
   {
     "id": "anonymous",
     "paths": ["controller/adapter", "model/respondent", "client/components/questionnaire-result/", "client/components/response-detail/"],
-    "spec": "cuj-04-duplicate-anonymous-results-export.spec.ts",
     "risk": "high",
-    "invariant": "匿名の集計とエクスポートには回答者の識別子が含まれず、提出した内容と件数は保たれる。",
-    "variants": [
-      "同じ管理者で記名結果の直後に匿名結果を開き、プレビューと実際に保存した CSV を比較する。",
-      "回答本文にカンマ、改行、引用符を含める。複数回答を集計し、JSON と画面で回答者名の有無と値を照合する。"
-    ]
+    "invariant": "匿名の集計とエクスポートには回答者の識別子が含まれず、提出した内容と件数は保たれる。"
   },
   {
     "id": "draft",
     "paths": ["controller/response", "usecase/answer", "client/components/response-form/", "client/components/ui/question-element/", "client/pages/responses/"],
-    "spec": "cuj-03-response-lifecycle.spec.ts",
     "risk": "high",
-    "invariant": "下書きの再開で回答が別の設問に移らず、提出後に古い画面から下書きに戻せない。",
-    "variants": [
-      "同じ下書きを2タブで開き、片方で提出してからもう片方で下書き保存する。再取得して提出状態と内容を確かめる。",
-      "同じ見出しの設問を2つ作り、一方だけに回答を保存する。設問の表示順を変えて下書きを再開し、ID ごとの値を比べる。"
-    ]
+    "invariant": "下書きの再開で回答が別の設問に移らず、提出後に古い画面から下書きに戻せない。"
   },
   {
     "id": "deadline",
     "paths": ["controller/reminder", "model/reminder", "client/composables/use-response-deadline", "client/components/questionnaire-detail/questionnaire-actions"],
-    "spec": "cuj-06-close-delete-remind.spec.ts",
     "risk": "high",
-    "invariant": "締切後の書き込みは保存されず、受付再開後は新しい期限と本人の通知設定が反映される。",
-    "variants": [
-      "回答編集中に別の管理者画面から締め切る。送信エラー後の入力と再取得した回答を比較する。",
-      "通知を無効にしてから締め切り、期限を延長して再公開する。本人と別の対象者の設定を取り直す。"
-    ]
+    "invariant": "締切後の書き込みは保存されず、受付再開後は新しい期限と本人の通知設定が反映される。"
   },
   {
     "id": "questions",
     "paths": ["controller/question", "domain/question", "usecase/question", "model/question", "model/validation", "client/components/questionnaire-form/", "client/models/question", "docs/swagger/"],
-    "spec": "cuj-02-draft-edit-duplicate.spec.ts",
     "risk": "high",
-    "invariant": "設問を複製しても元の制約や選択肢は変わらず、保存した設定と回答時の検証が一致する。",
-    "variants": [
-      "複製した設問だけ選択肢を並べ替え、2回保存して再読込する。作成画面と回答画面の順序を照合する。",
-      "長文の上限を設定して複製し、片方だけ上限を変更する。改行と絵文字を含む境界値を回答画面と API に与える。"
-    ]
+    "invariant": "設問を複製しても元の制約や選択肢は変わらず、保存した設定と回答時の検証が一致する。"
   },
   {
     "id": "explorer",
     "paths": ["client/components/explorer/", "client/composables/explorer/", "client/pages/explorer", "model/questionnaires", "questionnaire_list", "usecase/search"],
-    "spec": "cuj-07-explorer-discovery-redirects.spec.ts",
     "risk": "medium",
-    "invariant": "一覧、件数、URL は最後に確定した絞り込み条件を反映し、他人の未公開アンケートを含まない。",
-    "variants": [
-      "前の検索だけ応答を遅らせ、2ページ目で検索語を置き換える。表示後に同じ URL を開き直して比較する。",
-      "自分と別の管理者が同じ名前の下書きを作る。管理中と全件を切り替え、通常取得と countOnly の総数を比べる。"
-    ]
+    "invariant": "一覧、件数、URL は最後に確定した絞り込み条件を反映し、他人の未公開アンケートを含まない。"
   },
   {
     "id": "focus",
     "paths": ["client/components/ui/base/", "client/assets/style/", "client/components/questionnaire-form/user-specifier"],
-    "spec": "cuj-01-create-questionnaire.spec.ts",
     "risk": "medium",
-    "invariant": "候補の選択やキャンセルで別の入力欄の値が変わらず、次の操作対象にキーボードで到達できる。",
-    "variants": [
-      "候補を絞り込んで全選択し、閉じて別の欄を開く。Tab と Shift+Tab で移動して選択値とフォーカスを確認する。",
-      "狭い画面でカレンダーを開いたまま縦横を切り替える。Escape の前後でフォーカス、スクロール位置、保存値を確認する。"
-    ]
+    "invariant": "候補の選択やキャンセルで別の入力欄の値が変わらず、次の操作対象にキーボードで到達できる。"
   }
 ]

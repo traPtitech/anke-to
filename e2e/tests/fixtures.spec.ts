@@ -1,7 +1,6 @@
 import { test, expect, type UserSession } from '../fixtures/test';
-import { seedScenarios, type ScenarioKey, type SeededQuestionnaire } from '../fixtures/scenarios';
-import { createUserApiContext, uniqueTag, type CreatedResponse } from '../helpers/api';
-import type { APIRequestContext } from '@playwright/test';
+import { seedLocalApp, type ScenarioKey, type SeededQuestionnaire } from '../fixtures/scenarios';
+import { getBaseUrl, uniqueTag, type CreatedResponse } from '../helpers/api';
 
 test.describe('開発用の初期データが利用者の役割に応じて表示される', () => {
   // 初期データを1度だけ投入するため、同じワーカーで順に実行する
@@ -13,12 +12,7 @@ test.describe('開発用の初期データが利用者の役割に応じて表�
   test.beforeAll(async ({}, testInfo) => {
     testInfo.setTimeout(60_000);
     suffix = uniqueTag('seed');
-    const contexts = new Map<string, APIRequestContext>();
-    scenarios = await seedScenarios(async (user) => {
-      if (!contexts.has(user)) contexts.set(user, await createUserApiContext(user));
-      return contexts.get(user)!;
-    }, { suffix });
-    await Promise.all([...contexts.values()].map((c) => c.dispose()));
+    scenarios = await seedLocalApp(getBaseUrl(), suffix);
   });
 
   const titlesInTab = async ({ page }: UserSession, tab: string) => {

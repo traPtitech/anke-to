@@ -5,6 +5,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { startE2EStack } from '../harness/start-stack.mjs';
+import { chooseFocus } from './cli.mjs';
+import { serveWalk, sendAction } from './control.mjs';
+import { createWalk } from './walk.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const e2eRoot = path.resolve(__dirname, '..');
@@ -248,15 +251,27 @@ const cmdStart = async (args) => {
   }
   fs.rmSync(lastBuild, { force: true });
 
-  let stack;
+  let stack, control;
   try {
     stack = await startE2EStack({ profile: 'exploration' });
+    const { baseUrl, fakeTraqUrl } = stack;
+    control = await serveWalk(createWalk({
+      dir: workDir,
+      chooseFocus,
+      seed: async () => (await import('../fixtures/scenarios.ts')).seedLocalApp(baseUrl),
+      openBrowser: async (dir) => (await import('./browser.mjs')).openBrowser({ baseUrl, fakeTraqUrl, dir }),
+    }));
   } catch (err) {
+    await stack?.stop();
     fail(`起動に失敗: ${err.message}`);
   }
 
   const shutdown = async () => {
-    await stack.stop();
+    try {
+      await control.close();
+    } finally {
+      await stack.stop();
+    }
     process.exit(0);
   };
   for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.once(sig, shutdown);
@@ -272,9 +287,10 @@ const cmdStart = async (args) => {
     baseUrl: stack.baseUrl,
     backendUrl: stack.backendUrl,
     fakeTraqUrl: stack.fakeTraqUrl,
+    socket: control.file,
     sources,
   });
-  log(`ready: ${stack.baseUrl} (pid ${process.pid})。run <spec> で実行、Ctrl+C か stop で停止`);
+  log(`ready: ${stack.baseUrl} (pid ${process.pid})。mise run explore open で探索、Ctrl+C か stop で停止`);
 };
 
 const requireReady = () => {
@@ -394,11 +410,26 @@ const cmdStop = async () => {
   log('停止しました');
 };
 
+async function interact(argv) {
+  const state = requireReady();
+  if (!state.socket) fail('古いセッションです。stop して start し直してください', 3);
+  if (!['finish', 'note', 'status'].includes(argv[0])) {
+    const stale = findStaleSources(state.sources);
+    if (stale.backend.length || stale.client.length) {
+      fail(`ビルドが古い (${describeStale(stale)})。stop して start し直してください`, 3);
+    }
+  }
+  try {
+    console.log(await sendAction(state.socket, argv));
+  } catch (error) {
+    fail(error.message);
+  }
+}
+
 const commands = { start: cmdStart, doctor: cmdDoctor, run: cmdRun, new: cmdNew, promote: cmdPromote, stop: cmdStop };
 
 if (import.meta.main) {
   const [cmd, ...args] = process.argv.slice(2);
-  const fn = commands[cmd];
-  if (!fn) fail(`使い方: session.mjs <${Object.keys(commands).join('|')}> ...`, 2);
-  await fn(args);
+  if (Object.hasOwn(commands, cmd)) await commands[cmd](args);
+  else await interact([cmd, ...args]);
 }

@@ -3,19 +3,13 @@ import {
   DESIGN_GROUP_ID,
   SYSAD_GROUP_ID,
   createQuestionnaireViaApi,
+  createUserApiContext,
   futureIso,
   postResponseViaApi,
   type NewQuestionnairePayload,
 } from '../helpers/api.ts';
 import { answers, question, type AnswerValue } from '../helpers/builders.ts';
-
-/**
- * 開発環境の初期データと tests/fixtures.spec.ts が共有する、役割と状態の異なるアンケート群。
- * cp20 (開発環境の既定の利用者) から見ると、未回答・回答済み・匿名回答・管理 (締切済み・下書き)・締切間近がそろう。
- * SysAd グループは alice (グループ管理者) と bob、Design グループは carol。
- */
-export const SCENARIO_USERS = ['alice', 'bob', 'carol', 'dave', 'cp20'] as const;
-export type ScenarioUser = (typeof SCENARIO_USERS)[number];
+import { SCENARIO_USERS, type ScenarioUser } from './users.ts';
 
 export type SeededQuestionnaire = { id: number; title: string };
 export type ScenarioKey =
@@ -28,7 +22,22 @@ export type ScenarioKey =
 
 type ResponsePlan = { by: ScenarioUser; draft?: boolean; values: Record<string, AnswerValue> };
 
-export const seedScenarios = async (
+export async function seedLocalApp(baseURL: string, suffix = '') {
+  const contexts = new Map<ScenarioUser, APIRequestContext>();
+  try {
+    return await seedScenarios(async (user) => {
+      const existing = contexts.get(user);
+      if (existing) return existing;
+      const api = await createUserApiContext(user, baseURL);
+      contexts.set(user, api);
+      return api;
+    }, { suffix });
+  } finally {
+    await Promise.all([...contexts.values()].map((api) => api.dispose()));
+  }
+}
+
+const seedScenarios = async (
   apiFor: (user: ScenarioUser) => Promise<APIRequestContext>,
   { suffix = '' }: { suffix?: string } = {},
 ): Promise<Record<ScenarioKey, SeededQuestionnaire>> => {
