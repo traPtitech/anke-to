@@ -47,6 +47,6 @@ func TestWebhookPostMessage(t *testing.T) {
 		returnCode.Store(http.StatusBadGateway)
 		err := w.PostMessage("hello")
 		require.Error(t, err)
-		assert.Contains(t, err.Error(), "502")
+		assert.EqualError(t, err, "webhook request failed with status 502")
 	})
 }
