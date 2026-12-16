@@ -106,10 +106,9 @@ export const startProxyServer = async ({
 
     const switchUser = parsedUrl.pathname.match(/^\/_e2e\/as\/([^/]+)$/);
     if (switchUser) {
-      const next = parsedUrl.searchParams.get('next') ?? '/';
       res.writeHead(302, {
         'Set-Cookie': `e2e_user=${switchUser[1]}; Path=/; SameSite=Lax`,
-        Location: next.startsWith('/') && !next.startsWith('//') ? next : '/',
+        Location: '/',
       });
       res.end();
       return;
@@ -118,9 +117,7 @@ export const startProxyServer = async ({
     const isApi = parsedUrl.pathname === '/api' || parsedUrl.pathname.startsWith('/api/');
     const isPageLoad = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html');
     if (defaultUser && !isApi && isPageLoad && !resolveUser(req)) {
-      res.writeHead(302, { Location: `/_e2e/as/${defaultUser}?next=${encodeURIComponent(reqUrl)}` });
-      res.end();
-      return;
+      res.setHeader('Set-Cookie', `e2e_user=${encodeURIComponent(defaultUser)}; Path=/; SameSite=Lax`);
     }
 
     if (isApi) {
