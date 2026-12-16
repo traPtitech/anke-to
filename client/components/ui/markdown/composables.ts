@@ -3,6 +3,34 @@ import { useChannels, useGroups, useMe, useStamps, useUsers } from '~/composable
 import { areLazyModulesReadyFor, loadLazyModulesFor, trackLazyModules } from './lazy-modules';
 
 type MarkdownIt = InstanceType<typeof TraQMarkdownIt>;
+type MarkdownItModule = typeof import('@traptitech/traq-markdown-it');
+
+let markdownItModulePromise: Promise<MarkdownItModule> | undefined;
+const loadedMarkdownItModule = shallowRef<MarkdownItModule>();
+
+const loadMarkdownItModule = () => {
+  if (!markdownItModulePromise) {
+    markdownItModulePromise = import('@traptitech/traq-markdown-it')
+      .then((module) => {
+        loadedMarkdownItModule.value = module;
+        return module;
+      })
+      .catch((error: unknown) => {
+        markdownItModulePromise = undefined;
+        throw error;
+      });
+  }
+  return markdownItModulePromise;
+};
+
+/**
+ * 描画を待たせずに Markdown の本体だけ先に読み込む。
+ * 本文が届く前に読み込み終わっていれば、最初の描画から HTML を出す。
+ * 読み込みに失敗した場合は initialize が再試行する。
+ */
+export const preloadMarkdownIt = () => {
+  void loadMarkdownItModule().catch(() => {});
+};
 
 // traq-markdown-it の stamp.ts と同じ記法 (:name: / :@user: / :name.effect:)
 const stampPattern = /:(?:[a-zA-Z0-9+_-]{1,32}|@(?:Webhook#)?[a-zA-Z0-9_-]+|\w+\([^:<>"'=+!?]+\))(?:\.[\w+-.]+)?:/;
@@ -84,15 +112,25 @@ const createMarkdownRenderer = () => {
   const markdownIt = shallowRef<MarkdownIt>();
   let markdownItPromise: Promise<void> | undefined;
 
-  const loadMarkdownIt = () =>
-    (markdownItPromise ??= import('@traptitech/traq-markdown-it')
-      .then(({ traQMarkdownIt }) => {
-        markdownIt.value = new traQMarkdownIt(store, undefined, 'https://q.trap.jp');
+  const getMarkdownIt = () => {
+    const module = loadedMarkdownItModule.value;
+    if (!markdownIt.value && module) {
+      markdownIt.value = new module.traQMarkdownIt(store, undefined, 'https://q.trap.jp');
+    }
+    return markdownIt.value;
+  };
+
+  const loadMarkdownIt = () => {
+    if (getMarkdownIt()) return Promise.resolve();
+    return (markdownItPromise ??= loadMarkdownItModule()
+      .then(() => {
+        getMarkdownIt();
       })
       .catch((error: unknown) => {
         markdownItPromise = undefined;
         throw error;
       }));
+  };
 
   // traQ のユーザー・スタンプ一覧は本番では数 MB になるため、本文が参照するときだけ取得する
   const resources = {
@@ -123,7 +161,7 @@ const createMarkdownRenderer = () => {
   };
 
   const isReadyFor = (content: string) =>
-    markdownIt.value !== undefined &&
+    getMarkdownIt() !== undefined &&
     requiredResources(content).every((name) => resources[name].data.value != null) &&
     areLazyModulesReadyFor(content);
 
@@ -148,7 +186,7 @@ const createMarkdownRenderer = () => {
   const renderToHtml = (content: string) => {
     // 遅延モジュールの読み込み後に再描画させる
     trackLazyModules();
-    return markdownIt.value?.render(content).renderedText ?? '';
+    return getMarkdownIt()?.render(content).renderedText ?? '';
   };
 
   return {

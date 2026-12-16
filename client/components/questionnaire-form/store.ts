@@ -115,7 +115,17 @@ export const useStoreNewQuestionnaireForm = defineStore(
     };
   },
   // cleanSnapshot まで永続化すると Cookie 4KiB 上限を超えやすくなるため、復元に必要な項目だけを保存する
-  { persist: { pick: ['state', 'hasAutoPopulatedAdmin'] } },
+  {
+    persist: {
+      pick: ['state', 'hasAutoPopulatedAdmin'],
+      beforeHydrate({ store }) {
+        const legacy = useCookie<string | null>(store.$id, { decode: decodeURIComponent });
+        if (!legacy.value) return;
+        if (sessionStorage.getItem(store.$id) === null) sessionStorage.setItem(store.$id, legacy.value);
+        legacy.value = null;
+      },
+    },
+  },
 );
 
 export const addQuestion = (state: QuestionnaireFormSettings, type: QuestionType, index?: number): number => {

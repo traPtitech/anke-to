@@ -41,7 +41,10 @@ const isSubmitting = computed(() => saveLoading.value || sendLoading.value);
 onBeforeRouteLeave((_to, _from, next) => {
   if (isDirty.value) {
     const shouldLeave = confirm('保存していない変更は破棄されます。ページを離れますか？');
-    if (!shouldLeave) return;
+    if (!shouldLeave) {
+      next(false);
+      return;
+    }
   }
   next();
 });

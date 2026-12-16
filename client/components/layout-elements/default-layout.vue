@@ -40,6 +40,7 @@ const applySearchToQuery = (value: string) => {
       [explorerQueryKeys.search]: normalized || undefined,
       [explorerQueryKeys.page]: undefined,
     },
+    options: { scrollToTop: true },
   });
 };
 
@@ -61,12 +62,16 @@ const headerSearchText = useExplorerSearch(applySearchToQuery);
   display: flex;
   flex-direction: column;
   height: 100vh;
+  height: 100dvh;
 }
 
 main {
   flex: 1;
   padding: 28px 24px;
   overflow-y: auto;
+  /* ダイアログを開いてスクロールを止めたときや、ページ内容の高さが変わったときに
+     スクロールバーの有無で本文の幅が変わらないようにする */
+  scrollbar-gutter: stable;
 }
 
 main.main-explorer {

@@ -1,8 +1,7 @@
 // @vitest-environment nuxt
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
-import type { DOMWrapper } from '@vue/test-utils';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { reactive } from 'vue';
 import ExplorerAdvancedFilterGrid from './explorer-advanced-filter-grid.vue';
 import ExplorerFilterPanel from './explorer-filter-panel.vue';
@@ -15,10 +14,71 @@ enableAutoUnmount(afterEach);
 beforeEach(() => {
   route.query = {};
   vi.spyOn(useRouter(), 'replace').mockImplementation(async (to) => {
-    if (typeof to === 'object' && to.query) route.query = to.query as Record<string, string>;
+    if (typeof to === 'object' && to.query) {
+      route.query = {};
+      for (const [key, value] of Object.entries(to.query)) {
+        if (typeof value === 'string') route.query[key] = value;
+      }
+    }
   });
 });
 afterEach(() => vi.restoreAllMocks());
+
+class TestAnimation extends EventTarget implements Animation {
+  currentTime: CSSNumberish | null = null;
+  effect: AnimationEffect | null = null;
+  readonly finished: Promise<Animation> = Promise.resolve(this);
+  id = '';
+  oncancel: ((this: Animation, ev: AnimationPlaybackEvent) => unknown) | null = null;
+  onfinish: ((this: Animation, ev: AnimationPlaybackEvent) => unknown) | null = null;
+  onremove: ((this: Animation, ev: AnimationPlaybackEvent) => unknown) | null = null;
+  readonly pending = false;
+  readonly playState: AnimationPlayState = 'idle';
+  playbackRate = 1;
+  readonly ready: Promise<Animation> = Promise.resolve(this);
+  readonly replaceState: AnimationReplaceState = 'removed';
+  startTime: CSSNumberish | null = null;
+  timeline: AnimationTimeline | null = null;
+  readonly cancel = vi.fn(() => {
+    this.dispatchEvent(new Event('cancel'));
+  });
+
+  constructor(readonly keyframes: Keyframe[]) {
+    super();
+  }
+
+  commitStyles() {}
+  finish() {}
+  pause() {}
+  persist() {}
+  play() {}
+  reverse() {}
+  updatePlaybackRate() {}
+}
+
+const mockAnimations = () => {
+  const animations: TestAnimation[] = [];
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+  const animate: HTMLElement['animate'] = (keyframes) => {
+    const animation = new TestAnimation(Array.isArray(keyframes) ? keyframes : []);
+    animations.push(animation);
+    return animation;
+  };
+  HTMLElement.prototype.animate = animate;
+  onTestFinished(() => {
+    if (original) Object.defineProperty(HTMLElement.prototype, 'animate', original);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+  });
+  return animations;
+};
+
+const queryList = (matches: boolean): MediaQueryList => {
+  const list = window.matchMedia('(prefers-reduced-motion: reduce)');
+  Object.defineProperty(list, 'matches', { value: matches });
+  return list;
+};
+
+const rect = (height: number): DOMRect => new DOMRect(0, 0, 0, height);
 
 const mountPanel = (props = {}, stubs = {}) =>
   mountSuspended(ExplorerFilterPanel, {
@@ -28,9 +88,9 @@ const mountPanel = (props = {}, stubs = {}) =>
 type Panel = Awaited<ReturnType<typeof mountPanel>>;
 
 const button = (view: Panel, text: string) => {
-  const found = view.findAll('button').find((b) => b.text() === text);
+  const found = view.findAll<HTMLButtonElement>('button').find((b) => b.text() === text);
   if (!found) throw new Error(`button not found: ${text}`);
-  return found as DOMWrapper<HTMLButtonElement>;
+  return found;
 };
 const toggle = async (view: Panel) => {
   await view.get('.advanced-filter-toggle').trigger('click');
@@ -84,44 +144,50 @@ it('「期限内のみ」は他の条件を保ったまま付け外しする', a
 });
 
 it('開閉アニメーション中に閉じ直しても途中の状態から続け、完了後に入力欄を取り除く', async () => {
-  const animations: (EventTarget & { cancel: () => void; keyframes: Keyframe[] })[] = [];
-  const animate = vi.fn((keyframes: Keyframe[]) => {
-    const animation = Object.assign(new EventTarget(), {
-      keyframes,
-      cancel: vi.fn(() => animation.dispatchEvent(new Event('cancel'))),
-    });
-    animations.push(animation);
-    return animation as unknown as Animation;
-  });
-  const original = HTMLElement.prototype.animate;
-  HTMLElement.prototype.animate = animate as unknown as typeof original;
-  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList);
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 200 } as DOMRect);
-  try {
-    const view = await mountPanel({}, { transition: false });
-    await toggle(view);
-    const panel = () => view.find<HTMLElement>('.advanced-filter-panel');
-    expect(animations[0].keyframes.map((frame) => frame.height)).toEqual(['0px', '200px']);
-    expect(panel().element.style.overflow).toBe('hidden');
+  const animations = mockAnimations();
+  vi.spyOn(window, 'matchMedia').mockReturnValue(queryList(false));
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(rect(200));
+  const view = await mountPanel({}, { transition: false });
+  await toggle(view);
+  const panel = () => view.find<HTMLElement>('.advanced-filter-panel');
+  expect(animations[0].keyframes.map((frame) => frame.height)).toEqual(['0px', '200px']);
+  expect(panel().element.style.overflow).toBe('hidden');
 
-    await toggle(view);
-    expect(animations[0].cancel).toHaveBeenCalled();
-    expect(animations[1].keyframes.at(-1)).toMatchObject({ height: '0px', opacity: 0 });
-    expect(panel().exists()).toBe(true);
-    animations[1].dispatchEvent(new Event('finish'));
-    await flushPromises();
-    expect(panel().exists()).toBe(false);
+  await toggle(view);
+  expect(animations[0].cancel).toHaveBeenCalled();
+  expect(animations[1].keyframes.at(-1)).toMatchObject({ height: '0px', opacity: 0 });
+  expect(panel().exists()).toBe(true);
+  animations[1].dispatchEvent(new Event('finish'));
+  await flushPromises();
+  expect(panel().exists()).toBe(false);
 
-    await toggle(view);
-    animations[2].dispatchEvent(new Event('finish'));
-    expect(panel().element.style.overflow).toBe('');
-  } finally {
-    HTMLElement.prototype.animate = original;
-  }
+  await toggle(view);
+  animations[2].dispatchEvent(new Event('finish'));
+  expect(panel().element.style.overflow).toBe('');
+});
+
+it('展開後に画面幅が変わって高さが変わっても、今の高さから閉じる', async () => {
+  const animations = mockAnimations();
+  vi.spyOn(window, 'matchMedia').mockReturnValue(queryList(false));
+  let height = 200;
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(() => rect(height));
+  const view = await mountPanel({}, { transition: false });
+  await toggle(view);
+  expect(animations[0].keyframes.map((frame) => frame.height)).toEqual(['0px', '200px']);
+  animations[0].dispatchEvent(new Event('finish'));
+  await flushPromises();
+
+  // 一覧幅のリサイズでフィルターパネルの自然な高さが 200px → 340px に変わった
+  height = 340;
+  await toggle(view);
+  expect(animations[1].keyframes.map((frame) => frame.height)).toEqual(['340px', '0px']);
+  animations[1].dispatchEvent(new Event('finish'));
+  await flushPromises();
+  expect(view.find('.advanced-filter-panel').exists()).toBe(false);
 });
 
 it('視差効果を減らす設定では待たずに閉じる', async () => {
-  vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList);
+  vi.spyOn(window, 'matchMedia').mockReturnValue(queryList(true));
   const view = await mountPanel({}, { transition: false });
   await toggle(view);
   await toggle(view);

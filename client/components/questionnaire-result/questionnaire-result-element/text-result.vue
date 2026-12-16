@@ -70,11 +70,25 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 }
 
 .text-result-element-user {
-  margin-left: auto;
   flex-shrink: 0;
+  min-width: 0;
+  max-width: 45%;
+  margin-left: auto;
+}
+
+.text-result-element-user :deep(.clickable-user-chip-link),
+.text-result-element-user :deep(.ui-chip) {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .text-result-element-user :deep(.ui-chip) {
   background-color: var(--app-surface-200);
+}
+
+.text-result-element-user :deep(.user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

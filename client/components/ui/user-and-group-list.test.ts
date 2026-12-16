@@ -81,3 +81,23 @@ it('全体指定はbotを除く全員を一つのグループにまとめ、個�
   expect(chips(view, 'group-chip-list')).toEqual(['@traP']);
   expect(view.find('.user-chip-list').exists()).toBe(false);
 });
+
+it('ユーザー一覧ダイアログでアバターの取得に失敗した人だけアカウントアイコンに切り替える', async () => {
+  const names = Array.from({ length: 16 }, (_, i) => `user${i}`);
+  const view = await mountList({ users: names, groups: [] }, names);
+  await view.get('.user-chip-more').trigger('click');
+  await flushPromises();
+  const item = dialog()
+    .findAll('.dialog-user-item')
+    .find((entry) => entry.text().includes('@user0'))!;
+  await item.get('img.dialog-user-avatar').trigger('error');
+  expect(item.find('img.dialog-user-avatar').exists()).toBe(false);
+  const icon = item.get('svg.dialog-user-avatar');
+  expect(icon.classes()).toContain('iconify--mdi');
+  expect(icon.attributes('style')).toContain('font-size: 22px');
+  const others = dialog()
+    .findAll('.dialog-user-item')
+    .filter((entry) => !entry.text().includes('@user0'));
+  expect(others).not.toHaveLength(0);
+  expect(others.every((entry) => entry.find('img.dialog-user-avatar').exists())).toBe(true);
+});

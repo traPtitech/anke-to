@@ -159,6 +159,20 @@ usePageSeo({
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* UserChip は長い利用者名を 1 行で収めないため、回答者行の幅に収めて省略表示する */
+.result-response-page-content :deep(.response-detail-respondent-row .ui-chip) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.result-response-page-content :deep(.response-detail-respondent-row .user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .result-response-navigation {

@@ -12,6 +12,7 @@ import QuestionElementText from './question-element-text.vue';
 
 const props = defineProps<{
   mode: QuestionElementMode;
+  notice?: string;
 }>();
 
 const question = defineModel<QuestionElement>({ required: true });
@@ -54,11 +55,8 @@ const container = useTemplateRef<HTMLElement>('container');
 const clearAnswer = () => {
   if (question.value.question_type !== 'SingleChoice' && question.value.question_type !== 'Scale') return;
   question.value.answer = undefined;
-  // 解除ボタンが消えてフォーカスを失わないよう、選択肢に戻す。
-  // Rating はフォーカスした星を選択中とみなし、次のクリックが解除になるため戻さない
-  if (question.value.question_type === 'SingleChoice') {
-    container.value?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
-  }
+  // 解除ボタンが消えてフォーカスを失わないよう、同じ設問の選択肢に戻す
+  container.value?.querySelector<HTMLInputElement>('input[type="radio"]')?.focus();
 };
 const titleId = useId();
 </script>
@@ -80,6 +78,9 @@ const titleId = useId();
     <MarkdownBlock class="question-element-description" :content="question.description" />
     <p v-if="constraintHint" class="question-element-hint">
       <small>{{ constraintHint }}</small>
+    </p>
+    <p v-if="props.notice" class="question-element-hint question-element-notice" role="status">
+      <small>{{ props.notice }}</small>
     </p>
 
     <QuestionElementText v-if="question.question_type === 'Text'" v-model="question" :mode="props.mode" />
@@ -104,6 +105,7 @@ const titleId = useId();
 
 <style lang="scss" scoped>
 .question-element-container {
+  min-width: 0;
   padding: 20px 24px;
   border: 1px solid var(--app-surface-200);
   border-radius: 12px;
@@ -111,6 +113,7 @@ const titleId = useId();
 }
 
 .question-element-header {
+  min-width: 0;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -119,11 +122,13 @@ const titleId = useId();
 }
 
 .question-element-title {
+  min-width: 0;
   font-size: 17px;
   font-weight: 700;
   color: var(--app-text);
   margin-bottom: 4px;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .question-element-title-main {
@@ -159,6 +164,7 @@ const titleId = useId();
 }
 
 .question-element-description {
+  min-width: 0;
   font-size: 13px;
   color: var(--app-text-muted);
   margin-bottom: 16px;

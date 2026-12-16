@@ -14,15 +14,19 @@ const props = defineProps<{
   responses: GatewayResponse[];
 }>();
 
-const { results } = useQuestionnaireResult(props.questionnaire, props.responses);
+const { results } = useQuestionnaireResult(
+  () => props.questionnaire,
+  () => props.responses,
+);
 // 集計の表 (DataTable) は 1 つでも描画が重いため、最初の設問だけ先に表示し、残りは後から下に追加する
 const visibleQuestionCount = useProgressiveCount(() => results.value.length, { initial: 2, step: 1 });
 const visibleResults = computed(() => results.value.slice(0, visibleQuestionCount.value));
 
-const submittedResponseCount = computed(() => props.responses.filter((response) => !response.is_draft).length);
+const submittedResponses = computed(() => props.responses.filter((response) => !response.is_draft));
+const submittedResponseCount = computed(() => submittedResponses.value.length);
 
 const firstResponsePath = computed(() => {
-  const firstResponseId = props.responses[0]?.response_id;
+  const firstResponseId = submittedResponses.value[0]?.response_id;
   if (firstResponseId === undefined) {
     return null;
   }
@@ -46,7 +50,7 @@ const firstResponsePath = computed(() => {
           :to="firstResponsePath"
         >
           <Icon name="mdi:file-document-multiple-outline" size="18px" />
-          <span>個別の回答を見る ({{ props.responses.length }}件)</span>
+          <span>個別の回答を見る ({{ submittedResponseCount }}件)</span>
         </ButtonLink>
 
         <QuestionnaireResultExportDialog :questionnaire="props.questionnaire" :responses="props.responses" />
@@ -110,10 +114,31 @@ const firstResponsePath = computed(() => {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
   border: 1px solid var(--app-surface-200);
   border-radius: 12px;
   padding: 20px;
   background-color: var(--app-surface-0);
+}
+
+.result-info-section {
+  overflow-wrap: anywhere;
+}
+
+.result-info-section :deep(.ui-chip) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.result-info-section :deep(.user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.result-info-section :deep(.dialog-user-name) {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .result-questions-section {

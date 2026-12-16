@@ -252,6 +252,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   font-weight: 700;
   line-height: 1.35;
   overflow: hidden;
+  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;

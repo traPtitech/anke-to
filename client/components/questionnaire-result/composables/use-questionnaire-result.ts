@@ -1,3 +1,4 @@
+import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import {
   isResponseBodyOf,
   type AnswerOf,
@@ -33,7 +34,7 @@ const collectResponses = <A>(
     return answer === undefined ? [] : [{ response_id: r.response_id, answer, respondent: r.respondent ?? '' }];
   });
 
-const getResultForQuestion = (question: GatewayQuestion, responses: GatewayResponse[]): QuestionResult => {
+export const getResultForQuestion = (question: GatewayQuestion, responses: GatewayResponse[]): QuestionResult => {
   switch (question.question_type) {
     case 'Text':
       return {
@@ -74,8 +75,13 @@ const getResultForQuestion = (question: GatewayQuestion, responses: GatewayRespo
   }
 };
 
-export const useQuestionnaireResult = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]) => {
-  const results = computed(() => questionnaire.questions.map((q) => getResultForQuestion(q, responses)));
+export const useQuestionnaireResult = (
+  questionnaire: MaybeRefOrGetter<GatewayQuestionnaire>,
+  responses: MaybeRefOrGetter<GatewayResponse[]>,
+) => {
+  const results = computed(() =>
+    toValue(questionnaire).questions.map((q) => getResultForQuestion(q, toValue(responses))),
+  );
 
   return {
     results,

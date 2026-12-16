@@ -77,16 +77,17 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
   padding: 32px;
 }
 
-.detail-title-area h1 {
+.detail-title-area :deep(h1) {
   margin: 0 0 8px;
   font-size: 24px;
   font-weight: 700;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .detail-columns {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 32px;
   align-items: start;
 }
@@ -94,10 +95,12 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 .detail-main {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 28px;
 }
 
 .main-section {
+  min-width: 0;
   padding: 24px;
   border-radius: var(--detail-section-radius);
   border: 1px solid var(--app-surface-200);
@@ -111,7 +114,9 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 .detail-sidebar {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: 28px;
+  overflow-wrap: anywhere;
   padding: 20px;
   border: 1px solid var(--app-surface-200);
   border-radius: var(--detail-section-radius);
@@ -122,7 +127,7 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 
 @container (max-width: 768px) {
   .detail-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: 20px;
   }
 
@@ -136,7 +141,7 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
     padding: 20px;
   }
 
-  .detail-title-area h1 {
+  .detail-title-area :deep(h1) {
     font-size: 20px;
   }
 

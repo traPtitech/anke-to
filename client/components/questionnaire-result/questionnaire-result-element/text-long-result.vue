@@ -43,7 +43,9 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 .text-long-result-element {
   display: flex;
   flex-direction: column;
+  min-width: 0;
   padding: 12px;
+  overflow-wrap: anywhere;
   background-color: var(--app-surface-50);
   border-left: 3px solid var(--app-primary-500);
   border-radius: var(--app-radius-sm);
@@ -51,9 +53,23 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 
 .text-long-result-element-user {
   width: fit-content;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.text-long-result-element-user :deep(.clickable-user-chip-link),
+.text-long-result-element-user :deep(.ui-chip) {
+  max-width: 100%;
+  min-width: 0;
 }
 
 .text-long-result-element-user :deep(.ui-chip) {
   background-color: var(--app-surface-200);
+}
+
+.text-long-result-element-user :deep(.user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

@@ -49,7 +49,7 @@ const hasResponses = computed(() => props.result.responses.length > 0);
         />
       </div>
     </div>
-    <MarkdownBlock class="question-result-description" :content="result.description" />
+    <MarkdownBlock v-if="result.description" class="question-result-description" :content="result.description" />
 
     <div v-if="!hasResponses" class="question-result-empty">
       <Icon name="mdi:message-outline" size="20px" />
@@ -107,6 +107,7 @@ const hasResponses = computed(() => props.result.responses.length > 0);
 
 .question-result-header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
@@ -114,7 +115,7 @@ const hasResponses = computed(() => props.result.responses.length > 0);
 }
 
 .question-result-title-block {
-  flex: 1;
+  flex: 1 1 200px;
   min-width: 0;
 }
 
@@ -126,8 +127,10 @@ const hasResponses = computed(() => props.result.responses.length > 0);
 }
 
 .question-result-title {
+  min-width: 0;
   font-weight: bold;
   font-size: 18px;
+  overflow-wrap: anywhere;
 }
 
 .question-result-meta-chips {
@@ -159,8 +162,10 @@ const hasResponses = computed(() => props.result.responses.length > 0);
 
 .question-result-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
+  margin-left: auto;
 }
 
 .question-result-count {

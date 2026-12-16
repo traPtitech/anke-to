@@ -2,9 +2,10 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { sampleQuestion, sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import ResponseForm from './response-form.vue';
+import { convertToBody, getResponseFormState } from './store';
 
 const { post, patch, navigate, toast } = vi.hoisted(() => ({
   post: vi.fn(),
@@ -134,4 +135,287 @@ it('送信済み回答は下書きに戻せず、元の回答IDに変更を送�
     10,
   );
   expect(navigate).toHaveBeenCalledWith({ path: '/responses/99' });
+});
+
+describe('回答編集開始時の設問変更への追従', () => {
+  const questionItem = (index: number) => wrapper.findAll('.question-element-container')[index]!;
+
+  it('消えた選択肢と範囲外のScaleだけを未選択に戻し、有効な回答と値0を維持して理由を知らせる', async () => {
+    const questionnaire = sampleQuestionnaire({
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'C'] }),
+        sampleQuestion('MultipleChoice', { question_id: 2, options: ['A', 'C'] }),
+        sampleQuestion('Scale', { question_id: 3, min_value: 1, max_value: 5 }),
+        sampleQuestion('Scale', { question_id: 4, min_value: 0, max_value: 5 }),
+        sampleQuestion('SingleChoice', { question_id: 5, options: ['A', 'B'] }),
+        sampleQuestion('Text', { question_id: 6 }),
+      ],
+    });
+    const response = sampleResponse({
+      is_draft: false,
+      body: [
+        { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 2, question_type: 'MultipleChoice', answer: ['A', 'B', 'D'] },
+        { question_id: 3, question_type: 'Scale', answer: 6 },
+        { question_id: 4, question_type: 'Scale', answer: 0 },
+        { question_id: 5, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 6, question_type: 'Text', answer: '正常な回答' },
+      ],
+    });
+
+    patch.mockResolvedValue(undefined);
+    wrapper = await mountSuspended(ResponseForm, { props: { questionnaire, response }, global });
+    await flushPromises();
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(post).not.toHaveBeenCalled();
+
+    expect(
+      questionItem(0)
+        .findAll<HTMLInputElement>('input[type="radio"]')
+        .some((r) => r.element.checked),
+    ).toBe(false);
+    const multiInputs = questionItem(1).findAll<HTMLInputElement>('input[type="checkbox"]');
+    expect(multiInputs.map((input) => [input.attributes('value'), input.element.checked])).toEqual([
+      ['A', true],
+      ['C', false],
+    ]);
+    expect(
+      questionItem(2)
+        .findAll<HTMLInputElement>('input[type="radio"]')
+        .some((r) => r.element.checked),
+    ).toBe(false);
+    const zeroScaleRadios = questionItem(3).findAll<HTMLInputElement>('input[type="radio"]');
+    expect(zeroScaleRadios).toHaveLength(6);
+    expect(zeroScaleRadios[0]!.element.checked).toBe(true);
+    expect(
+      questionItem(4)
+        .findAll<HTMLInputElement>('input[type="radio"]')
+        .find((r) => r.element.checked)
+        ?.attributes('value'),
+    ).toBe('B');
+    expect(questionItem(5).get<HTMLInputElement>('input').element.value).toBe('正常な回答');
+
+    const notices = wrapper.findAll('.question-element-notice');
+    expect(notices).toHaveLength(3);
+    expect(notices[0]!.text()).toBe('選択肢の変更により、以前の回答を解除しました。');
+    expect(notices[1]!.text()).toBe('選択肢の変更により、選べなくなった回答を2件外しました。');
+    expect(notices[2]!.text()).toBe('評価範囲が変わったため、以前の回答を解除しました。');
+    expect(questionItem(0).find('.question-element-notice').exists()).toBe(true);
+    expect(questionItem(1).find('.question-element-notice').exists()).toBe(true);
+    expect(questionItem(2).find('.question-element-notice').exists()).toBe(true);
+    expect(questionItem(4).find('.question-element-notice').exists()).toBe(false);
+    expect(questionItem(5).find('.question-element-notice').exists()).toBe(false);
+
+    await button('送信').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith(
+      99,
+      {
+        is_draft: false,
+        body: [
+          { question_id: 2, question_type: 'MultipleChoice', answer: ['A'] },
+          { question_id: 4, question_type: 'Scale', answer: 0 },
+          { question_id: 5, question_type: 'SingleChoice', answer: 'B' },
+          { question_id: 6, question_type: 'Text', answer: '正常な回答' },
+        ],
+      },
+      10,
+    );
+  });
+
+  it('必須の回答が消えたら再選択するまで送信できず、再選択後に一度だけサーバーへ保存する', async () => {
+    const questionnaire = sampleQuestionnaire({
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, is_required: true, options: ['C', 'D'] }),
+        sampleQuestion('Scale', { question_id: 2, is_required: true, min_value: 1, max_value: 5 }),
+      ],
+    });
+    const response = sampleResponse({
+      is_draft: false,
+      body: [
+        { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 2, question_type: 'Scale', answer: 6 },
+      ],
+    });
+    patch.mockResolvedValue(undefined);
+    wrapper = await mountSuspended(ResponseForm, { props: { questionnaire, response }, global });
+    await flushPromises();
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(button('送信').element.disabled).toBe(true);
+
+    await questionItem(0).findAll<HTMLInputElement>('input[type="radio"]')[1]!.trigger('change');
+    await flushPromises();
+    expect(button('送信').element.disabled).toBe(true);
+
+    await questionItem(1).findAll<HTMLInputElement>('input[type="radio"]')[2]!.trigger('change');
+    await flushPromises();
+    expect(button('送信').element.disabled).toBe(false);
+
+    await button('送信').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenCalledTimes(1);
+    expect(patch).toHaveBeenCalledWith(
+      99,
+      {
+        is_draft: false,
+        body: [
+          { question_id: 1, question_type: 'SingleChoice', answer: 'D' },
+          { question_id: 2, question_type: 'Scale', answer: 3 },
+        ],
+      },
+      10,
+    );
+  });
+
+  it('下書きでは必須の再選択後も一時保存でき、送信すると下書きを提出済みに更新する', async () => {
+    const questionnaire = sampleQuestionnaire({
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, is_required: true, options: ['A', 'C'] }),
+        sampleQuestion('Text', { question_id: 2 }),
+      ],
+    });
+    const response = sampleResponse({
+      is_draft: true,
+      body: [
+        { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 2, question_type: 'Text', answer: '下書き本文' },
+      ],
+    });
+    patch.mockResolvedValue(undefined);
+    wrapper = await mountSuspended(ResponseForm, { props: { questionnaire, response }, global });
+    await flushPromises();
+
+    expect(patch).not.toHaveBeenCalled();
+    expect(button('送信').element.disabled).toBe(true);
+    expect(button('一時保存').element.disabled).toBe(false);
+    await button('一時保存').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenLastCalledWith(
+      99,
+      {
+        is_draft: true,
+        body: [{ question_id: 2, question_type: 'Text', answer: '下書き本文' }],
+      },
+      10,
+    );
+    expect(navigate).not.toHaveBeenCalled();
+
+    await questionItem(0).findAll<HTMLInputElement>('input[type="radio"]')[0]!.trigger('change');
+    await flushPromises();
+    expect(button('送信').element.disabled).toBe(false);
+    await button('送信').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenLastCalledWith(
+      99,
+      {
+        is_draft: false,
+        body: [
+          { question_id: 1, question_type: 'SingleChoice', answer: 'A' },
+          { question_id: 2, question_type: 'Text', answer: '下書き本文' },
+        ],
+      },
+      10,
+    );
+    expect(navigate).toHaveBeenCalledWith({ path: '/responses/99' });
+  });
+
+  it('任意の回答が消えても他の有効な回答があればそのまま送信でき、正常時は理由を出さない', async () => {
+    const questionnaire = sampleQuestionnaire({
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'C'] }),
+        sampleQuestion('Text', { question_id: 2 }),
+      ],
+    });
+    const response = sampleResponse({
+      is_draft: false,
+      body: [
+        { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 2, question_type: 'Text', answer: '残す回答' },
+      ],
+    });
+    patch.mockResolvedValue(undefined);
+    wrapper = await mountSuspended(ResponseForm, { props: { questionnaire, response }, global });
+    await flushPromises();
+
+    expect(wrapper.findAll('.question-element-notice')).toHaveLength(1);
+    expect(button('送信').element.disabled).toBe(false);
+    await button('送信').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenCalledWith(
+      99,
+      {
+        is_draft: false,
+        body: [{ question_id: 2, question_type: 'Text', answer: '残す回答' }],
+      },
+      10,
+    );
+    wrapper.unmount();
+
+    vi.resetAllMocks();
+    patch.mockResolvedValue(undefined);
+    const validQuestionnaire = sampleQuestionnaire({
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'B'] }),
+        sampleQuestion('Scale', { question_id: 2, min_value: 0, max_value: 5 }),
+      ],
+    });
+    const validResponse = sampleResponse({
+      is_draft: false,
+      body: [
+        { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+        { question_id: 2, question_type: 'Scale', answer: 0 },
+      ],
+    });
+    wrapper = await mountSuspended(ResponseForm, {
+      props: { questionnaire: validQuestionnaire, response: validResponse },
+      global,
+    });
+    await flushPromises();
+    expect(wrapper.find('.question-element-notice').exists()).toBe(false);
+    expect(questionItem(1).findAll<HTMLInputElement>('input[type="radio"]')[0]!.element.checked).toBe(true);
+    await button('送信').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenCalledWith(
+      99,
+      {
+        is_draft: false,
+        body: [
+          { question_id: 1, question_type: 'SingleChoice', answer: 'B' },
+          { question_id: 2, question_type: 'Scale', answer: 0 },
+        ],
+      },
+      10,
+    );
+  });
+});
+
+it('選択肢の変更で無効になった回答だけを編集対象から外す', () => {
+  const questionnaire = sampleQuestionnaire({
+    questions: [sampleQuestion('SingleChoice'), sampleQuestion('MultipleChoice', { question_id: 2 })],
+  });
+  const response = sampleResponse({
+    body: [
+      { question_id: 1, question_type: 'SingleChoice', answer: '大広間' },
+      { question_id: 2, question_type: 'MultipleChoice', answer: ['月', '水'] },
+    ],
+  });
+  const state = getResponseFormState(questionnaire, response);
+  expect(convertToBody(state).body).toEqual([{ question_id: 2, question_type: 'MultipleChoice', answer: ['月'] }]);
+  expect(response.body[1].answer).toEqual(['月', '水']);
+});
+
+it('下書きを連続で保存するときは直前に保存した版を使う', async () => {
+  wrapper = await mountSuspended(ResponseForm, {
+    props: { questionnaire: sampleQuestionnaire(), response: sampleResponse({ revision: 3 }) },
+    global,
+  });
+  for (const revision of [3, 4]) {
+    await wrapper.get('input').setValue('下書き' + revision);
+    await button('一時保存').trigger('click');
+    await flushPromises();
+    expect(patch).toHaveBeenLastCalledWith(99, expect.objectContaining({ revision, is_draft: true }), 10);
+  }
 });

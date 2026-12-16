@@ -127,6 +127,7 @@ func (r *Response) GetResponse(ctx echo.Context, responseID openapi.ResponseIDIn
 		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to convert respondent detail into response: %w", err))
 	}
 
+	res.Revision = &responseDetail.Revision
 	return res, nil
 }
 
@@ -248,6 +249,9 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
 	}
 
+	if req.Revision != nil && *req.Revision != respondentDetail.Revision {
+		return echo.NewHTTPError(http.StatusConflict, "response has been updated")
+	}
 	if decision := domain.AuthorizeResponseDraftTransition(respondentDetail.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
 		ctx.Logger().Infof("unable to update the response to draft")
 		return echo.NewHTTPError(DecisionStatus(decision), "unable to update the response to draft")
@@ -286,6 +290,9 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 				return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
 			}
 			return echo.NewHTTPError(DecisionStatus(decision), fmt.Errorf("unable edit the expired response"))
+		}
+		if req.Revision != nil && *req.Revision != lockedResp.Revision {
+			return echo.NewHTTPError(http.StatusConflict, "response has been updated")
 		}
 		if decision := domain.AuthorizeResponseDraftTransition(lockedResp.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
 			return echo.NewHTTPError(DecisionStatus(decision), "unable to update the response to draft")

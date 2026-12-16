@@ -1389,3 +1389,33 @@ func TestDeleteEmptyDraftAndEditDeleteUnpublishedAndConcurrentRace(t *testing.T)
 		assert.Equal(t, http.StatusMethodNotAllowed, httpErr.Code)
 	})
 }
+
+func TestEditResponseConcurrentRevision(t *testing.T) {
+	detail := createQuestionnaireFor(t, "revisionadmin", "revisionuser", true)
+	initial, err := q.PostQuestionnaireResponse(newTestEchoContext(), detail.QuestionnaireId,
+		sampleAnswersFor(t, detail.QuestionnaireId, false), "revisionuser")
+	require.NoError(t, err)
+	require.NotNil(t, initial.Revision)
+
+	edit := changedAnswers(t, detail.QuestionnaireId)
+	edit.Revision = initial.Revision
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			results <- r.EditResponse(newTestEchoContext(), initial.ResponseId, edit)
+		}()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	requireHTTPStatus(t, second, http.StatusConflict)
+
+	current, err := r.GetResponse(newTestEchoContext(), initial.ResponseId)
+	require.NoError(t, err)
+	require.NotNil(t, current.Revision)
+	require.Equal(t, *initial.Revision+1, *current.Revision)
+	edit.Revision = current.Revision
+	require.NoError(t, r.EditResponse(newTestEchoContext(), initial.ResponseId, edit))
+}

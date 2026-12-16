@@ -1,4 +1,5 @@
 import { computed, toValue } from 'vue';
+import { getResultForQuestion } from './use-questionnaire-result';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
 import { isQuestionCategory, type GatewayQuestion, type QuestionTypeIn } from '~/models/question';
@@ -39,10 +40,31 @@ type SummaryTextItem = {
 
 type SummaryQuestionItem = SummaryChoiceItem | SummaryNumberItem | SummaryTextItem;
 
+const maxFileNameBaseBytes = 180;
+
+const truncateUtf8 = (value: string, maxBytes: number): string => {
+  const encoder = new TextEncoder();
+  if (encoder.encode(value).length <= maxBytes) {
+    return value;
+  }
+
+  let result = '';
+  let bytes = 0;
+  for (const character of value) {
+    const size = encoder.encode(character).length;
+    if (bytes + size > maxBytes) {
+      break;
+    }
+    result += character;
+    bytes += size;
+  }
+  return result;
+};
+
 const sanitizeFileName = (value: string): string => {
   return value
     .trim()
-    .replace(/[\\/:*?"<>|]/g, '-')
+    .replace(/[\p{Cc}\\/:*?"<>|]/gu, '-')
     .replace(/\s+/g, '-');
 };
 
@@ -57,6 +79,7 @@ const escapeCsvCell = (value: unknown): string => {
 
 const escapeMarkdownCell = (value: unknown): string => {
   return String(value ?? '')
+    .replaceAll('\\', '\\\\')
     .replaceAll('|', '\\|')
     .replace(/\r\n?|\n/g, '<br>');
 };
@@ -67,47 +90,6 @@ const toMarkdownTable = (headers: string[], rows: string[][]): string => {
   const dataRows = rows.map((row) => `| ${row.map((cell) => escapeMarkdownCell(cell)).join(' | ')} |`);
 
   return [headerRow, separatorRow, ...dataRows].join('\n');
-};
-
-const buildQuestionAnswerEntries = (
-  question: GatewayQuestion,
-  responses: GatewayResponse[],
-): { answer: string; respondent: string }[] => {
-  const questionId = question.question_id;
-  if (questionId === undefined) {
-    return [];
-  }
-
-  const entries: { answer: string; respondent: string }[] = [];
-
-  responses
-    .filter((response) => !response.is_draft)
-    .forEach((response) => {
-      const answerMap = buildAnswerMap(response);
-      const rawAnswer = answerMap.get(questionId);
-      if (rawAnswer === undefined) {
-        return;
-      }
-
-      const respondent = String(response.respondent ?? '');
-
-      if (Array.isArray(rawAnswer)) {
-        rawAnswer.forEach((value) => {
-          entries.push({
-            answer: normalizeAnswer(value),
-            respondent,
-          });
-        });
-        return;
-      }
-
-      entries.push({
-        answer: normalizeAnswer(rawAnswer),
-        respondent,
-      });
-    });
-
-  return entries;
 };
 
 const formatRate = (count: number, total: number): string => {
@@ -138,23 +120,8 @@ const buildAnswerMap = (response: GatewayResponse): Map<number, unknown> => {
   return new Map(response.body.map((answer) => [answer.question_id, answer.answer]));
 };
 
-const getAnswerList = (question: GatewayQuestion, responses: GatewayResponse[]): unknown[] => {
-  const questionId = question.question_id;
-  if (questionId === undefined) {
-    return [];
-  }
-
-  return responses
-    .filter((response) => !response.is_draft)
-    .map((response) => {
-      const answerMap = buildAnswerMap(response);
-      return answerMap.get(questionId);
-    })
-    .filter((answer) => answer !== undefined);
-};
-
 const getSummaryQuestionItem = (question: GatewayQuestion, responses: GatewayResponse[]): SummaryQuestionItem => {
-  const answers = getAnswerList(question, responses);
+  const answers = getResultForQuestion(question, responses).responses.map((r) => r.answer);
 
   if (isQuestionCategory(question, 'choice')) {
     const optionCounts = new Map<string, number>();
@@ -207,7 +174,11 @@ const getSummaryQuestionItem = (question: GatewayQuestion, responses: GatewayRes
   };
 };
 
-const toSummaryJson = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]): string => {
+const toSummaryJson = (
+  questionnaire: GatewayQuestionnaire,
+  responses: GatewayResponse[],
+  exportedAt: string,
+): string => {
   const payload = {
     questionnaire: {
       questionnaire_id: questionnaire.questionnaire_id,
@@ -217,7 +188,7 @@ const toSummaryJson = (questionnaire: GatewayQuestionnaire, responses: GatewayRe
       response_due_date_time: questionnaire.response_due_date_time,
       question_count: questionnaire.questions.length,
     },
-    exported_at: new Date().toISOString(),
+    exported_at: exportedAt,
     summary: {
       response_count: responses.filter((response) => !response.is_draft).length,
       questions: questionnaire.questions.map((question) => getSummaryQuestionItem(question, responses)),
@@ -228,23 +199,22 @@ const toSummaryJson = (questionnaire: GatewayQuestionnaire, responses: GatewayRe
 };
 
 const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]): string => {
-  const totalResponses = responses.filter((response) => !response.is_draft).length;
   const lines: string[] = [`# ${questionnaire.title} 集計結果`];
 
   questionnaire.questions.forEach((question) => {
-    const entries = buildQuestionAnswerEntries(question, responses);
+    const { responses: answered } = getResultForQuestion(question, responses);
     const isTextQuestion = isQuestionCategory(question, 'text');
     const answerMap = new Map<string, { count: number; respondents: string[] }>();
 
-    entries.forEach((entry) => {
-      const current = answerMap.get(entry.answer) ?? {
-        count: 0,
-        respondents: [],
-      };
-      current.count += 1;
-      current.respondents.push(entry.respondent);
-      answerMap.set(entry.answer, current);
-    });
+    for (const { answer, respondent } of answered) {
+      for (const value of Array.isArray(answer) ? answer : [answer]) {
+        const key = normalizeAnswer(value);
+        const current = answerMap.get(key) ?? { count: 0, respondents: [] };
+        current.count += 1;
+        current.respondents.push(respondent);
+        answerMap.set(key, current);
+      }
+    }
 
     const sortedRows = [...answerMap.entries()]
       .sort((a, b) => {
@@ -262,7 +232,7 @@ const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gatew
           return base;
         }
 
-        return [answer, String(value.count), formatRate(value.count, totalResponses), value.respondents.join(', ')];
+        return [answer, String(value.count), formatRate(value.count, answered.length), value.respondents.join(', ')];
       });
 
     const headers = isTextQuestion
@@ -381,7 +351,11 @@ const buildResponsesTable = (
   return { header, rows };
 };
 
-const toResponsesJson = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]): string => {
+const toResponsesJson = (
+  questionnaire: GatewayQuestionnaire,
+  responses: GatewayResponse[],
+  exportedAt: string,
+): string => {
   const payload = {
     questionnaire: {
       questionnaire_id: questionnaire.questionnaire_id,
@@ -391,7 +365,7 @@ const toResponsesJson = (questionnaire: GatewayQuestionnaire, responses: Gateway
       response_due_date_time: questionnaire.response_due_date_time,
       question_count: questionnaire.questions.length,
     },
-    exported_at: new Date().toISOString(),
+    exported_at: exportedAt,
     responses: responses.map((response) => ({
       response_id: response.response_id,
       respondent: response.respondent,
@@ -410,7 +384,11 @@ const toResponsesCsv = (questionnaire: GatewayQuestionnaire, responses: GatewayR
   return [header, ...rows].map((row) => row.map(escapeCsvCell).join(',')).join('\n');
 };
 
-const toResponsesMarkdown = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]): string => {
+const toResponsesMarkdown = (
+  questionnaire: GatewayQuestionnaire,
+  responses: GatewayResponse[],
+  exportedAt: string,
+): string => {
   const { header, rows } = buildResponsesTable(questionnaire, responses);
 
   const lines: string[] = [
@@ -418,7 +396,7 @@ const toResponsesMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gat
     '',
     `- アンケートID: ${questionnaire.questionnaire_id}`,
     `- 回答数: ${responses.length}`,
-    `- 出力日時: ${new Date().toISOString()}`,
+    `- 出力日時: ${exportedAt}`,
     '',
     toMarkdownTable(header, rows),
   ];
@@ -442,10 +420,11 @@ const createExportText = (
   { format, target }: ExportOption,
   questionnaire: GatewayQuestionnaire,
   responses: GatewayResponse[],
+  exportedAt: string,
 ): string => {
   if (target === 'summary') {
     if (format === 'json') {
-      return toSummaryJson(questionnaire, responses);
+      return toSummaryJson(questionnaire, responses, exportedAt);
     }
 
     if (format === 'csv') {
@@ -456,14 +435,14 @@ const createExportText = (
   }
 
   if (format === 'json') {
-    return toResponsesJson(questionnaire, responses);
+    return toResponsesJson(questionnaire, responses, exportedAt);
   }
 
   if (format === 'csv') {
     return toResponsesCsv(questionnaire, responses);
   }
 
-  return toResponsesMarkdown(questionnaire, responses);
+  return toResponsesMarkdown(questionnaire, responses, exportedAt);
 };
 
 const downloadTextFile = ({ text, fileName, mimeType }: { text: string; fileName: string; mimeType: string }) => {
@@ -490,19 +469,20 @@ export const useQuestionnaireResponseExport = ({
 }) => {
   const fileNameBase = computed(() => {
     const value = toValue(questionnaire);
-    return sanitizeFileName(`questionnaire-${value.questionnaire_id}-${value.title}`);
+    return truncateUtf8(
+      sanitizeFileName(`questionnaire-${value.questionnaire_id}-${value.title}`),
+      maxFileNameBaseBytes,
+    );
   });
 
-  const createPreviewText = (option: ExportOption): string => {
+  const createPreviewText = (option: ExportOption, exportedAt = new Date().toISOString()): string => {
     const q = toValue(questionnaire);
     const r = toValue(responses);
 
-    return createExportText(option, q, r);
+    return createExportText(option, q, r, exportedAt);
   };
 
-  const downloadExportText = (option: ExportOption) => {
-    const text = createPreviewText(option);
-
+  const downloadExportText = (option: ExportOption, text = createPreviewText(option)) => {
     downloadTextFile({
       text,
       fileName: `${fileNameBase.value}-${option.target}.${option.format}`,

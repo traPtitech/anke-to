@@ -35,6 +35,11 @@ const userIconSrc = computed(() => {
   return getUserAvatarUrl(name);
 });
 
+const userIconFailed = ref(false);
+watch(userIconSrc, () => {
+  userIconFailed.value = false;
+});
+
 const answeredFilterQuery = buildTabFilterQuery('answered');
 </script>
 
@@ -73,7 +78,13 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
         title="自分の回答一覧へ"
         aria-label="自分の回答一覧へ"
       >
-        <img v-if="userIconSrc" :src="userIconSrc" alt="" class="header-action-user-icon" />
+        <img
+          v-if="userIconSrc && !userIconFailed"
+          :src="userIconSrc"
+          alt=""
+          class="header-action-user-icon"
+          @error="userIconFailed = true"
+        />
         <Icon v-else name="mdi:account" size="40px" />
       </NuxtLink>
     </div>
@@ -217,6 +228,7 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
 
   :deep(.header-create-button) {
     height: 32px;
+    min-height: 32px;
     padding: 0 8px;
     font-size: 14px;
   }

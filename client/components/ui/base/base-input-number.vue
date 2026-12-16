@@ -39,10 +39,9 @@ const clamp = (value: number) => {
 const parse = (text: string): number | null => {
   const normalized = text.replace(/,/g, '').trim();
   if (normalized === '' || normalized === '-' || normalized === '.') return null;
-  const value = Number(normalized);
-  if (Number.isNaN(value)) return null;
-  const factor = 10 ** props.maxFractionDigits;
-  return Math.trunc(value * factor) / factor;
+  if (!Number.isFinite(Number(normalized))) return null;
+  const dot = normalized.indexOf('.');
+  return Number(dot < 0 ? normalized : normalized.slice(0, dot + 1 + props.maxFractionDigits));
 };
 
 const text = ref(format(model.value));

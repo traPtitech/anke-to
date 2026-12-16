@@ -27,6 +27,7 @@ func NewRespondent() *Respondent {
 
 // Respondents respondentsテーブルの構造体
 type Respondents struct {
+	Revision        int            `gorm:"not null;default:0"`
 	ResponseID      int            `json:"responseID" gorm:"column:response_id;type:int(11) AUTO_INCREMENT;not null;primaryKey"`
 	QuestionnaireID int            `json:"questionnaireID" gorm:"type:int(11);not null;index:idx_respondents_user_deleted_qid,priority:3;index:idx_respondents_qid_user_deleted_submitted,priority:1"`
 	UserTraqid      string         `json:"user_traq_id,omitempty" gorm:"type:varchar(32);size:32;default:NULL;index:idx_respondents_user_deleted_qid,priority:1;index:idx_respondents_qid_user_deleted_submitted,priority:2"`
@@ -60,6 +61,7 @@ type RespondentInfo struct {
 
 // RespondentDetail 回答の詳細情報の構造体
 type RespondentDetail struct {
+	Revision        int            `json:"-"`
 	ResponseID      int            `json:"responseID,omitempty"`
 	TraqID          string         `json:"traqID,omitempty"`
 	QuestionnaireID int            `json:"questionnaireID,omitempty"`
@@ -162,7 +164,7 @@ func (*Respondent) UpdateModifiedAt(ctx context.Context, responseID int) error {
 	err = db.
 		Model(&Respondents{}).
 		Where("response_id = ?", responseID).
-		Update("modified_at", time.Now()).Error
+		Updates(map[string]any{"modified_at": time.Now(), "revision": gorm.Expr("revision + 1")}).Error
 	if err != nil {
 		return fmt.Errorf("failed to update response's modified_at: %w", err)
 	}
@@ -301,7 +303,7 @@ func (*Respondent) GetRespondentDetail(ctx context.Context, responseID int) (Res
 	err = db.
 		Session(&gorm.Session{}).
 		Where("respondents.response_id = ?", responseID).
-		Select("QuestionnaireID", "UserTraqid", "ModifiedAt", "SubmittedAt").
+		Select("QuestionnaireID", "UserTraqid", "ModifiedAt", "SubmittedAt", "Revision").
 		Take(&respondent).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return RespondentDetail{}, ErrRecordNotFound
@@ -326,6 +328,7 @@ func (*Respondent) GetRespondentDetail(ctx context.Context, responseID int) (Res
 	}
 
 	respondentDetail := RespondentDetail{
+		Revision:        respondent.Revision,
 		ResponseID:      responseID,
 		TraqID:          respondent.UserTraqid,
 		QuestionnaireID: respondent.QuestionnaireID,

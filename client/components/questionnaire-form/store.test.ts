@@ -148,7 +148,7 @@ describe('アンケート作成ストアと複製状態管理', () => {
     const store = useStoreNewQuestionnaireForm();
     store.duplicateFromQuestionnaire(
       sampleDetail({
-        description: 'あ'.repeat(200),
+        description: 'あ'.repeat(555),
       }),
       'dave',
     );
@@ -162,6 +162,6 @@ describe('アンケート作成ストアと複製状態管理', () => {
       'state',
     ]);
     expect(raw).not.toContain('cleanSnapshot');
-    expect(encodeURIComponent(String(raw)).length).toBeLessThan(4096);
+    expect(parsed).toMatchObject({ state: { description: 'あ'.repeat(555) } });
   });
 });

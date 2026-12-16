@@ -6,6 +6,7 @@ export type ToastMessageOptions = {
   detail?: string;
   /** 表示し続けるミリ秒。省略すると閉じるボタンを押すまで残る */
   life?: number;
+  placement?: 'default' | 'top';
 };
 
 export type ToastMessage = ToastMessageOptions & { id: number };

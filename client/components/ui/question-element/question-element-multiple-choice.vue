@@ -52,6 +52,7 @@ const name = `question-element-multiple-choice-${useId()}`;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
   border: none;
 }
 
@@ -59,12 +60,15 @@ const name = `question-element-multiple-choice-${useId()}`;
   display: flex;
   flex-direction: row;
   align-items: center;
+  min-width: 0;
 }
 
 .question-element-multiple-choice-label {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: 24px;
   padding-left: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

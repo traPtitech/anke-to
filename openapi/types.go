@@ -165,6 +165,9 @@ type EditResponse struct {
 	Body       []NewResponseBody `json:"body"`
 	IsDraft    bool              `json:"is_draft"`
 	ResponseId *int              `json:"response_id,omitempty"`
+
+	// Revision 編集開始時の版番号。指定すると競合時に更新を拒否します
+	Revision *int `json:"revision,omitempty"`
 }
 
 // Groups defines model for Groups.
@@ -565,8 +568,11 @@ type Response struct {
 	QuestionnaireId int            `json:"questionnaire_id"`
 
 	// Respondent 回答者のtraQ ID。匿名回答の場合は返しません。
-	Respondent  *TraqId   `json:"respondent,omitempty"`
-	ResponseId  int       `json:"response_id"`
+	Respondent *TraqId `json:"respondent,omitempty"`
+	ResponseId int     `json:"response_id"`
+
+	// Revision 回答の個別取得時に返す版番号
+	Revision    *int      `json:"revision,omitempty"`
 	SubmittedAt time.Time `json:"submitted_at"`
 }
 

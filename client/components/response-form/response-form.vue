@@ -13,6 +13,7 @@ const props = defineProps<{
   response?: GatewayResponse;
 }>();
 
+let revision = props.response?.revision;
 const initialState = getResponseFormState(props.questionnaire, props.response);
 const { state, valid, atLeastOneFilled } = useResponseFormStore(initialState);
 const allowDraft = computed(() => props.response?.is_draft ?? true);
@@ -58,7 +59,16 @@ const submit = async (draft: boolean) => {
       idempotencyKey.settle();
       responseID = created.response_id;
     } else {
-      await patchResponse(responseID, body, questionnaireID);
+      const result = await patchResponse(responseID, { ...body, revision }, questionnaireID);
+      if (result === 'conflict') {
+        toast.add({
+          summary: '別の画面で回答が更新されたため保存できませんでした。入力内容を控えてから再読み込みしてください。',
+          severity: 'error',
+          life: 10000,
+        });
+        return;
+      }
+      if (revision !== undefined) revision++;
     }
     if (!draft || !props.response) {
       await navigateTo({ path: `/responses/${responseID}${draft ? '/edit' : ''}` });

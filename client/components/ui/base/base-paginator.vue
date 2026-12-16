@@ -211,13 +211,39 @@ const changePage = (page: number) => {
   }
 }
 
-@media (max-width: 360px) {
+/* 5つのページ番号と前後・先頭末尾ボタンを並べても、スクロールバー分を引いた幅に収める */
+@media (max-width: 420px) {
+  .base-paginator-content,
+  .base-paginator-pages {
+    gap: 0.125rem;
+  }
+
   .base-paginator-page,
   .base-paginator-next,
   .base-paginator-last,
   .base-paginator-first,
   .base-paginator-prev {
     min-width: 2rem;
+  }
+}
+
+@media (max-width: 342px) {
+  .base-paginator-page,
+  .base-paginator-next,
+  .base-paginator-last,
+  .base-paginator-first,
+  .base-paginator-prev {
+    min-width: 1.75rem;
+  }
+}
+
+@media (max-width: 306px) {
+  .base-paginator-page,
+  .base-paginator-next,
+  .base-paginator-last,
+  .base-paginator-first,
+  .base-paginator-prev {
+    min-width: 1.5rem;
   }
 }
 </style>

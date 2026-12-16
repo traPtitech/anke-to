@@ -82,6 +82,28 @@ it('各種類の質問を追加し、直下への追加・複製・削除・並�
   expect(titles()[2]!.element.value).toBe('氏名');
 });
 
+it('送信中はフォームを不活性にしてドラッグも開始できないようにする', async () => {
+  await mountForm();
+  await add('ラジオボタン');
+  const fieldset = wrapper.get<HTMLFieldSetElement>('fieldset.questionnaire-form-fieldset');
+  expect(fieldset.attributes('inert')).toBeUndefined();
+  await wrapper.setProps({ disabled: true });
+  expect(fieldset.element.disabled).toBe(true);
+  expect(fieldset.element.inert).toBe(true);
+});
+
+it('必須ラベルのクリックでスイッチを切り替えられる', async () => {
+  const state = await mountForm();
+  await add('1行テキスト');
+  const label = wrapper.get<HTMLLabelElement>('.question-card-required-switch label');
+  const input = wrapper.get<HTMLInputElement>('.question-card-required-switch input');
+  expect(label.attributes('for')).toBe(input.attributes('id'));
+  expect(state.questions[0]?.is_required).toBe(false);
+  label.element.click();
+  await flushPromises();
+  expect(state.questions[0]?.is_required).toBe(true);
+});
+
 it('質問を削除したら隣の質問へ、最後の1件なら追加ボタンへ移る', async () => {
   await mountForm();
   await add('数値');

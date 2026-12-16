@@ -1,7 +1,9 @@
 import { getQueryValue } from './filter-query';
+import { scrollPageToTop } from '~/utils/scroll';
 
 export type SetQueryParamsOptions = {
   removeKeys?: string[];
+  scrollToTop?: boolean;
 };
 
 type QueryRoute = {
@@ -70,6 +72,10 @@ export const setRouteQueryParams = async ({
 
   if (!hasQueryChanged(currentQuery, nextQuery)) {
     return;
+  }
+
+  if (options.scrollToTop) {
+    scrollPageToTop();
   }
 
   await router.replace({

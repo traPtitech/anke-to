@@ -62,4 +62,16 @@ const columns = computed<BaseDataTableColumn[]>(() => [
 .number-result-table :deep(.base-datatable-tbody > tr) {
   height: var(--number-result-row-height);
 }
+
+.number-result-table :deep(.clickable-user-chip-link),
+.number-result-table :deep(.ui-chip) {
+  max-width: 14rem;
+  min-width: 0;
+}
+
+.number-result-table :deep(.user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 </style>

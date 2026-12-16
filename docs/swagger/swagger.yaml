@@ -313,6 +313,8 @@ paths: # TODO 変数の命名を確認する
           description: アンケートの回答の期限がきれたため回答が存在しません
         "405":
           description: 回答期限が過ぎたため回答できません
+        "409":
+          description: 編集開始後に回答が更新されました
         "413":
           description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
@@ -1062,6 +1064,9 @@ components:
         - $ref: "#/components/schemas/QuestionnaireID"
         - type: object
           properties:
+            revision:
+              type: integer
+              description: 回答の個別取得時に返す版番号
             response_id:
               type: integer
               example: 1
@@ -1099,6 +1104,9 @@ components:
       allOf:
         - type: object
           properties:
+            revision:
+              type: integer
+              description: 編集開始時の版番号。指定すると競合時に更新を拒否します
             response_id:
               type: integer
               example: 1

@@ -31,6 +31,11 @@ const userCounts = computed(() => {
 const visibleUserCounts = computed(() => userCounts.value.slice(0, MAX_VISIBLE_USERS));
 
 const hiddenUserCount = computed(() => userCounts.value.length - visibleUserCounts.value.length);
+
+const failedDialogAvatars = ref<ReadonlySet<string>>(new Set());
+const markDialogAvatarFailed = (user: string) => {
+  failedDialogAvatars.value = new Set([...failedDialogAvatars.value, user]);
+};
 </script>
 
 <template>
@@ -62,13 +67,16 @@ const hiddenUserCount = computed(() => userCounts.value.length - visibleUserCoun
           :class="{ 'dialog-user-item-me': me?.name === user }"
         >
           <img
+            v-if="!failedDialogAvatars.has(user)"
             class="dialog-user-avatar"
             :src="getUserAvatarUrl(user)"
             alt=""
             loading="lazy"
             decoding="async"
             aria-hidden="true"
+            @error="markDialogAvatarFailed(user)"
           />
+          <Icon v-else name="mdi:account" size="22px" class="dialog-user-avatar" aria-hidden="true" />
           <span class="dialog-user-name">{{ '@' + user }}</span>
           <span v-if="count > 1" class="dialog-user-count">({{ count }})</span>
         </div>
