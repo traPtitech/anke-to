@@ -37,7 +37,7 @@
     "eslint-config-prettier": "10.1.8",
     "eslint-plugin-unused-imports": "4.4.1",
     "globals": "17.11.0",
-    "happy-dom": "20.11.6",
+    "happy-dom": "21.0.4",
     "nuxt": "4.5.2",
     "openapi-typescript": "7.13.0",
     "pinia": "4.0.3",
