@@ -71,8 +71,8 @@ func TestGetQuestionnaireResponsesAbortsWhenClientDisconnects(t *testing.T) {
 
 			mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
 			h := Handler{
-				Questionnaire: &controller.Questionnaire{IQuestionnaire: mockQuestionnaire, IRespondent: mockRespondent},
-				Middleware:    mw,
+				Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+				Middleware: mw,
 			}
 			req := httptest.NewRequest(http.MethodGet, "/api/questionnaires/1/responses", nil)
 			req.Header.Set("X-Forwarded-User", "alice")

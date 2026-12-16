@@ -19,12 +19,9 @@ updates:
       go-minor:
         update-types: [minor, patch]
 
-  # Dockerfile (本番 / 開発 / テスト)。golang などは全ディレクトリを1つの PR で揃える
+  # サーバーの Dockerfile
   - package-ecosystem: docker
-    directories:
-      - "/"
-      - "/docker/dev"
-      - "/docker/test"
+    directory: "/"
     schedule:
       interval: weekly
       day: monday
@@ -34,23 +31,6 @@ updates:
       default-days: 3
     groups:
       server-docker:
-        patterns: ["*"]
-
-  # 開発・テスト用 compose と client の compose (mariadb, caddy)
-  - package-ecosystem: docker-compose
-    directories:
-      - "/docker/dev"
-      - "/docker/test"
-      - "/client"
-    schedule:
-      interval: weekly
-      day: monday
-      time: "09:00"
-      timezone: Asia/Tokyo
-    cooldown:
-      default-days: 3
-    groups:
-      compose:
         patterns: ["*"]
 
   # ---- クライアント (Nuxt) ----
@@ -85,7 +65,7 @@ updates:
           - "stylelint-*"
           - "postcss-html"
       test:
-        patterns: ["vitest", "@vitest/*", "happy-dom", "msw", "@vue/test-utils", "@nuxt/test-utils"]
+        patterns: ["vitest", "@vitest/*", "happy-dom", "@vue/test-utils", "@nuxt/test-utils"]
       # 上のどれにも入らないものは、minor / patch だけまとめる (メジャーは個別の PR)
       client-minor:
         update-types: [minor, patch]

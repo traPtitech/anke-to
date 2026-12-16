@@ -2,7 +2,6 @@ package domain
 
 import (
 	"errors"
-	"net/http"
 	"slices"
 	"sort"
 )
@@ -32,29 +31,6 @@ const (
 	DecisionCannotRevertSubmittedToDraft
 	DecisionInvalidAdministrator
 )
-
-func (d Decision) HTTPStatus() int {
-	switch d {
-	case DecisionAllowed:
-		return http.StatusOK
-	case DecisionCreated:
-		return http.StatusCreated
-	case DecisionNotFound:
-		return http.StatusNotFound
-	case DecisionForbidden:
-		return http.StatusForbidden
-	case DecisionRejectUnpublishedOrOverdue:
-		return http.StatusUnprocessableEntity
-	case DecisionDisallowMutation:
-		return http.StatusMethodNotAllowed
-	case DecisionDuplicateResponse:
-		return http.StatusConflict
-	case DecisionCannotRevertSubmittedToDraft, DecisionInvalidAdministrator:
-		return http.StatusBadRequest
-	default:
-		return http.StatusInternalServerError
-	}
-}
 
 type QuestionnaireAccess struct {
 	IsDeleted                bool

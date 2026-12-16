@@ -14,6 +14,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -97,16 +98,16 @@ func (r faultyQuestionnaireRepo) DeleteQuestionnaire(ctx context.Context, questi
 	return r.IQuestionnaire.DeleteQuestionnaire(ctx, questionnaireID)
 }
 
-func (r faultyQuestionnaireRepo) GetQuestionnaires(ctx context.Context, userID string, sort string, search string, pageNum int, onlyTargetingMe bool, onlyAdministratedByMe bool, notOverDue bool, hasMyResponse *bool, hasMyDraft *bool, isDraft *bool, countOnly bool) ([]model.QuestionnaireInfo, int, int, error) {
+func (r faultyQuestionnaireRepo) GetQuestionnaires(ctx context.Context, cond usecase.QuestionnaireSearch) (model.QuestionnairePage, error) {
 	if err := r.p.check("GetQuestionnaires"); err != nil {
-		return nil, 0, 0, err
+		return model.QuestionnairePage{}, err
 	}
-	return r.IQuestionnaire.GetQuestionnaires(ctx, userID, sort, search, pageNum, onlyTargetingMe, onlyAdministratedByMe, notOverDue, hasMyResponse, hasMyDraft, isDraft, countOnly)
+	return r.IQuestionnaire.GetQuestionnaires(ctx, cond)
 }
 
-func (r faultyQuestionnaireRepo) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*model.Questionnaires, []string, []string, []uuid.UUID, []string, []string, []uuid.UUID, []string, error) {
+func (r faultyQuestionnaireRepo) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*model.QuestionnaireDetail, error) {
 	if err := r.p.check("GetQuestionnaireInfo"); err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, err
+		return nil, err
 	}
 	return r.IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
 }
@@ -522,7 +523,7 @@ func (r faultyResponseRepo) DeleteResponsesByResponseIDs(ctx context.Context, re
 }
 
 type faultyReminderTargetRepo struct {
-	reminderTargetRepository
+	ReminderTargetRepository
 	p *faultPlan
 }
 
@@ -530,25 +531,25 @@ func (r faultyReminderTargetRepo) GetReminderTarget(ctx context.Context, questio
 	if err := r.p.check("GetReminderTarget"); err != nil {
 		return nil, err
 	}
-	return r.reminderTargetRepository.GetReminderTarget(ctx, questionnaireID, userID)
+	return r.ReminderTargetRepository.GetReminderTarget(ctx, questionnaireID, userID)
 }
 
 func (r faultyReminderTargetRepo) UpsertReminderTarget(ctx context.Context, questionnaireID int, userID string, isCanceled bool) error {
 	if err := r.p.check("UpsertReminderTarget"); err != nil {
 		return err
 	}
-	return r.reminderTargetRepository.UpsertReminderTarget(ctx, questionnaireID, userID, isCanceled)
+	return r.ReminderTargetRepository.UpsertReminderTarget(ctx, questionnaireID, userID, isCanceled)
 }
 
 func (r faultyReminderTargetRepo) DeleteReminderTargets(ctx context.Context, questionnaireID int) error {
 	if err := r.p.check("DeleteReminderTargets"); err != nil {
 		return err
 	}
-	return r.reminderTargetRepository.DeleteReminderTargets(ctx, questionnaireID)
+	return r.ReminderTargetRepository.DeleteReminderTargets(ctx, questionnaireID)
 }
 
 type faultyIdempotencyKeyRepo struct {
-	idempotencyKeyRepository
+	IdempotencyKeyRepository
 	p *faultPlan
 }
 
@@ -556,59 +557,47 @@ func (r faultyIdempotencyKeyRepo) InsertIdempotencyKey(ctx context.Context, user
 	if err := r.p.check("InsertIdempotencyKey"); err != nil {
 		return 0, err
 	}
-	return r.idempotencyKeyRepository.InsertIdempotencyKey(ctx, userID, scope, key, requestHash)
+	return r.IdempotencyKeyRepository.InsertIdempotencyKey(ctx, userID, scope, key, requestHash)
 }
 
 func (r faultyIdempotencyKeyRepo) SetIdempotencyKeyResource(ctx context.Context, id int, resourceID int) error {
 	if err := r.p.check("SetIdempotencyKeyResource"); err != nil {
 		return err
 	}
-	return r.idempotencyKeyRepository.SetIdempotencyKeyResource(ctx, id, resourceID)
+	return r.IdempotencyKeyRepository.SetIdempotencyKeyResource(ctx, id, resourceID)
 }
 
 func (r faultyIdempotencyKeyRepo) GetIdempotencyKey(ctx context.Context, userID string, scope string, key string) (*model.IdempotencyKeys, error) {
 	if err := r.p.check("GetIdempotencyKey"); err != nil {
 		return nil, err
 	}
-	return r.idempotencyKeyRepository.GetIdempotencyKey(ctx, userID, scope, key)
+	return r.IdempotencyKeyRepository.GetIdempotencyKey(ctx, userID, scope, key)
 }
 
 // newFaultyControllers wires real repositories wrapped by p into fresh
 // controllers. The webhook records notifications so tests can verify that a
 // failed write never announces anything.
-func newFaultyControllers(p *faultPlan, webhook *recordingWebhook) (*Questionnaire, *Response) {
-	questionnaireRepo := faultyQuestionnaireRepo{IQuestionnaire: IQuestionnaire, p: p}
-	respondentRepo := faultyRespondentRepo{IRespondent: IRespondent, p: p}
-	responseRepo := faultyResponseRepo{IResponse: IResponse, p: p}
-	targetRepo := faultyTargetRepo{ITarget: ITarget, p: p}
-	questionRepo := faultyQuestionRepo{IQuestion: IQuestion, p: p}
-	optionRepo := faultyOptionRepo{IOption: IOption, p: p}
-	validationRepo := faultyValidationRepo{IValidation: IValidation, p: p}
-	scaleLabelRepo := faultyScaleLabelRepo{IScaleLabel: IScaleLabel, p: p}
-
-	response := NewResponse(questionnaireRepo, respondentRepo, responseRepo, targetRepo, questionRepo, optionRepo, validationRepo, scaleLabelRepo, ITransaction)
-	questionnaire := NewQuestionnaire(
-		questionnaireRepo,
-		targetRepo,
-		faultyTargetGroupRepo{ITargetGroup: ITargetGroup, p: p},
-		faultyTargetUserRepo{ITargetUser: ITargetUser, p: p},
-		faultyAdministratorRepo{IAdministrator: IAdministrator, p: p},
-		faultyAdministratorGroupRepo{IAdministratorGroup: IAdministratorGroup, p: p},
-		faultyAdministratorUserRepo{IAdministratorUser: IAdministratorUser, p: p},
-		questionRepo,
-		optionRepo,
-		scaleLabelRepo,
-		validationRepo,
-		ITransaction,
-		respondentRepo,
-		webhook,
-		nil,
-		response,
-		NewReminder(nil),
-	)
-	questionnaire.reminderTargets = faultyReminderTargetRepo{reminderTargetRepository: model.NewReminderTarget(), p: p}
-	questionnaire.idempotencyKeys = faultyIdempotencyKeyRepo{idempotencyKeyRepository: model.NewIdempotencyKey(), p: p}
-	return questionnaire, response
+func newFaultyControllers(p *faultPlan, webhook *recordingWebhook) (*questionnaireAPI, *Response) {
+	api := newQuestionnaireAPI(testRepos{
+		questionnaire:   faultyQuestionnaireRepo{IQuestionnaire: IQuestionnaire, p: p},
+		respondent:      faultyRespondentRepo{IRespondent: IRespondent, p: p},
+		response:        faultyResponseRepo{IResponse: IResponse, p: p},
+		target:          faultyTargetRepo{ITarget: ITarget, p: p},
+		targetGroup:     faultyTargetGroupRepo{ITargetGroup: ITargetGroup, p: p},
+		targetUser:      faultyTargetUserRepo{ITargetUser: ITargetUser, p: p},
+		admin:           faultyAdministratorRepo{IAdministrator: IAdministrator, p: p},
+		adminGroup:      faultyAdministratorGroupRepo{IAdministratorGroup: IAdministratorGroup, p: p},
+		adminUser:       faultyAdministratorUserRepo{IAdministratorUser: IAdministratorUser, p: p},
+		question:        faultyQuestionRepo{IQuestion: IQuestion, p: p},
+		option:          faultyOptionRepo{IOption: IOption, p: p},
+		scaleLabel:      faultyScaleLabelRepo{IScaleLabel: IScaleLabel, p: p},
+		validation:      faultyValidationRepo{IValidation: IValidation, p: p},
+		transaction:     ITransaction,
+		webhook:         webhook,
+		reminderTargets: faultyReminderTargetRepo{ReminderTargetRepository: model.NewReminderTarget(), p: p},
+		idempotencyKeys: faultyIdempotencyKeyRepo{IdempotencyKeyRepository: model.NewIdempotencyKey(), p: p},
+	})
+	return api, api.Response
 }
 
 func newTestEchoContext() echo.Context {

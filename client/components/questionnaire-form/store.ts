@@ -1,17 +1,7 @@
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import { normalizeQuestionnaireTargetsForForm } from './converter';
-import type {
-  QuestionnaireFormSettings,
-  QuestionSettings,
-  QuestionSettingsBase,
-  QuestionSettingsByType,
-  QuestionSettingsMultipleChoice,
-  QuestionSettingsNumber,
-  QuestionSettingsScale,
-  QuestionSettingsSingleChoice,
-  QuestionSettingsText,
-  QuestionSettingsTextLong,
-} from './type';
+import { isQuestionCategory, type QuestionSettingsOf, type QuestionType } from '~/models/question';
+import type { QuestionnaireFormSettings, QuestionSettings, QuestionSettingsBase } from './type';
 
 export const MAX_TEXT_LENGTH = 2147483647;
 
@@ -41,42 +31,23 @@ const createDefaultQuestionSettingsBase = (): QuestionSettingsBase => ({
   is_required: false,
 });
 
-const defaultQuestionSettingsText: QuestionSettingsText = {
-  question_type: 'Text',
+const defaultQuestionSettingsByType: { [T in QuestionType]: QuestionSettingsOf<T> } = {
+  Text: { question_type: 'Text' },
+  TextLong: { question_type: 'TextLong' },
+  Number: { question_type: 'Number' },
+  SingleChoice: { question_type: 'SingleChoice', options: [] },
+  MultipleChoice: { question_type: 'MultipleChoice', options: [] },
+  Scale: { question_type: 'Scale', min_value: 1, max_value: 5 },
 };
 
-const defaultQuestionSettingsTextLong: QuestionSettingsTextLong = {
-  question_type: 'TextLong',
-};
-
-const defaultQuestionSettingsNumber: QuestionSettingsNumber = {
-  question_type: 'Number',
-};
-
-const defaultQuestionSettingsSingleChoice: QuestionSettingsSingleChoice = {
-  question_type: 'SingleChoice',
-  options: [],
-};
-
-const defaultQuestionSettingsMultipleChoice: QuestionSettingsMultipleChoice = {
-  question_type: 'MultipleChoice',
-  options: [],
-};
-
-const defaultQuestionSettingsScale: QuestionSettingsScale = {
-  question_type: 'Scale',
-  min_value: 1,
-  max_value: 5,
-};
-
-const defaultQuestionSettingsByType = {
-  Text: defaultQuestionSettingsText,
-  TextLong: defaultQuestionSettingsTextLong,
-  Number: defaultQuestionSettingsNumber,
-  SingleChoice: defaultQuestionSettingsSingleChoice,
-  MultipleChoice: defaultQuestionSettingsMultipleChoice,
-  Scale: defaultQuestionSettingsScale,
-} satisfies Record<QuestionSettings['question_type'], QuestionSettingsByType>;
+/** 選択肢の配列を共有しないように複製し、新しい仮 ID を振る */
+export const cloneQuestionSettings = (
+  question: Omit<QuestionSettingsBase, 'question_id'> & QuestionSettingsOf,
+  questionId: number,
+): QuestionSettings =>
+  'options' in question
+    ? { ...question, options: [...question.options], question_id: questionId }
+    : { ...question, question_id: questionId };
 
 export const useStoreNewQuestionnaireForm = defineStore(
   'NewQuestionnaireForm',
@@ -123,18 +94,7 @@ export const useStoreNewQuestionnaireForm = defineStore(
           users: adminUser ? [adminUser] : [],
           groups: [],
         },
-        questions: detail.questions.map((q) =>
-          q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice'
-            ? {
-                ...q,
-                options: [...(q.options ?? [])],
-                question_id: createId(),
-              }
-            : {
-                ...q,
-                question_id: createId(),
-              },
-        ),
+        questions: detail.questions.map((q) => cloneQuestionSettings(q, createId())),
         is_published: false,
       };
       state.value = nextState;
@@ -158,11 +118,7 @@ export const useStoreNewQuestionnaireForm = defineStore(
   { persist: { pick: ['state', 'hasAutoPopulatedAdmin'] } },
 );
 
-export const addQuestion = (
-  state: QuestionnaireFormSettings,
-  type: QuestionSettings['question_type'],
-  index?: number,
-): number => {
+export const addQuestion = (state: QuestionnaireFormSettings, type: QuestionType, index?: number): number => {
   const newQuestion = {
     ...createDefaultQuestionSettingsBase(),
     ...structuredClone(defaultQuestionSettingsByType[type]),
@@ -181,17 +137,7 @@ export const copyQuestion = (state: QuestionnaireFormSettings, id: number, index
   const question = state.questions.find((q) => q.question_id === id);
   if (question === undefined) return false;
 
-  const newQuestion: QuestionSettings =
-    'options' in question
-      ? {
-          ...question,
-          options: [...question.options],
-          question_id: createId(),
-        }
-      : {
-          ...question,
-          question_id: createId(),
-        };
+  const newQuestion = cloneQuestionSettings(question, createId());
 
   if (index === undefined) {
     state.questions.push(newQuestion);
@@ -242,28 +188,18 @@ export const getValidationErrors = (state: QuestionnaireFormSettings): Error[] =
     errors.push({ message: 'タイトルが空欄の質問があります' });
   }
 
-  if (
-    state.questions.some(
-      (q) => (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') && q.options.length === 0,
-    )
-  ) {
+  if (state.questions.some((q) => isQuestionCategory(q, 'choice') && q.options.length === 0)) {
     errors.push({ message: '選択肢がない質問があります' });
   }
 
-  if (
-    state.questions.some(
-      (q) =>
-        (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') &&
-        q.options.some((o) => o.trim() === ''),
-    )
-  ) {
+  if (state.questions.some((q) => isQuestionCategory(q, 'choice') && q.options.some((o) => o.trim() === ''))) {
     errors.push({ message: '選択肢に空欄が含まれる質問があります' });
   }
 
   if (
     state.questions.some(
       (q) =>
-        (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') &&
+        isQuestionCategory(q, 'choice') &&
         // 質問カードの表示と同じく、前後の空白を除いて比べる
         new Set(q.options.map((o) => o.trim())).size !== q.options.length,
     )
@@ -274,7 +210,7 @@ export const getValidationErrors = (state: QuestionnaireFormSettings): Error[] =
   if (
     state.questions.some(
       (q) =>
-        (q.question_type === 'Text' || q.question_type === 'TextLong') &&
+        isQuestionCategory(q, 'text') &&
         q.max_length !== undefined &&
         (!Number.isInteger(q.max_length) || q.max_length <= 0 || q.max_length > MAX_TEXT_LENGTH),
     )

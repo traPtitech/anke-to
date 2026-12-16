@@ -5,7 +5,7 @@ import DetailLoadingIndicator from '~/components/ui/page-state/detail-loading-in
 import ErrorStatePanel from '~/components/ui/page-state/error-state-panel.vue';
 import { usePageSeo } from '~/composables/use-page-seo';
 import { useGetQuestionnaire } from '~/composables/type-fetch/anke-to/client';
-import type { GatewayQuestion } from '~/models/question';
+import { isQuestionCategory, questionTypeLabels } from '~/models/question';
 
 const questionnaireId = useRouteQuestionnaireId();
 const { data, error, refresh } = useGetQuestionnaire(questionnaireId);
@@ -14,17 +14,6 @@ usePageSeo({
   title: computed(() => (data.value ? `「${data.value.title}」の質問一覧` : '読み込み中...')),
   description: 'アンケートに含まれる質問を一覧で確認できます。',
 });
-
-const questionTypeLabelMap = {
-  Text: '短文',
-  TextLong: '長文',
-  Number: '数値',
-  SingleChoice: '単一選択',
-  MultipleChoice: '複数選択',
-  Scale: '評価',
-} as const;
-
-const getQuestionTypeLabel = (question: GatewayQuestion) => questionTypeLabelMap[question.question_type];
 
 const handleRetry = async () => {
   await refresh();
@@ -60,7 +49,7 @@ const handleRetry = async () => {
             <span class="question-index">{{ index + 1 }}.</span>
             <h2 class="question-title">{{ question.title }}</h2>
             <span class="question-type-chip">
-              {{ getQuestionTypeLabel(question) }}
+              {{ questionTypeLabels[question.question_type] }}
             </span>
             <span
               class="question-required-chip"
@@ -74,22 +63,13 @@ const handleRetry = async () => {
 
           <MarkdownBlock :content="question.description" class="question-description" />
 
-          <ul
-            v-if="question.question_type === 'SingleChoice' || question.question_type === 'MultipleChoice'"
-            class="question-options"
-          >
+          <ul v-if="isQuestionCategory(question, 'choice')" class="question-options">
             <li v-for="option in question.options" :key="option">
               {{ option }}
             </li>
           </ul>
 
-          <div
-            v-if="
-              (question.question_type === 'Text' || question.question_type === 'TextLong') &&
-              question.max_length !== undefined
-            "
-            class="question-meta"
-          >
+          <div v-if="isQuestionCategory(question, 'text') && question.max_length !== undefined" class="question-meta">
             <span>最大文字数: {{ question.max_length }}文字</span>
           </div>
 

@@ -153,6 +153,13 @@ const sendJson = (res, status, data, etag) => {
   res.end(body);
 };
 
+// 開発時に image-proxy.trap.jp の代わりに配信する、名前から色と頭文字を決めた画像
+const placeholderSvg = (label) => {
+  const hue = [...label].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 0);
+  const initial = (label.match(/[A-Za-z0-9]/)?.[0] ?? '?').toUpperCase();
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48"><rect width="48" height="48" fill="hsl(${hue} 55% 55%)"/><text x="24" y="31" font-family="sans-serif" font-size="22" fill="#fff" text-anchor="middle">${initial}</text></svg>`;
+};
+
 export const startFakeTraq = async ({ port = 0, host = '127.0.0.1', webhookSecret = 'e2e-secret' } = {}) => {
   const webhooks = [];
   const stats = {};
@@ -185,6 +192,15 @@ export const startFakeTraq = async ({ port = 0, host = '127.0.0.1', webhookSecre
       }
       res.writeHead(204);
       res.end();
+      return;
+    }
+
+    const image = req.method === 'GET' && pathname.match(/^\/(icon|stamp)\/([^/]+)$/);
+    if (image) {
+      const name = decodeURIComponent(image[2]);
+      const label = image[1] === 'stamp' ? (FAKE_STAMPS.find((s) => s.id === name)?.name ?? name) : name;
+      res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'max-age=3600' });
+      res.end(placeholderSvg(label));
       return;
     }
 
@@ -308,6 +324,10 @@ export const startFakeTraq = async ({ port = 0, host = '127.0.0.1', webhookSecre
     server,
     baseUrl,
     webhookBaseUrl: `${baseUrl}/webhooks`,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 };

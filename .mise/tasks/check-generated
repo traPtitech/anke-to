@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="コミット済みの生成コードが入力と一致するかを検査する (再生成した結果は作業ツリーに残る)"
+#MISE depends=["install:client"]
+set -euo pipefail
+files=(openapi/server.go openapi/spec.go openapi/types.go wire_gen.go client/composables/type-fetch/anke-to/openapi.ts)
+before=$(mktemp -d)
+trap 'rm -rf "$before"' EXIT
+for f in "${files[@]}"; do
+  mkdir -p "$before/$(dirname "$f")"
+  cp "$f" "$before/$f"
+done
+mise run generate:server ::: generate:client
+stale=0
+for f in "${files[@]}"; do
+  if ! diff -u --label "$f (before)" --label "$f (generated)" "$before/$f" "$f"; then
+    stale=1
+  fi
+done
+if ((stale)); then
+  echo "生成コードが古いままでした。再生成した上のファイルをコミットしてください。" >&2
+  exit 1
+fi

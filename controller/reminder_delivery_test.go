@@ -109,13 +109,13 @@ func TestReminderActionExpandsAllMentionToActiveMembers(t *testing.T) {
 	const id = 1 << 30
 	allMentionQuestionnaire := func(t *testing.T) *mock_model.MockIQuestionnaire {
 		mockQ := mock_model.NewMockIQuestionnaire(gomock.NewController(t))
-		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), id).Return(&model.Questionnaires{
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), id).Return(reminderDetail(&model.Questionnaires{
 			ID:           id,
 			Title:        "all",
 			IsPublished:  true,
 			ResTimeLimit: null.TimeFrom(time.Now().Add(2 * time.Hour)),
 			Targets:      []model.Targets{{QuestionnaireID: id, UserTraqid: "traP"}},
-		}, nil, nil, nil, []string{"admin"}, nil, nil, []string{"answered"}, nil)
+		}, []string{"admin"}, []string{"answered"}), nil)
 		return mockQ
 	}
 	user := func(name string, bot bool) map[string]any {
@@ -198,7 +198,7 @@ func TestExecuteReminderOnceStopsOnDependencyFailure(t *testing.T) {
 			if tc.infoErr == nil {
 				info = published
 			}
-			mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 20).Return(info, nil, nil, nil, []string{"admin"}, nil, nil, nil, tc.infoErr)
+			mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 20).Return(reminderDetail(info, []string{"admin"}, nil), tc.infoErr)
 			mockWH.EXPECT().PostMessage(gomock.Any()).Return(tc.postErr).Times(tc.wantPosts)
 
 			err := ExecuteReminderOnce(t.Context(), mockQ, tc.overrides, nil, mockWH, now, 20, "1時間")

@@ -1,12 +1,12 @@
 <script lang="ts" setup>
 import BaseDataTable from '~/components/ui/base/base-data-table.vue';
 import type { BaseDataTableColumn } from '~/components/ui/base/types';
-import type { QuestionResultSingleChoice } from '../composables/use-questionnaire-result';
+import type { QuestionResultOf } from '../composables/use-questionnaire-result';
 import RespondentsCell from '../respondents-cell.vue';
 import { aggregateResponseCounts } from './aggregate-counts';
 
 const props = defineProps<{
-  result: QuestionResultSingleChoice;
+  result: QuestionResultOf<'SingleChoice'>;
   isAnonymous: boolean;
   questionnaireId: number;
 }>();

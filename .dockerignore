@@ -5,4 +5,12 @@ README.md
 
 buildx-cache
 client/
+e2e/
+spec/
+.agents/
+.claude/
+.mise/
+.env
+coverage/
+*.out
 anke-to

@@ -149,7 +149,7 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 			domain.ActorRole{UserID: userID, IsAdmin: isAdmin},
 		)
 		if decision != domain.DecisionAllowed {
-			return c.String(decision.HTTPStatus(), "The questionnaire is not published.")
+			return c.String(DecisionStatus(decision), "The questionnaire is not published.")
 		}
 
 		c.Set(questionnaireIDKey, questionnaireID)
@@ -263,7 +263,7 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
 			}
 			if decision != domain.DecisionAllowed {
-				return c.String(decision.HTTPStatus(), "You do not have permission to view this response.")
+				return c.String(DecisionStatus(decision), "You do not have permission to view this response.")
 			}
 			return next(c)
 		}
@@ -343,7 +343,7 @@ func (m *Middleware) RespondentAuthenticate(next echo.HandlerFunc) echo.HandlerF
 			domain.ResponseAccess{IsOwner: respondent.UserTraqid == userID},
 			domain.ActorRole{UserID: userID, IsAdmin: privilegeInfo.IsAdministrator},
 		)
-		switch decision.HTTPStatus() {
+		switch DecisionStatus(decision) {
 		case http.StatusForbidden:
 			if respondent.UserTraqid != userID {
 				return c.String(http.StatusForbidden, "You are not a respondent of this response.")

@@ -13,6 +13,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 )
@@ -1503,7 +1504,16 @@ func getQuestionnairesTest(t *testing.T) {
 	for _, testCase := range testCases {
 		ctx := context.Background()
 
-		questionnaires, totalRecords, pageMax, err := questionnaireImpl.GetQuestionnaires(ctx, testCase.args.userID, testCase.args.sort, testCase.args.search, testCase.args.pageNum, testCase.args.onlyTargetingMe, testCase.args.onlyAdministratedByMe, false, nil, nil, nil, testCase.args.countOnly) // isDraft=nil: published only
+		page, err := questionnaireImpl.GetQuestionnaires(ctx, usecase.QuestionnaireSearch{ // IsDraft=nil: published only
+			UserID:                testCase.args.userID,
+			Sort:                  testCase.args.sort,
+			Search:                testCase.args.search,
+			PageNum:               testCase.args.pageNum,
+			OnlyTargetingMe:       testCase.args.onlyTargetingMe,
+			OnlyAdministratedByMe: testCase.args.onlyAdministratedByMe,
+			CountOnly:             testCase.args.countOnly,
+		})
+		questionnaires, totalRecords, pageMax := page.Questionnaires, page.TotalRecords, page.PageMax
 
 		if !testCase.expect.isErr {
 			assertion.NoError(err, testCase.description, "no error")
@@ -1799,7 +1809,7 @@ func getQuestionnaireInfoTest(t *testing.T) {
 	for _, testCase := range testCases {
 		ctx := context.Background()
 
-		actualQuestionnaire, actualTargets, actualTargetUsers, actualTargetGroups, actualAdministrators, actualAdministratorUsers, actualAdministratorGroups, actualRespondents, err := questionnaireImpl.GetQuestionnaireInfo(ctx, testCase.questionnaireID)
+		actualDetail, err := questionnaireImpl.GetQuestionnaireInfo(ctx, testCase.questionnaireID)
 
 		if !testCase.expect.isErr {
 			assertion.NoError(err, testCase.description, "no error")
@@ -1811,6 +1821,10 @@ func getQuestionnaireInfoTest(t *testing.T) {
 		if err != nil {
 			continue
 		}
+		actualQuestionnaire := actualDetail.Questionnaire
+		actualTargets, actualTargetUsers, actualTargetGroups := actualDetail.Targets.All, actualDetail.Targets.Users, actualDetail.Targets.Groups
+		actualAdministrators, actualAdministratorUsers, actualAdministratorGroups := actualDetail.Administrators.All, actualDetail.Administrators.Users, actualDetail.Administrators.Groups
+		actualRespondents := actualDetail.Respondents
 
 		assertion.Equal(testCase.expect.questionnaire.ID, actualQuestionnaire.ID, testCase.description, "questionnaire(ID)")
 		assertion.Equal(testCase.expect.questionnaire.Title, actualQuestionnaire.Title, testCase.description, "questionnaire(Title)")
@@ -2645,7 +2659,7 @@ func TestGetQuestionnaireIsPublished(t *testing.T) {
 	require.NoError(t, questionnaireImpl.DeleteQuestionnaire(ctx, publishedID))
 	_, err = questionnaireImpl.GetQuestionnaireIsPublished(ctx, publishedID)
 	assert.ErrorIs(t, err, ErrRecordNotFound)
-	_, _, _, _, _, _, _, _, err = questionnaireImpl.GetQuestionnaireInfo(ctx, publishedID)
+	_, err = questionnaireImpl.GetQuestionnaireInfo(ctx, publishedID)
 	assert.ErrorIs(t, err, ErrRecordNotFound)
 }
 
@@ -2663,7 +2677,8 @@ func TestGetQuestionnairesAllMentionIsNotAdministrator(t *testing.T) {
 	})
 	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qID, []string{"traP"}))
 
-	infos, _, _, err := questionnaireImpl.GetQuestionnaires(ctx, "ordinaryUser", "", title, 1, false, false, false, nil, nil, nil, false)
+	page, err := questionnaireImpl.GetQuestionnaires(ctx, usecase.QuestionnaireSearch{UserID: "ordinaryUser", Search: title, PageNum: 1})
+	infos := page.Questionnaires
 	require.NoError(t, err)
 	require.Len(t, infos, 1)
 	assert.False(t, infos[0].IsAdministratedByMe)

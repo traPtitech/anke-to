@@ -24,6 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/traq"
 	"github.com/traPtitech/anke-to/traq/mock_traq"
 	"go.uber.org/mock/gomock"
 	"gopkg.in/guregu/null.v4"
@@ -65,9 +66,10 @@ func (w *recordingWebhook) PostMessage(message string) error {
 	return nil
 }
 
-func newTestQuestionnaireWithWebhook(webhook *recordingWebhook) *Questionnaire {
-	response := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, ITransaction)
-	return NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, ITransaction, IRespondent, webhook, nil, response, NewReminder(nil))
+func newTestQuestionnaireWithWebhook(webhook traq.IWebhook) *questionnaireAPI {
+	repos := dbRepos()
+	repos.webhook = webhook
+	return newQuestionnaireAPI(repos)
 }
 
 func setupSampleQuestionnaire() {
@@ -1289,7 +1291,7 @@ func TestPostQuestionnaire(t *testing.T) {
 func TestQuestionnairePublicationNotification(t *testing.T) {
 	assertion := assert.New(t)
 
-	post := func(t *testing.T, questionnaireController *Questionnaire, params openapi.PostQuestionnaireJSONRequestBody) openapi.QuestionnaireDetail {
+	post := func(t *testing.T, questionnaireController *questionnaireAPI, params openapi.PostQuestionnaireJSONRequestBody) openapi.QuestionnaireDetail {
 		t.Helper()
 
 		e := echo.New()
@@ -1304,7 +1306,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 		return detail
 	}
 
-	edit := func(t *testing.T, questionnaireController *Questionnaire, detail openapi.QuestionnaireDetail, params openapi.PostQuestionnaireJSONRequestBody) {
+	edit := func(t *testing.T, questionnaireController *questionnaireAPI, detail openapi.QuestionnaireDetail, params openapi.PostQuestionnaireJSONRequestBody) {
 		t.Helper()
 
 		editParams := postQuestionnaireParams2EditQuestionnaireParams(detail.QuestionnaireId, detail.Questions, params)
@@ -1441,7 +1443,7 @@ func TestGetQuestionnaire(t *testing.T) {
 			valid := true
 			for valid {
 				ctx := context.Background()
-				_, _, _, _, _, _, _, _, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
+				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
 				if errors.Is(err, model.ErrRecordNotFound) {
 					valid = false
 				} else if err != nil {
@@ -2171,7 +2173,7 @@ func TestEditQuestionnaire(t *testing.T) {
 			valid := true
 			for valid {
 				ctx := context.Background()
-				_, _, _, _, _, _, _, _, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
+				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
 				if errors.Is(err, model.ErrRecordNotFound) {
 					valid = false
 				} else if err != nil {
@@ -2338,7 +2340,7 @@ func TestDeleteQuestionnaire(t *testing.T) {
 			valid := true
 			for valid {
 				c := context.Background()
-				_, _, _, _, _, _, _, _, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
+				_, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
 				if errors.Is(err, model.ErrRecordNotFound) {
 					valid = false
 				} else if err != nil {
@@ -2365,7 +2367,7 @@ func TestDeleteQuestionnaire(t *testing.T) {
 		}
 
 		c := context.Background()
-		_, _, _, _, _, _, _, _, err = IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
+		_, err = IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
 
 		if err == nil {
 			assertion.Fail("questionnaire not deleted")
@@ -2468,7 +2470,7 @@ func TestCloseQuestionnaire(t *testing.T) {
 			valid := true
 			for valid {
 				c := context.Background()
-				_, _, _, _, _, _, _, _, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
+				_, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
 				if errors.Is(err, model.ErrRecordNotFound) {
 					valid = false
 				} else if err != nil {
@@ -2511,12 +2513,10 @@ func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
 
 	ctrl := gomock.NewController(t)
 	mockWebhook := mock_traq.NewMockIWebhook(ctrl)
-	qWithHook := NewQuestionnaire(
-		IQuestionnaire, ITarget, ITargetGroup, ITargetUser,
-		IAdministrator, IAdministratorGroup, IAdministratorUser,
-		IQuestion, IOption, IScaleLabel, IValidation, ITransaction,
-		IRespondent, mockWebhook, nil, r, re,
-	)
+	repos := dbRepos()
+	repos.webhook = mockWebhook
+	repos.reminder = re
+	qWithHook := newQuestionnaireAPI(repos)
 
 	e := echo.New()
 	draft := newSampleQuestionnaire()
@@ -3598,7 +3598,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			valid := true
 			for valid {
 				ctx := context.Background()
-				_, _, _, _, _, _, _, _, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
+				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
 				if errors.Is(err, model.ErrRecordNotFound) {
 					valid = false
 				} else if err != nil {
@@ -4486,8 +4486,10 @@ func (c *countingTransaction) Do(ctx context.Context, opts *sql.TxOptions, fn fu
 func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t *testing.T) {
 	setupSampleQuestionnaire()
 	txSpy := &countingTransaction{ITransaction: ITransaction}
-	respCtrl := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, txSpy)
-	qSpy := NewQuestionnaire(IQuestionnaire, ITarget, ITargetGroup, ITargetUser, IAdministrator, IAdministratorGroup, IAdministratorUser, IQuestion, IOption, IScaleLabel, IValidation, txSpy, IRespondent, &recordingWebhook{}, nil, respCtrl, NewReminder(nil))
+	repos := dbRepos()
+	repos.transaction = txSpy
+	repos.webhook = &recordingWebhook{}
+	qSpy := newQuestionnaireAPI(repos)
 
 	invalidScaleNew := openapi.NewQuestion{Title: "bad scale"}
 	require.NoError(t, invalidScaleNew.FromQuestionSettingsScale(openapi.QuestionSettingsScale{

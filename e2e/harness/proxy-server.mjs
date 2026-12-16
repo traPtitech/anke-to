@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import http from 'node:http';
+import net from 'node:net';
 import path from 'node:path';
 
 const MIME_TYPES = {
@@ -45,47 +46,96 @@ const resolveUser = (req) => {
   return undefined;
 };
 
-export const startProxyServer = async ({ port = 0, host = '127.0.0.1', backendUrl, staticDir }) => {
+const pipeTo = (target, req, res, extraHeaders = {}) => {
+  const proxyReq = http.request(
+    {
+      hostname: target.hostname,
+      port: Number(target.port),
+      method: req.method,
+      path: req.url,
+      headers: { ...req.headers, ...extraHeaders },
+    },
+    (proxyRes) => {
+      res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
+      proxyRes.pipe(res);
+    },
+  );
+  proxyReq.on('error', (err) => {
+    if (!res.headersSent) {
+      res.writeHead(502, { 'Content-Type': 'application/json' });
+    }
+    res.end(JSON.stringify({ message: `Proxy error: ${err.message}` }));
+  });
+  req.pipe(proxyReq);
+};
+
+// Nuxt 開発サーバーの HMR (WebSocket) をそのまま中継する
+const pipeUpgrade = (target, req, socket, head) => {
+  const upstream = net.connect(Number(target.port), target.hostname, () => {
+    const headerLines = Object.entries(req.headers).flatMap(([k, v]) =>
+      (Array.isArray(v) ? v : [v]).map((value) => `${k}: ${value}`),
+    );
+    upstream.write(`${req.method} ${req.url} HTTP/${req.httpVersion}\r\n${headerLines.join('\r\n')}\r\n\r\n`);
+    upstream.write(head);
+    upstream.pipe(socket);
+    socket.pipe(upstream);
+  });
+  upstream.on('error', () => socket.destroy());
+  socket.on('error', () => upstream.destroy());
+};
+
+/**
+ * frontendUrl を渡すと /api 以外を Nuxt 開発サーバーへ中継し、渡さなければ staticDir のビルド済み SPA を配信する。
+ * defaultUser を渡すと、利用者の Cookie がないページの読み込みをその利用者に設定する。/_e2e/as/<user> で切り替えられる。
+ */
+export const startProxyServer = async ({
+  port = 0,
+  host = '127.0.0.1',
+  backendUrl,
+  staticDir,
+  frontendUrl,
+  defaultUser,
+}) => {
   const backendTarget = new URL(backendUrl);
+  const frontendTarget = frontendUrl ? new URL(frontendUrl) : null;
   const resolvedStaticDir = path.resolve(staticDir);
 
   const server = http.createServer(async (req, res) => {
     const reqUrl = req.url ?? '/';
     const parsedUrl = new URL(reqUrl, `http://${req.headers.host ?? 'localhost'}`);
 
-    if (parsedUrl.pathname === '/api' || parsedUrl.pathname.startsWith('/api/')) {
+    const switchUser = parsedUrl.pathname.match(/^\/_e2e\/as\/([^/]+)$/);
+    if (switchUser) {
+      const next = parsedUrl.searchParams.get('next') ?? '/';
+      res.writeHead(302, {
+        'Set-Cookie': `e2e_user=${switchUser[1]}; Path=/; SameSite=Lax`,
+        Location: next.startsWith('/') && !next.startsWith('//') ? next : '/',
+      });
+      res.end();
+      return;
+    }
+
+    const isApi = parsedUrl.pathname === '/api' || parsedUrl.pathname.startsWith('/api/');
+    const isPageLoad = req.method === 'GET' && (req.headers.accept ?? '').includes('text/html');
+    if (defaultUser && !isApi && isPageLoad && !resolveUser(req)) {
+      res.writeHead(302, { Location: `/_e2e/as/${defaultUser}?next=${encodeURIComponent(reqUrl)}` });
+      res.end();
+      return;
+    }
+
+    if (isApi) {
       const forwardedUser = resolveUser(req);
       if (!forwardedUser) {
         res.writeHead(401, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ message: 'Unauthorized: missing user header or e2e_user cookie' }));
         return;
       }
-      const headers = { ...req.headers };
-      headers.host = 'localhost:1323';
-      headers['x-forwarded-user'] = forwardedUser;
+      pipeTo(backendTarget, req, res, { host: 'localhost:1323', 'x-forwarded-user': forwardedUser });
+      return;
+    }
 
-      const proxyReq = http.request(
-        {
-          hostname: backendTarget.hostname,
-          port: Number(backendTarget.port),
-          method: req.method,
-          path: parsedUrl.pathname + parsedUrl.search,
-          headers,
-        },
-        (proxyRes) => {
-          res.writeHead(proxyRes.statusCode ?? 502, proxyRes.headers);
-          proxyRes.pipe(res);
-        },
-      );
-
-      proxyReq.on('error', (err) => {
-        if (!res.headersSent) {
-          res.writeHead(502, { 'Content-Type': 'application/json' });
-        }
-        res.end(JSON.stringify({ message: `Backend proxy error: ${err.message}` }));
-      });
-
-      req.pipe(proxyReq);
+    if (frontendTarget) {
+      pipeTo(frontendTarget, req, res);
       return;
     }
 
@@ -143,13 +193,24 @@ export const startProxyServer = async ({ port = 0, host = '127.0.0.1', backendUr
     }
   });
 
-  await new Promise((resolve) => server.listen(port, host, resolve));
+  if (frontendTarget) {
+    server.on('upgrade', (req, socket, head) => pipeUpgrade(frontendTarget, req, socket, head));
+  }
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, resolve);
+  });
   const address = server.address();
   const url = `http://${host}:${address.port}`;
 
   return {
     server,
     url,
-    close: () => new Promise((resolve) => server.close(() => resolve())),
+    close: () =>
+      new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
   };
 };

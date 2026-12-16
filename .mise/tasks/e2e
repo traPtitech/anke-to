@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="偽 traQ つきのフルスタックで Playwright の E2E を実行する (引数は e2e/ の test に渡す)"
+#MISE depends=["install:client", "install:e2e"]
+set -euo pipefail
+pnpm --dir e2e test "$@"

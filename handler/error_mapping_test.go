@@ -16,6 +16,7 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 	"go.uber.org/mock/gomock"
 	"gopkg.in/guregu/null.v4"
 )
@@ -42,10 +43,13 @@ func newHandlerServer(t *testing.T, withIdentity bool) (*echo.Echo, handlerMocks
 		}).AnyTimes()
 
 	mw := controller.NewMiddleware(nil, m.respondent, nil, m.questionnaire)
+	query := controller.NewQuestionnaireQuery(m.questionnaire, m.respondent, nil)
 	h := &Handler{
-		Questionnaire: controller.NewQuestionnaire(m.questionnaire, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, m.transaction, m.respondent, nil, nil, nil, nil),
-		Response:      controller.NewResponse(m.questionnaire, m.respondent, nil, nil, nil, nil, nil, nil, m.transaction),
-		Middleware:    mw,
+		QuestionnaireQuery:   query,
+		QuestionnaireCommand: controller.NewQuestionnaireCommand(m.questionnaire, nil, nil, nil, m.transaction, nil, nil, nil, query, nil),
+		RemindStatus:         controller.NewRemindStatus(m.questionnaire, nil, nil),
+		Response:             controller.NewResponse(m.questionnaire, m.respondent, nil, nil, m.transaction, nil),
+		Middleware:           mw,
 	}
 	e := echo.New()
 	if withIdentity {
@@ -121,8 +125,8 @@ func TestGetQuestionnairesMapsStorageErrorsToStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			e, m := newHandlerServer(t, true)
-			m.questionnaire.EXPECT().GetQuestionnaires(gomock.Any(), "alice", gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any(), gomock.Any()).
-				Return(nil, 0, 0, tc.err)
+			m.questionnaire.EXPECT().GetQuestionnaires(gomock.Any(), gomock.Cond(func(cond usecase.QuestionnaireSearch) bool { return cond.UserID == "alice" })).
+				Return(model.QuestionnairePage{}, tc.err)
 			rec := serve(e, http.MethodGet, "/api/questionnaires", "")
 			assert.Equal(t, tc.status, rec.Code)
 		})
@@ -133,7 +137,7 @@ func TestQuestionnaireEndpointsPropagateNotFoundAndFailures(t *testing.T) {
 	t.Parallel()
 	notFoundInfo := func(m handlerMocks) {
 		m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 1).
-			Return(nil, nil, nil, nil, nil, nil, nil, nil, model.ErrRecordNotFound)
+			Return(nil, model.ErrRecordNotFound)
 	}
 	notFoundIsPublished := func(m handlerMocks) {
 		m.questionnaire.EXPECT().GetQuestionnaireIsPublished(gomock.Any(), 1).Return(false, model.ErrRecordNotFound)
@@ -148,7 +152,7 @@ func TestQuestionnaireEndpointsPropagateNotFoundAndFailures(t *testing.T) {
 		{"get missing questionnaire", http.MethodGet, "/api/questionnaires/1", "", notFoundInfo, http.StatusNotFound},
 		{"get questionnaire storage failure", http.MethodGet, "/api/questionnaires/1", "", func(m handlerMocks) {
 			m.questionnaire.EXPECT().GetQuestionnaireInfo(gomock.Any(), 1).
-				Return(nil, nil, nil, nil, nil, nil, nil, nil, errors.New("db down"))
+				Return(nil, errors.New("db down"))
 		}, http.StatusInternalServerError},
 		{"edit missing questionnaire", http.MethodPatch, "/api/questionnaires/1", `{}`, notFoundInfo, http.StatusNotFound},
 		{"close missing questionnaire", http.MethodPost, "/api/questionnaires/1/close", "", func(m handlerMocks) {

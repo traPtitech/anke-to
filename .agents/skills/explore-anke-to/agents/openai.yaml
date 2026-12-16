@@ -1,0 +1,4 @@
+interface:
+  display_name: "anke-to の探索的テスト"
+  short_description: "変更に関係する仮説を試し、再現した失敗を回帰テストに残す"
+  default_prompt: "$explore-anke-to で変更した機能の境界条件を実アプリで検証してください。"

@@ -1,39 +1,15 @@
-import type { GatewayQuestion } from '~/models/question';
+import { isQuestionCategory, type AnswerOf, type GatewayQuestion, type QuestionType } from '~/models/question';
 
 export type QuestionElementMode = 'view' | 'edit';
 
-export type QuestionElementBase = GatewayQuestion & { question_id?: number };
-export type QuestionElementText = {
-  question_type: 'Text';
-  answer: string;
-} & QuestionElementBase;
-export type QuestionElementTextLong = {
-  question_type: 'TextLong';
-  answer: string;
-} & QuestionElementBase;
-export type QuestionElementNumber = {
-  question_type: 'Number';
-  answer: number | undefined;
-} & QuestionElementBase;
-export type QuestionElementSingleChoice = {
-  question_type: 'SingleChoice';
-  answer: string | undefined;
-} & QuestionElementBase;
-export type QuestionElementMultipleChoice = {
-  question_type: 'MultipleChoice';
-  answer: string[];
-} & QuestionElementBase;
-export type QuestionElementScale = {
-  question_type: 'Scale';
-  answer: number | undefined;
-} & QuestionElementBase;
-export type QuestionElement =
-  | QuestionElementText
-  | QuestionElementTextLong
-  | QuestionElementNumber
-  | QuestionElementSingleChoice
-  | QuestionElementMultipleChoice
-  | QuestionElementScale;
+/** 空文字や空配列を未回答とする設問以外は、未回答を undefined で表す */
+export type DraftAnswerOf<T extends QuestionType> = T extends 'Text' | 'TextLong' | 'MultipleChoice'
+  ? AnswerOf<T>
+  : AnswerOf<T> | undefined;
+
+export type QuestionElementOf<T extends QuestionType> = GatewayQuestion<T> & { answer: DraftAnswerOf<T> };
+
+export type QuestionElement = { [T in QuestionType]: QuestionElementOf<T> }[QuestionType];
 
 export const checkQuestionFilled = (question: QuestionElement): boolean => {
   switch (question.question_type) {
@@ -60,7 +36,7 @@ export const getQuestionValidationError = (question: QuestionElement): string | 
   }
 
   // convertToBody は空白のみの任意テキスト回答を送信対象外にするため、文字数制約も実質回答がある場合のみ検証する
-  if ((question.question_type === 'Text' || question.question_type === 'TextLong') && checkQuestionFilled(question)) {
+  if (isQuestionCategory(question, 'text') && checkQuestionFilled(question)) {
     const text = question.answer ?? '';
     if (question.max_length !== undefined && [...text].length > question.max_length) {
       return `${question.max_length}文字以内で入力してください (現在 ${[...text].length} 文字)`;

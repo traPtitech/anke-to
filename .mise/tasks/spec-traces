@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+#MISE description="現行の Quint 仕様から適合テスト用の ITF トレースを作り直す。--check は作り直さずに古いかを検査する"
+#MISE depends=["quint-evaluator"]
+set -euo pipefail
+
+out=$(mktemp -d)
+trap 'rm -rf "$out"' EXIT
+
+run() { # seed 名前 [observation]
+  local seed=$1 name=$2 observation=${3:-} extra=(--max-samples=10000 --n-traces=1)
+  [[ -n "$observation" ]] && extra+=(--observation="$observation") || extra=(--max-samples=6 --n-traces=6)
+  quint run --main=state_machine --invariant=AllInvariants --seed="$seed" --max-steps=25 \
+    "${extra[@]}" --out-itf="$out/raw/${name}_{seq}.itf.json" spec/state_machine.qnt >/dev/null
+}
+
+mkdir -p "$out/raw" "$out/traces"
+runs=(
+  '42|trace|'
+  '101|obs_post409|lastEvent.operation == CreateResponse and lastEvent.decision == DuplicateResponse'
+  '102|obs_post403|lastEvent.operation == CreateResponse and lastEvent.decision == Forbidden'
+  '103|obs_editresp400|lastEvent.operation == EditResponse and lastEvent.decision == CannotRevertSubmittedToDraft'
+  '104|obs_editresp405|lastEvent.operation == EditResponse and lastEvent.decision == DisallowMutation'
+  '105|obs_delresp200|lastEvent.operation == DeleteResponse and lastEvent.decision == Allowed'
+  '106|obs_delresp405|lastEvent.operation == DeleteResponse and lastEvent.decision == DisallowMutation'
+  '107|obs_readresp403|lastEvent.operation == ReadResponse and lastEvent.decision == Forbidden'
+  '108|obs_readresp200|lastEvent.operation == ReadResponse and lastEvent.decision == Allowed'
+  '109|obs_republish|lastEvent.operation == EditQuestionnaire and lastEvent.decision == Allowed and lastEvent.notified'
+  '110|obs_reminder|lastEvent.operation == SendReminder and lastEvent.notified'
+  '111|obs_readq403|lastEvent.operation == ReadQuestionnaire and lastEvent.decision == Forbidden'
+  '112|obs_editresp200|lastEvent.operation == EditResponse and lastEvent.decision == Allowed'
+  '113|obs_editresp403|lastEvent.operation == EditResponse and lastEvent.decision == Forbidden'
+  '114|obs_delresp403|lastEvent.operation == DeleteResponse and lastEvent.decision == Forbidden'
+  '115|obs_all_mention_reminder|lastEvent.operation == SendReminder and lastEvent.notified and lastEvent.allMentionTarget'
+  '116|obs_invalid_admin_all_mention|lastEvent.operation == CreateQuestionnaire and lastEvent.decision == InvalidAdministrator'
+  '117|obs_read_remind_all_mention|lastEvent.operation == ReadRemindStatus and lastEvent.decision == Allowed and lastEvent.expectedRemindEnabled and lastEvent.allMentionTarget'
+)
+
+pids=()
+for spec in "${runs[@]}"; do
+  IFS='|' read -r seed name observation <<<"$spec"
+  run "$seed" "$name" "$observation" &
+  pids+=($!)
+done
+for pid in "${pids[@]}"; do wait "$pid"; done
+
+# 生成日時は毎回変わるので落とし、仕様が同じなら同じファイルになるようにする
+for f in "$out"/raw/*.itf.json; do
+  jq -c 'del(."#meta".description, ."#meta".timestamp)' "$f" >"$out/traces/$(basename "$f")"
+done
+
+if [[ "${1:-}" == --check ]]; then
+  if ! diff -rq spec/traces "$out/traces"; then
+    echo "spec/traces が現行の Quint 仕様と一致しません。mise run spec-traces で作り直してコミットしてください。" >&2
+    exit 1
+  fi
+  exit
+fi
+rm -f spec/traces/*.itf.json
+cp "$out"/traces/*.itf.json spec/traces/

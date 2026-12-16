@@ -7,9 +7,10 @@
     "node": ">=24.0.0"
   },
   "scripts": {
+    "dev": "node ./scripts/dev.mjs",
     "test": "node ./scripts/run-e2e.mjs",
     "test:headed": "node ./scripts/run-e2e.mjs --headed",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit && node ./scripts/check-test-collection.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",

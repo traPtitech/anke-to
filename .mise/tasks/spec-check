@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Quint 仕様の型検査、単体テスト、10,000件のランダムシミュレーション"
+#MISE depends=["quint-evaluator"]
+set -euo pipefail
+quint typecheck spec/domain.qnt
+quint typecheck spec/state_machine.qnt
+quint test --main=domain spec/domain.qnt
+quint test --main=state_machine spec/state_machine.qnt
+quint run --main=state_machine --invariant=AllInvariants --max-samples=10000 --max-steps=25 --verbosity=1 spec/state_machine.qnt

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="Apalache で不変条件を有界モデル検査する (SPEC_VERIFY_STEPS で深さを変える。既定 5)"
+#MISE tools={java = "temurin-21"}
+set -euo pipefail
+# 既定のポートを共有すると、先に終わった Quint が別の検査のサーバーも停止する。
+port=$(node -e 'require("node:net").createServer().listen(0, "127.0.0.1", function () { console.log(this.address().port); this.close() })')
+quint verify --server-endpoint="127.0.0.1:$port" --main=state_machine --invariant=AllInvariants \
+  --max-steps="${SPEC_VERIFY_STEPS:-5}" spec/state_machine.qnt

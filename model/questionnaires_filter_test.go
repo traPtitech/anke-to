@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -58,7 +59,8 @@ func TestGetQuestionnairesFilters(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			questionnaires, count, _, err := questionnaireImpl.GetQuestionnaires(ctx, user, "", "^"+prefix, 1, false, false, tc.notOverDue, tc.hasMyResponse, tc.hasMyDraft, nil, false)
+			page, err := questionnaireImpl.GetQuestionnaires(ctx, usecase.QuestionnaireSearch{UserID: user, Search: "^" + prefix, PageNum: 1, NotOverDue: tc.notOverDue, HasMyResponse: tc.hasMyResponse, HasMyDraft: tc.hasMyDraft})
+			questionnaires, count := page.Questionnaires, page.TotalRecords
 			require.NoError(t, err)
 
 			var ids []int

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="探索の観点を選び、同じ実アプリで Playwright を繰り返し実行する"
+exec node e2e/exploration/cli.mjs "$@"

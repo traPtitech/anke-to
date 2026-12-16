@@ -5,22 +5,28 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/traPtitech/anke-to/model"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 )
 
 func TestResponseAnswersMatchQuestionnaire(t *testing.T) {
 	t.Parallel()
-	questions := []model.Questions{{ID: 1, Type: "Text"}, {ID: 2, Type: "Checkbox"}, {ID: 3, Type: "MultipleChoice"}, {ID: 4, Type: "Number"}}
-	options := map[int][]model.Options{
-		2: {{Body: "月"}, {Body: "火"}, {Body: "水"}},
-		3: {{Body: "参加"}, {Body: "欠席"}},
+	questions := []usecase.AnswerableQuestion{
+		{ID: 1, Type: domain.QuestionText},
+		{ID: 2, Type: domain.QuestionMultipleChoice, Options: []string{"月", "火", "水"}},
+		{ID: 3, Type: domain.QuestionSingleChoice, Options: []string{"参加", "欠席"}},
+		{ID: 4, Type: domain.QuestionNumber},
 	}
-	convert := func(t *testing.T, raw string) ([]*model.ResponseMeta, error) {
+	convert := func(t *testing.T, raw string) ([]usecase.StoredAnswer, error) {
 		t.Helper()
 		var body []openapi.NewResponseBody
 		require.NoError(t, json.Unmarshal([]byte(raw), &body))
-		return responseBody2ResponseMetas(body, questions, options)
+		answers, err := answersFromAPI(body)
+		if err != nil {
+			return nil, err
+		}
+		return usecase.BuildAnswers(answers, questions, true, nil)
 	}
 	t.Run("answers need not follow question order and zero is a valid number", func(t *testing.T) {
 		got, err := convert(t, `[
@@ -29,7 +35,7 @@ func TestResponseAnswersMatchQuestionnaire(t *testing.T) {
    {"question_id":1,"question_type":"Text","answer":"参加"}
   ]`)
 		require.NoError(t, err)
-		require.Equal(t, []*model.ResponseMeta{{QuestionID: 4, Data: "0"}, {QuestionID: 2, Data: "水"}, {QuestionID: 2, Data: "月"}, {QuestionID: 1, Data: "参加"}}, got)
+		require.Equal(t, []usecase.StoredAnswer{{QuestionID: 4, Value: "0"}, {QuestionID: 2, Value: "水"}, {QuestionID: 2, Value: "月"}, {QuestionID: 1, Value: "参加"}}, got)
 	})
 	for _, tc := range []struct{ name, raw string }{
 		{"foreign question", `[{"question_id":77,"question_type":"Text","answer":"x"}]`},
@@ -40,10 +46,12 @@ func TestResponseAnswersMatchQuestionnaire(t *testing.T) {
 		{"empty selection", `[{"question_id":2,"question_type":"MultipleChoice","answer":[]}]`},
 		{"options from another question", `[{"question_id":2,"question_type":"MultipleChoice","answer":["月","参加"]}]`},
 		{"invalid trailing answer", `[{"question_id":1,"question_type":"Text","answer":"yes"},{"question_id":3,"question_type":"SingleChoice","answer":"月"}]`},
+		{"unknown question type", `[{"question_id":1,"question_type":"Essay","answer":"x"}]`},
+		{"answer of wrong JSON shape", `[{"question_id":4,"question_type":"Number","answer":"zero"}]`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := convert(t, tc.raw)
-			require.Error(t, err)
+			require.ErrorIs(t, err, usecase.ErrInvalidAnswer)
 			require.Nil(t, got, "a rejected submission must not yield partial answers")
 		})
 	}

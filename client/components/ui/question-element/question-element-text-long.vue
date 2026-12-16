@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import BaseTextarea from '~/components/ui/base/base-textarea.vue';
-import { useQuestionValidity, type QuestionElementMode, type QuestionElementTextLong } from './composables';
+import { useQuestionValidity, type QuestionElementMode, type QuestionElementOf } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
 import QuestionAnswerView from './question-answer-view.vue';
@@ -9,7 +9,7 @@ const props = defineProps<{
   mode: QuestionElementMode;
 }>();
 
-const question = defineModel<QuestionElementTextLong>({ required: true });
+const question = defineModel<QuestionElementOf<'TextLong'>>({ required: true });
 const { showError } = useQuestionValidity(() => question.value);
 </script>
 

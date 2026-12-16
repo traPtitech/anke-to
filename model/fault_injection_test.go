@@ -78,7 +78,7 @@ func TestMultiStepOperationsPropagateLaterFailures(t *testing.T) {
 		}
 	}
 	getQuestionnaireInfo := func(ctx context.Context) error {
-		_, _, _, _, _, _, _, _, err := questionnaireImpl.GetQuestionnaireInfo(ctx, questionnaireID)
+		_, err := questionnaireImpl.GetQuestionnaireInfo(ctx, questionnaireID)
 		return err
 	}
 

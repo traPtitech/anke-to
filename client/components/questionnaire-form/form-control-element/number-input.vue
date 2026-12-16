@@ -1,8 +1,8 @@
 <script lang="ts" setup>
 import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
-import type { QuestionSettingsNumber } from '../type';
+import type { QuestionSettings } from '../type';
 
-const question = defineModel<QuestionSettingsNumber>({
+const question = defineModel<QuestionSettings<'Number'>>({
   required: true,
 });
 

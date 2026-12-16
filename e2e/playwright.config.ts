@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const SERIAL_SPECS = /cuj-0[78]-.*\.spec\.ts/;
+
 const baseURL = process.env.E2E_BASE_URL || 'http://127.0.0.1:4173';
 
 export default defineConfig({
@@ -24,10 +26,11 @@ export default defineConfig({
   },
   projects: [
     {
-      name: 'cuj-core',
-      testMatch: /cuj-0[1-6]-.*\.spec\.ts/,
+      name: 'parallel',
+      testIgnore: SERIAL_SPECS,
       use: { ...devices['Desktop Chrome'] },
     },
+    // 一覧の件数や traQ の呼び出し回数のように共有状態を数えるため、ファイル内は直列に実行する
     {
       name: 'cuj-explorer',
       testMatch: /cuj-07-.*\.spec\.ts/,

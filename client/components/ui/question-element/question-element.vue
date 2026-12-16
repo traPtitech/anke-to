@@ -1,5 +1,6 @@
 <script lang="ts" setup>
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
+import { isQuestionCategory, questionTypeLabels } from '~/models/question';
 import { useQuestionValidity, type QuestionElement, type QuestionElementMode } from './composables';
 import QuestionAnswerClearButton from './question-answer-clear-button.vue';
 import QuestionElementMultipleChoice from './question-element-multiple-choice.vue';
@@ -21,7 +22,7 @@ const { error: validationErrorMessage, showError } = useQuestionValidity(
 const constraintHint = computed(() => {
   if (props.mode !== 'edit') return undefined;
   const q = question.value;
-  if (q.question_type === 'Text' || q.question_type === 'TextLong') {
+  if (isQuestionCategory(q, 'text')) {
     if (q.max_length !== undefined) {
       return `最大 ${q.max_length} 文字`;
     }
@@ -39,16 +40,7 @@ const constraintHint = computed(() => {
   }
   return undefined;
 });
-const questionTypeLabelMap = {
-  Text: '短文',
-  TextLong: '長文',
-  Number: '数値',
-  SingleChoice: '単一選択',
-  MultipleChoice: '複数選択',
-  Scale: '評価',
-} satisfies Record<QuestionElement['question_type'], string>;
-
-const questionTypeLabel = computed(() => questionTypeLabelMap[question.value.question_type]);
+const questionTypeLabel = computed(() => questionTypeLabels[question.value.question_type]);
 
 // ラジオボタンと星は、一度選ぶと操作だけでは未回答に戻しにくい
 const clearable = computed(

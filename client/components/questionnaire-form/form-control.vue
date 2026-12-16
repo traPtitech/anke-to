@@ -2,13 +2,13 @@
 import BaseButton from '~/components/ui/base/base-button.vue';
 import BaseInputText from '~/components/ui/base/base-input-text.vue';
 import BaseTextarea from '~/components/ui/base/base-textarea.vue';
-import type { GatewayQuestionType } from '~/models/question';
 import FormControlElementMultipleChoiceInput from './form-control-element/multiple-choice-input.vue';
 import FormControlElementNumberInput from './form-control-element/number-input.vue';
 import FormControlElementScaleInput from './form-control-element/scale-input.vue';
 import FormControlElementSingleChoiceInput from './form-control-element/single-choice-input.vue';
 import FormControlElementTextInput from './form-control-element/text-input.vue';
 import FormControlElementTextLongInput from './form-control-element/text-long-input.vue';
+import { questionTypeEditorLabels } from './question-types';
 import type { QuestionSettings } from './type';
 
 const props = defineProps<{
@@ -44,16 +44,7 @@ defineEmits<{
   (e: 'delete'): void;
 }>();
 
-const typeText: Record<GatewayQuestionType, string> = {
-  Text: '1行テキスト',
-  TextLong: '長文テキスト',
-  Number: '数値',
-  SingleChoice: 'ラジオボタン',
-  MultipleChoice: 'チェックボックス',
-  Scale: '目盛り',
-};
-
-const questionType = computed(() => typeText[question.value.question_type]);
+const questionType = computed(() => questionTypeEditorLabels[question.value.question_type]);
 
 watch(
   () => props.autoFocusTitle,

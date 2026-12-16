@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import BaseCheckbox from '~/components/ui/base/base-checkbox.vue';
-import { type QuestionElementMode, type QuestionElementMultipleChoice, useQuestionValidity } from './composables';
+import { type QuestionElementMode, type QuestionElementOf, useQuestionValidity } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerView from './question-answer-view.vue';
@@ -9,7 +9,7 @@ const props = defineProps<{
   mode: QuestionElementMode;
 }>();
 
-const question = defineModel<QuestionElementMultipleChoice>({ required: true });
+const question = defineModel<QuestionElementOf<'MultipleChoice'>>({ required: true });
 const { showError } = useQuestionValidity(() => question.value);
 
 const optionIds = question.value.options.map(() => useId());

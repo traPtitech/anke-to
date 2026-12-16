@@ -4,9 +4,9 @@ import {
   type QuestionElement,
 } from '~/components/ui/question-element/composables';
 import type { PostNewResponseBody } from '~/composables/type-fetch/anke-to/client';
-import { buildQuestionElements } from '~/components/ui/question-element/answers';
+import { buildQuestionElements, toNewResponseBody } from '~/components/ui/question-element/answers';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
-import type { GatewayNewResponseBody, GatewayResponse } from '~/models/response';
+import type { GatewayResponse } from '~/models/response';
 
 export type ResponseFormState = { body: QuestionElement[] };
 
@@ -30,12 +30,6 @@ export const useResponseFormStore = (initialState: ResponseFormState) => {
 export const convertToBody = (state: ResponseFormState): Omit<PostNewResponseBody, 'is_draft'> => ({
   body: state.body
     .filter((q) => checkQuestionFilled(q))
-    .map(
-      (q) =>
-        ({
-          question_id: q.question_id!,
-          answer: q.answer,
-          question_type: q.question_type,
-        }) as GatewayNewResponseBody,
-    ),
+    .map((q) => toNewResponseBody(q, q.question_id!))
+    .filter((body) => body !== undefined),
 });

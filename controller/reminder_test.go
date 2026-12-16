@@ -630,16 +630,13 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 			ctrl := gomock.NewController(t)
 			mockQ := mock_model.NewMockIQuestionnaire(ctrl)
 			mockWH := mock_traq.NewMockIWebhook(ctrl)
-			mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 10).Return(
-				&model.Questionnaires{
-					ID:           10,
-					Title:        "T",
-					IsPublished:  true,
-					ResTimeLimit: limit,
-					Targets:      []model.Targets{{QuestionnaireID: 10, UserTraqid: "alice"}},
-				},
-				[]string{"alice"}, []string{"alice"}, nil, []string{"admin"}, []string{"admin"}, nil, nil, nil,
-			)
+			mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 10).Return(reminderDetail(&model.Questionnaires{
+				ID:           10,
+				Title:        "T",
+				IsPublished:  true,
+				ResTimeLimit: limit,
+				Targets:      []model.Targets{{QuestionnaireID: 10, UserTraqid: "alice"}},
+			}, []string{"admin"}, nil), nil)
 			mockWH.EXPECT().PostMessage(gomock.Any()).Times(0)
 
 			err := executeReminderAction(
@@ -665,23 +662,17 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
 		mockWH := mock_traq.NewMockIWebhook(ctrl)
-		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 11).Return(
-			&model.Questionnaires{
-				ID:           11,
-				Title:        "T",
-				IsPublished:  true,
-				ResTimeLimit: futureLimit,
-				Targets: []model.Targets{
-					{QuestionnaireID: 11, UserTraqid: "alice", IsCanceled: false},
-					{QuestionnaireID: 11, UserTraqid: "bob", IsCanceled: false},
-					{QuestionnaireID: 11, UserTraqid: "carol", IsCanceled: true},
-				},
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 11).Return(reminderDetail(&model.Questionnaires{
+			ID:           11,
+			Title:        "T",
+			IsPublished:  true,
+			ResTimeLimit: futureLimit,
+			Targets: []model.Targets{
+				{QuestionnaireID: 11, UserTraqid: "alice", IsCanceled: false},
+				{QuestionnaireID: 11, UserTraqid: "bob", IsCanceled: false},
+				{QuestionnaireID: 11, UserTraqid: "carol", IsCanceled: true},
 			},
-			[]string{"alice", "bob", "carol"}, []string{"alice", "bob", "carol"}, nil,
-			[]string{"admin"}, []string{"admin"}, nil,
-			[]string{"alice"},
-			nil,
-		)
+		}, []string{"admin"}, []string{"alice"}), nil)
 		mockWH.EXPECT().PostMessage(gomock.Any()).Times(0)
 
 		err := executeReminderAction(
@@ -707,23 +698,17 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
 		mockWH := mock_traq.NewMockIWebhook(ctrl)
-		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 12).Return(
-			&model.Questionnaires{
-				ID:           12,
-				Title:        "ActiveSurvey",
-				IsPublished:  true,
-				ResTimeLimit: futureLimit,
-				Targets: []model.Targets{
-					{QuestionnaireID: 12, UserTraqid: "alice", IsCanceled: false},
-					{QuestionnaireID: 12, UserTraqid: "bob", IsCanceled: false},
-					{QuestionnaireID: 12, UserTraqid: "carol", IsCanceled: true},
-				},
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 12).Return(reminderDetail(&model.Questionnaires{
+			ID:           12,
+			Title:        "ActiveSurvey",
+			IsPublished:  true,
+			ResTimeLimit: futureLimit,
+			Targets: []model.Targets{
+				{QuestionnaireID: 12, UserTraqid: "alice", IsCanceled: false},
+				{QuestionnaireID: 12, UserTraqid: "bob", IsCanceled: false},
+				{QuestionnaireID: 12, UserTraqid: "carol", IsCanceled: true},
 			},
-			[]string{"alice", "bob", "carol"}, []string{"alice", "bob", "carol"}, nil,
-			[]string{"admin"}, []string{"admin"}, nil,
-			[]string{"alice"},
-			nil,
-		)
+		}, []string{"admin"}, []string{"alice"}), nil)
 
 		var posted string
 		mockWH.EXPECT().PostMessage(gomock.Any()).DoAndReturn(func(msg string) error {
@@ -757,21 +742,15 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
 		mockWH := mock_traq.NewMockIWebhook(ctrl)
-		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 13).Return(
-			&model.Questionnaires{
-				ID:           13,
-				Title:        "AllMentionSurvey",
-				IsPublished:  true,
-				ResTimeLimit: futureLimit,
-				Targets: []model.Targets{
-					{QuestionnaireID: 13, UserTraqid: domain.AllMentionUser, IsCanceled: false},
-				},
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 13).Return(reminderDetail(&model.Questionnaires{
+			ID:           13,
+			Title:        "AllMentionSurvey",
+			IsPublished:  true,
+			ResTimeLimit: futureLimit,
+			Targets: []model.Targets{
+				{QuestionnaireID: 13, UserTraqid: domain.AllMentionUser, IsCanceled: false},
 			},
-			[]string{domain.AllMentionUser}, []string{domain.AllMentionUser}, nil,
-			[]string{"admin"}, []string{"admin"}, nil,
-			[]string{"alice"},
-			nil,
-		)
+		}, []string{"admin"}, []string{"alice"}), nil)
 
 		var posted string
 		mockWH.EXPECT().PostMessage(gomock.Any()).DoAndReturn(func(msg string) error {
@@ -808,21 +787,15 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		ctrl := gomock.NewController(t)
 		mockQ := mock_model.NewMockIQuestionnaire(ctrl)
 		mockWH := mock_traq.NewMockIWebhook(ctrl)
-		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 14).Return(
-			&model.Questionnaires{
-				ID:           14,
-				Title:        "AllMentionEmptySurvey",
-				IsPublished:  true,
-				ResTimeLimit: futureLimit,
-				Targets: []model.Targets{
-					{QuestionnaireID: 14, UserTraqid: domain.AllMentionUser, IsCanceled: false},
-				},
+		mockQ.EXPECT().GetQuestionnaireInfo(gomock.Any(), 14).Return(reminderDetail(&model.Questionnaires{
+			ID:           14,
+			Title:        "AllMentionEmptySurvey",
+			IsPublished:  true,
+			ResTimeLimit: futureLimit,
+			Targets: []model.Targets{
+				{QuestionnaireID: 14, UserTraqid: domain.AllMentionUser, IsCanceled: false},
 			},
-			[]string{domain.AllMentionUser}, []string{domain.AllMentionUser}, nil,
-			[]string{"admin"}, []string{"admin"}, nil,
-			[]string{"alice"},
-			nil,
-		)
+		}, []string{"admin"}, []string{"alice"}), nil)
 		mockWH.EXPECT().PostMessage(gomock.Any()).Times(0)
 
 		err := executeReminderAction(
@@ -864,4 +837,16 @@ func TestExecuteReminderActionSkippingAndRecipients(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, []string{"alice", "bob"}, members)
 	})
+}
+
+// reminderDetail リマインダーが読む項目 (アンケート本体・管理者・回答者) だけを持つ詳細を返す
+func reminderDetail(q *model.Questionnaires, admins, respondents []string) *model.QuestionnaireDetail {
+	if q == nil {
+		return nil
+	}
+	return &model.QuestionnaireDetail{
+		Questionnaire:  *q,
+		Administrators: model.QuestionnaireMembers{All: admins},
+		Respondents:    respondents,
+	}
 }

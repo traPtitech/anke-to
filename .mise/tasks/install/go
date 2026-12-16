@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Go のモジュールを取得する"
+#MISE hide=true
+set -euo pipefail
+go mod download

@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 import BaseCheckbox from '~/components/ui/base/base-checkbox.vue';
-import type { QuestionSettingsMultipleChoice } from '../type';
+import type { QuestionSettings } from '../type';
 import ChoiceGroup from './choice-group.vue';
 
 defineProps<{
   showChoiceOptionRequiredError?: boolean;
 }>();
 
-const question = defineModel<QuestionSettingsMultipleChoice>({
+const question = defineModel<QuestionSettings<'MultipleChoice'>>({
   required: true,
 });
 
