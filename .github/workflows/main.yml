@@ -32,7 +32,16 @@ jobs:
       - run: mise run check-generated
 
   server:
-    name: Server checks
+    # main の必須チェック名と一致させる
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mod, task: mod, tools: go }
+          - { name: Lint, task: lint, tools: "go golangci-lint" }
+          - { name: Build, task: build, tools: go }
+          - { name: Spectral, task: spectral, tools: "node npm:@stoplight/spectral-cli" }
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -41,17 +50,19 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
-          tools: go golangci-lint node npm:@stoplight/spectral-cli
-          go: "true"
-      - run: mise run check-server
-      - run: mise run build
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+          tools: ${{ matrix.tools }}
+          go: ${{ matrix.task != 'spectral' && 'true' || 'false' }}
+      - run: mise run server:${{ matrix.task }}
+      - if: matrix.task == 'build'
+        run: mise run build
+      - if: matrix.task == 'build'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: anke-to
           path: anke-to
 
   server-test:
-    name: Server tests
+    name: Test
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
