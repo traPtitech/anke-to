@@ -2,7 +2,6 @@ import fs from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
 import { createQuestionnaireViaApi, getBaseUrl, postResponseViaApi, uniqueTag } from '../helpers/api';
-
 import { answers, question } from '../helpers/builders';
 
 type Rect = { x: number; y: number; width: number; height: number };

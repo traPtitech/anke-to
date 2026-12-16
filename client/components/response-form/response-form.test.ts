@@ -3,12 +3,6 @@
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  GatewayQuestionMultipleChoice,
-  GatewayQuestionScale,
-  GatewayQuestionSingleChoice,
-  GatewayQuestionText,
-} from '~/models/question';
 import { sampleQuestion, sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import ResponseForm from './response-form.vue';
 import { convertToBody, getResponseFormState } from './store';
@@ -144,53 +138,17 @@ it('送信済み回答は下書きに戻せず、元の回答IDに変更を送�
 });
 
 describe('回答編集開始時の設問変更への追従', () => {
-  const base = { description: '', is_required: false, created_at: '2026-01-01T00:00:00Z' };
-  const singleChoice = (override: Partial<GatewayQuestionSingleChoice> = {}): GatewayQuestionSingleChoice => ({
-    ...base,
-    question_id: 2,
-    title: '単一選択',
-    question_type: 'SingleChoice',
-    options: ['A', 'B'],
-    ...override,
-  });
-  const multipleChoice = (override: Partial<GatewayQuestionMultipleChoice> = {}): GatewayQuestionMultipleChoice => ({
-    ...base,
-    question_id: 3,
-    title: '複数選択',
-    question_type: 'MultipleChoice',
-    options: ['A', 'B'],
-    ...override,
-  });
-  const scale = (override: Partial<GatewayQuestionScale> = {}): GatewayQuestionScale => ({
-    ...base,
-    question_id: 4,
-    title: '評価',
-    question_type: 'Scale',
-    min_value: 1,
-    max_value: 5,
-    min_label: '低',
-    max_label: '高',
-    ...override,
-  });
-  const text = (override: Partial<GatewayQuestionText> = {}): GatewayQuestionText => ({
-    ...base,
-    question_id: 5,
-    title: '自由記述',
-    question_type: 'Text',
-    ...override,
-  });
-
   const questionItem = (index: number) => wrapper.findAll('.question-element-container')[index]!;
 
   it('消えた選択肢と範囲外のScaleだけを未選択に戻し、有効な回答と値0を維持して理由を知らせる', async () => {
     const questionnaire = sampleQuestionnaire({
       questions: [
-        singleChoice({ question_id: 1, options: ['A', 'C'] }),
-        multipleChoice({ question_id: 2, options: ['A', 'C'] }),
-        scale({ question_id: 3, min_value: 1, max_value: 5 }),
-        scale({ question_id: 4, min_value: 0, max_value: 5 }),
-        singleChoice({ question_id: 5, options: ['A', 'B'] }),
-        text({ question_id: 6 }),
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'C'] }),
+        sampleQuestion('MultipleChoice', { question_id: 2, options: ['A', 'C'] }),
+        sampleQuestion('Scale', { question_id: 3, min_value: 1, max_value: 5 }),
+        sampleQuestion('Scale', { question_id: 4, min_value: 0, max_value: 5 }),
+        sampleQuestion('SingleChoice', { question_id: 5, options: ['A', 'B'] }),
+        sampleQuestion('Text', { question_id: 6 }),
       ],
     });
     const response = sampleResponse({
@@ -270,8 +228,8 @@ describe('回答編集開始時の設問変更への追従', () => {
   it('必須の回答が消えたら再選択するまで送信できず、再選択後に一度だけサーバーへ保存する', async () => {
     const questionnaire = sampleQuestionnaire({
       questions: [
-        singleChoice({ question_id: 1, is_required: true, options: ['C', 'D'] }),
-        scale({ question_id: 2, is_required: true, min_value: 1, max_value: 5 }),
+        sampleQuestion('SingleChoice', { question_id: 1, is_required: true, options: ['C', 'D'] }),
+        sampleQuestion('Scale', { question_id: 2, is_required: true, min_value: 1, max_value: 5 }),
       ],
     });
     const response = sampleResponse({
@@ -314,7 +272,10 @@ describe('回答編集開始時の設問変更への追従', () => {
 
   it('下書きでは必須の再選択後も一時保存でき、送信すると下書きを提出済みに更新する', async () => {
     const questionnaire = sampleQuestionnaire({
-      questions: [singleChoice({ question_id: 1, is_required: true, options: ['A', 'C'] }), text({ question_id: 2 })],
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, is_required: true, options: ['A', 'C'] }),
+        sampleQuestion('Text', { question_id: 2 }),
+      ],
     });
     const response = sampleResponse({
       is_draft: true,
@@ -363,7 +324,10 @@ describe('回答編集開始時の設問変更への追従', () => {
 
   it('任意の回答が消えても他の有効な回答があればそのまま送信でき、正常時は理由を出さない', async () => {
     const questionnaire = sampleQuestionnaire({
-      questions: [singleChoice({ question_id: 1, options: ['A', 'C'] }), text({ question_id: 2 })],
+      questions: [
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'C'] }),
+        sampleQuestion('Text', { question_id: 2 }),
+      ],
     });
     const response = sampleResponse({
       is_draft: false,
@@ -394,8 +358,8 @@ describe('回答編集開始時の設問変更への追従', () => {
     patch.mockResolvedValue(undefined);
     const validQuestionnaire = sampleQuestionnaire({
       questions: [
-        singleChoice({ question_id: 1, options: ['A', 'B'] }),
-        scale({ question_id: 2, min_value: 0, max_value: 5 }),
+        sampleQuestion('SingleChoice', { question_id: 1, options: ['A', 'B'] }),
+        sampleQuestion('Scale', { question_id: 2, min_value: 0, max_value: 5 }),
       ],
     });
     const validResponse = sampleResponse({
