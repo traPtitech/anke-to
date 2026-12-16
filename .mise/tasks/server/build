@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE hide=true
+#MISE depends=["generate:mocks"]
+set -euo pipefail
+go build ./...
+env -u MARIADB_HOSTNAME go test ./domain ./usecase .

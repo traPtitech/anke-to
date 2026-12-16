@@ -1,9 +1,3 @@
 #!/usr/bin/env bash
 #MISE description="サーバーの静的検査と DB 不要のルール・経路テスト"
-#MISE depends=["generate:mocks"]
-set -euo pipefail
-go mod tidy -diff
-golangci-lint run ./...
-go build ./...
-env -u MARIADB_HOSTNAME go test ./domain ./usecase .
-spectral lint docs/swagger/*.yaml
+#MISE depends=["server:mod", "server:lint", "server:build", "server:spectral"]

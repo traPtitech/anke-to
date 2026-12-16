@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE hide=true
+#MISE depends=["generate:mocks"]
+set -euo pipefail
+golangci-lint run ./...
