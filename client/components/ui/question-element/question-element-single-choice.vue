@@ -54,6 +54,9 @@ const optionIds = question.value.options.map(() => useId());
 }
 
 .question-element-single-choice-label {
+  display: flex;
+  align-items: center;
+  min-height: 24px;
   padding-left: 8px;
 }
 </style>

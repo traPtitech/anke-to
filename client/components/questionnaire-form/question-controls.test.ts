@@ -82,6 +82,22 @@ it('各種類の質問を追加し、直下への追加・複製・削除・並�
   expect(titles()[2]!.element.value).toBe('氏名');
 });
 
+it('質問を削除したら隣の質問へ、最後の1件なら追加ボタンへ移る', async () => {
+  await mountForm();
+  await add('数値');
+  await add('目盛り');
+  const remove = async () => {
+    const button = wrapper.get<HTMLButtonElement>('button[title="質問を削除"]');
+    button.element.focus();
+    await button.trigger('click');
+    await flushPromises();
+  };
+  await remove();
+  expect(document.activeElement).toBe(titles()[0]!.element);
+  await remove();
+  expect(document.activeElement).toBe(wrapper.get('.add-question-button').element);
+});
+
 it('質問の必須項目と説明を入力し、タイトルを離れた後にだけ空欄を指摘する', async () => {
   const state = await mountForm();
   await add('1行テキスト');
@@ -180,9 +196,12 @@ it.each(['ラジオボタン', 'チェックボックス'])(
     wrapper.findAllComponents(Container)[1]!.vm.$emit('drop', { removedIndex: 0, addedIndex: 1 });
     await flushPromises();
     expect(state.questions[0]).toMatchObject({ options: ['水', '月'] });
-    await wrapper.findAll('.delete-choice-button')[0]!.trigger('click');
+    const removeButton = wrapper.get<HTMLButtonElement>('.delete-choice-button');
+    removeButton.element.focus();
+    await removeButton.trigger('click');
     await flushPromises();
     expect(optionValues()).toEqual(['月', '']);
+    expect(document.activeElement).toBe(optionInputs()[0]!.element);
     expect(state.questions[0]).toMatchObject({ options: ['月'] });
   },
 );

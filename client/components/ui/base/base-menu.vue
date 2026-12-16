@@ -1,16 +1,19 @@
 <script lang="ts" setup>
 import type { BaseMenuItem } from './types';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 const props = defineProps<{ items: BaseMenuItem[] }>();
 
-defineSlots<{ item(props: { item: BaseMenuItem }): unknown }>();
+defineSlots<{ item(props: { item: BaseMenuItem; itemId: string }): unknown }>();
 
 const isOpen = ref(false);
 const focusedIndex = ref(-1);
 const listRef = useTemplateRef<HTMLElement>('list');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const menuId = useId();
+// リンクを使う項目では、リンク自身を menuitem にする
+const isLink = (item: BaseMenuItem) => Boolean(item.route && !item.disabled);
 
 const hide = (restoreFocus = false) => {
   if (!isOpen.value) return;
@@ -20,24 +23,28 @@ const hide = (restoreFocus = false) => {
   if (restoreFocus) anchor.value?.focus();
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  onOutsideClick: () => hide(),
-  onDetach: () => hide(),
+const { anchor, show } = useAnchoredOverlay(overlayRef, isOpen, {
+  onClose: () => hide(),
+  onShown: () => listRef.value?.focus({ preventScroll: true }),
 });
 
-/** 押されたボタンの下にメニューを開く。開いているときは閉じる */
+/** 押されたボタンの下にメニューを開く。同じボタンで開いているときは閉じ、別のボタンならそちらへ付け替える */
 const toggle = (event: Event) => {
-  if (isOpen.value) {
+  const trigger = event.currentTarget;
+  if (isOpen.value && trigger === anchor.value) {
     hide();
     return;
   }
-  if (!(event.currentTarget instanceof HTMLElement)) return;
-  anchor.value = event.currentTarget;
+  if (!(trigger instanceof HTMLElement)) return;
+  const reanchor = isOpen.value;
+  anchor.value?.setAttribute('aria-expanded', 'false');
+  anchor.value = trigger;
   // 開閉の状態を、押されたボタンから支援技術に伝える
-  anchor.value.setAttribute('aria-haspopup', 'menu');
-  anchor.value.setAttribute('aria-expanded', 'true');
-  isOpen.value = true;
-  void nextTick(() => listRef.value?.focus({ preventScroll: true }));
+  trigger.setAttribute('aria-haspopup', 'menu');
+  trigger.setAttribute('aria-expanded', 'true');
+  focusedIndex.value = -1;
+  if (reanchor) show();
+  else isOpen.value = true;
 };
 
 defineExpose({ toggle, hide });
@@ -79,28 +86,29 @@ const handleKeydown = (event: KeyboardEvent) => {
 </script>
 
 <template>
-  <Teleport to="body">
-    <div v-if="isOpen" ref="overlay" class="base-menu base-menu-overlay">
+  <Teleport :to="modalHost">
+    <div v-if="isOpen" ref="overlay" popover="manual" class="base-menu base-menu-overlay base-anchored-overlay">
       <ul
         :id="menuId"
         ref="list"
         class="base-menu-list"
         role="menu"
+        :aria-label="anchor?.getAttribute('aria-label') ?? '操作'"
         tabindex="0"
         :aria-activedescendant="focusedIndex >= 0 ? `${menuId}_${focusedIndex}` : undefined"
         @keydown="handleKeydown"
       >
         <li
           v-for="(item, index) in props.items"
-          :id="`${menuId}_${index}`"
+          :id="isLink(item) ? undefined : `${menuId}_${index}`"
           :key="index"
           :class="['base-menu-item', { 'base-focus': focusedIndex === index, 'base-disabled': item.disabled }]"
-          role="menuitem"
-          :aria-label="item.label"
-          :aria-disabled="item.disabled ? 'true' : 'false'"
+          :role="isLink(item) ? 'none' : 'menuitem'"
+          :aria-label="isLink(item) ? undefined : item.label"
+          :aria-disabled="item.disabled || undefined"
         >
           <div class="base-menu-item-content" @click="hide(true)">
-            <slot name="item" :item="item" />
+            <slot name="item" :item="item" :item-id="`${menuId}_${index}`" />
           </div>
         </li>
       </ul>
@@ -110,8 +118,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 
 <style>
 .base-menu {
-  position: absolute;
-  z-index: 1001;
+  position: fixed;
   min-width: 12.5rem;
   color: var(--app-surface-700);
   background: var(--app-surface-0);

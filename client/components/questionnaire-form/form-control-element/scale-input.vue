@@ -20,7 +20,12 @@ const question = defineModel<QuestionSettingsScale>({
         scroll-height="320px"
         panel-class="scale-input-Select-panel"
       />
-      <BaseInputText v-model="question.min_label" placeholder="最小値のラベル (任意)" class="scale-input-label-input" />
+      <BaseInputText
+        v-model="question.min_label"
+        aria-label="最小値のラベル"
+        placeholder="最小値のラベル (任意)"
+        class="scale-input-label-input"
+      />
     </div>
     <div class="scale-input-group">
       <BaseSelect
@@ -30,7 +35,12 @@ const question = defineModel<QuestionSettingsScale>({
         :options="[2, 3, 4, 5, 6, 7, 8, 9, 10]"
         scroll-height="320px"
       />
-      <BaseInputText v-model="question.max_label" placeholder="最大値のラベル (任意)" class="scale-input-label-input" />
+      <BaseInputText
+        v-model="question.max_label"
+        aria-label="最大値のラベル"
+        placeholder="最大値のラベル (任意)"
+        class="scale-input-label-input"
+      />
     </div>
   </div>
 </template>
@@ -49,5 +59,6 @@ const question = defineModel<QuestionSettingsScale>({
 
 .scale-input-label-input {
   flex: 1;
+  min-width: 0;
 }
 </style>

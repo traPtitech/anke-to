@@ -14,12 +14,19 @@ const { internalOptions, updateOption, moveOption, removeOption } = useChoiceGro
 
 const focusedOptionIds = ref(new Set<number>());
 
-const focusByIndex = async (index: number) => {
+const focusByIndex = (index: number) => {
   const option = internalOptions.value[index];
   if (!option) return;
   const elementId = `choice-group-option-${option.id}`;
   const input = document.getElementById(elementId);
   input?.focus();
+};
+
+const handleRemoveOption = async (index: number) => {
+  removeOption(index);
+  await nextTick();
+  // 最後の選択肢の次にも追加用の入力欄がある
+  focusByIndex(index);
 };
 
 const handleKeyDown = (e: KeyboardEvent, index: number) => {
@@ -32,6 +39,8 @@ const handleKeyDown = (e: KeyboardEvent, index: number) => {
 };
 
 const isLastOption = (index: number) => index === internalOptions.value.length - 1;
+
+const optionLabel = (index: number) => (isLastOption(index) ? '選択肢を追加' : `選択肢 ${index + 1}`);
 
 const handleOptionFocus = (optionId: number) => {
   focusedOptionIds.value.add(optionId);
@@ -95,7 +104,7 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
             </div>
             <div v-else class="dummy-spacer" />
           </div>
-          <div class="choice-group-slot" :class="{ 'is-dummy': isLastOption(index) }">
+          <div class="choice-group-slot" inert :class="{ 'is-dummy': isLastOption(index) }">
             <slot />
           </div>
           <div class="choice-group-input-area">
@@ -106,7 +115,8 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
               :class="{ 'is-dummy': isLastOption(index) }"
               :invalid="getOptionErrorMessage(option.label, option.id, index) !== '' && !isLastOption(index)"
               required
-              :placeholder="isLastOption(index) ? '選択肢を追加' : `選択肢 ${index + 1}`"
+              :aria-label="optionLabel(index)"
+              :placeholder="optionLabel(index)"
               @update:model-value="updateOption(index, $event ?? '')"
               @focus="handleOptionFocus(option.id)"
               @blur="handleOptionBlur(option.id)"
@@ -121,7 +131,7 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
               class="delete-choice-button"
               :aria-label="`選択肢${index + 1}を削除`"
               :title="`選択肢${index + 1}を削除`"
-              @click="removeOption(index)"
+              @click="handleRemoveOption(index)"
             >
               <Icon size="24px" name="mdi:trash-can-outline" />
             </BaseButton>

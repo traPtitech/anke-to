@@ -4,6 +4,8 @@ import BaseCheckbox from './base-checkbox.vue';
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown, iconSearch, iconTimesCircle } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { useOptionSearch } from './use-option-search';
+import { modalHost } from './use-modal-host';
 
 // 選んだ値はチップで並べる。候補は絞り込み欄で表示名か値の部分一致で絞れ、
 // 「すべて選択」は絞り込み後の候補だけを対象にする。候補は多くなりうるので見えている分だけ描画する
@@ -63,6 +65,7 @@ const toggleOption = (option: T) => {
 };
 
 const removeValue = (value: string) => {
+  inputRef.value?.focus({ preventScroll: true });
   model.value = model.value.filter((item) => item !== value);
 };
 
@@ -100,17 +103,19 @@ watch(filterText, () => {
   if (scrollerRef.value) scrollerRef.value.scrollTop = 0;
 });
 
+const { searchOption, resetSearch } = useOptionSearch(
+  (prefix) => filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
+
 const hide = () => {
+  resetSearch();
   isOpen.value = false;
   focusedIndex.value = -1;
   filterText.value = '';
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
-});
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
 
 const show = () => {
   anchor.value = rootRef.value;
@@ -119,24 +124,23 @@ const show = () => {
   inputRef.value?.focus({ preventScroll: true });
 };
 
+// click より先にフォーカスが外れると、閉じた直後に同じクリックで開き直してしまう
+const handleRootMouseDown = (event: MouseEvent) => {
+  if (isOpen.value && event.target instanceof Node && !overlayRef.value?.contains(event.target)) event.preventDefault();
+};
+
+const closeToInput = () => {
+  hide();
+  inputRef.value?.focus({ preventScroll: true });
+};
+
 const handleRootClick = (event: MouseEvent) => {
   const target = event.target;
   if (!(target instanceof Element)) return;
   // 候補一覧の中のクリック (Teleport を使わない環境では root の中に入る) では開閉しない
   if (target.closest('.base-chip-remove-icon, .base-multiselect-overlay')) return;
-  if (isOpen.value) hide();
+  if (isOpen.value) closeToInput();
   else show();
-};
-
-let searchBuffer = '';
-let searchTimer: ReturnType<typeof setTimeout> | undefined;
-// 候補一覧を開いたまま文字を打つと、その文字で始まる候補に移る
-const searchOption = (char: string) => {
-  searchBuffer += char.toLowerCase();
-  clearTimeout(searchTimer);
-  searchTimer = setTimeout(() => (searchBuffer = ''), 500);
-  const index = filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(searchBuffer));
-  if (index >= 0) focusedIndex.value = index;
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -167,24 +171,27 @@ const handleKeydown = (event: KeyboardEvent) => {
       if (isOpen.value) {
         event.preventDefault();
         event.stopPropagation();
-        hide();
-        inputRef.value?.focus();
+        closeToInput();
       }
       return;
     case 'Tab':
-      if (event.target === inputRef.value) hide();
+      if (event.target === inputRef.value && isOpen.value) {
+        if (event.shiftKey) hide();
+        else {
+          event.preventDefault();
+          overlayRef.value?.querySelector<HTMLInputElement>('.base-multiselect-header input')?.focus();
+        }
+      }
       return;
     default:
-      if (
-        event.target === inputRef.value &&
-        isOpen.value &&
-        event.key.length === 1 &&
-        !event.ctrlKey &&
-        !event.metaKey
-      ) {
-        searchOption(event.key);
-      }
+      if (event.target === inputRef.value && isOpen.value) searchOption(event);
   }
+};
+
+const handleFocusOut = (event: FocusEvent) => {
+  const next = event.relatedTarget;
+  if (next instanceof Node && (overlayRef.value?.contains(next) || next === inputRef.value)) return;
+  if (next) hide();
 };
 
 const handleScroll = (event: Event) => {
@@ -193,7 +200,12 @@ const handleScroll = (event: Event) => {
 </script>
 
 <template>
-  <div ref="root" :class="['base-multiselect', { 'base-focus': isFocused || isOpen }]" @click="handleRootClick">
+  <div
+    ref="root"
+    :class="['base-multiselect', { 'base-focus': isFocused || isOpen }]"
+    @mousedown="handleRootMouseDown"
+    @click="handleRootClick"
+  >
     <div class="base-hidden-accessible">
       <input
         ref="input"
@@ -203,11 +215,12 @@ const handleScroll = (event: Event) => {
         role="combobox"
         aria-haspopup="listbox"
         :aria-expanded="isOpen"
-        :aria-controls="listId"
+        :aria-controls="isOpen ? listId : undefined"
         :aria-label="props.ariaLabel ?? props.placeholder"
         :aria-activedescendant="activeDescendant"
         @focus="isFocused = true"
         @blur="isFocused = false"
+        @focusout="handleFocusOut"
         @keydown="handleKeydown"
       />
     </div>
@@ -238,15 +251,26 @@ const handleScroll = (event: Event) => {
     <div class="base-multiselect-dropdown">
       <BaseIcon :icon="iconChevronDown" />
     </div>
-    <Teleport to="body">
-      <div v-if="isOpen" ref="overlay" class="base-multiselect-overlay" @keydown="handleKeydown">
-        <div class="base-multiselect-header">
+    <Teleport :to="modalHost">
+      <div
+        v-if="isOpen"
+        ref="overlay"
+        popover="manual"
+        class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width"
+        @focusout="handleFocusOut"
+        @mousedown.self.prevent
+        @keydown="handleKeydown"
+      >
+        <div class="base-multiselect-header" @mousedown.self.prevent>
           <BaseCheckbox
             binary
             :model-value="isAllSelected"
             :aria-label="isAllSelected ? 'すべての選択を外す' : 'すべて選択'"
+            @keydown.enter.stop.prevent
+            @keydown.shift.tab.prevent="closeToInput"
             @update:model-value="toggleAll($event === true)"
           />
+          <!-- 絞り込み欄からは入力欄に戻して既定の Tab を続け、次の欄へ進める -->
           <div class="base-iconfield base-multiselect-filter-container">
             <input
               v-model="filterText"
@@ -255,7 +279,8 @@ const handleScroll = (event: Event) => {
               role="searchbox"
               autocomplete="off"
               aria-label="候補を絞り込む"
-              :aria-owns="listId"
+              :aria-controls="listId"
+              @keydown.tab.exact="closeToInput"
             />
             <span class="base-inputicon" aria-hidden="true">
               <BaseIcon :icon="iconSearch" />
@@ -295,7 +320,7 @@ const handleScroll = (event: Event) => {
                 @click="toggleOption(option)"
                 @mousemove="focusedIndex = index"
               >
-                <BaseCheckbox binary :model-value="isSelected(option)" :tabindex="-1" />
+                <BaseCheckbox binary inert :model-value="isSelected(option)" :tabindex="-1" />
                 <slot name="option" :option="option" :index="index">
                   <span>{{ option.label }}</span>
                 </slot>
@@ -430,11 +455,8 @@ const handleScroll = (event: Event) => {
 }
 
 .base-multiselect-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1200;
-  min-width: 100%;
+  position: fixed;
+  inline-size: anchor-size(inline);
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
@@ -468,6 +490,7 @@ const handleScroll = (event: Event) => {
 
 .base-multiselect-filter-container {
   flex: 1 1 auto;
+  min-width: 0;
 }
 
 .base-multiselect-filter {

@@ -211,7 +211,7 @@ export const findSelectedTab = (set: Set<FilterKey>): TabKey | null => {
 
   for (const tab of tabs) {
     const preset = tabFilterPresets[tab.key];
-    if ([...preset].sort().join(',') === current) {
+    if (preset.toSorted().join(',') === current) {
       return tab.key;
     }
   }

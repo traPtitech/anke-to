@@ -23,6 +23,96 @@ const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: str
 };
 
 test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('multi-select keeps pointer and keyboard navigation in sync', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.goto('/questionnaires/new');
+    const users = page.getByRole('combobox', { name: '対象者のユーザー' });
+    const trigger = page.locator('.base-multiselect-label').first();
+    const panel = page.locator('.base-multiselect-overlay');
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    await trigger.click();
+    await expect(panel).toBeHidden();
+
+    await users.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    const selectAll = panel.getByRole('checkbox', { name: 'すべて選択' });
+    await expect(selectAll).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel.locator('[aria-selected="true"]')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(panel.getByRole('checkbox', { name: 'すべての選択を外す' })).toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(selectAll).not.toBeChecked();
+    await page.keyboard.press('Shift+Tab');
+    await expect(users).toBeFocused();
+    await expect(panel).toBeHidden();
+
+    await users.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('combobox', { name: '対象者のグループ' })).toBeFocused();
+
+    await trigger.click();
+    await panel.getByRole('option', { name: 'carol', exact: true }).click();
+    await page.getByRole('button', { name: 'carol の選択を外す' }).click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('option', { name: 'carol', exact: true })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('narrow screens keep question fields and the calendar within reach', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/questionnaires/new');
+    for (const name of ['数値', '目盛り']) {
+      await page.getByRole('button', { name, exact: true }).click();
+      expect(await page.locator('#app-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.locator('.due-date-mode-option').click();
+    const input = page.locator('.base-datepicker-input');
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 375, height: 667 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await input.click();
+      const panel = page.locator('.base-datepicker-panel');
+      await expect(panel).toBeVisible();
+      const field = await input.boundingBox();
+      const calendar = await panel.boundingBox();
+      if (viewport.width <= 480) expect(calendar!.width).toBeCloseTo(field!.width, 0);
+      await expect(panel.locator('.base-datepicker-day[aria-pressed="true"]')).toBeInViewport({ ratio: 0.99 });
+      expect(calendar!.x).toBeGreaterThanOrEqual(0);
+      expect(calendar!.x + calendar!.width).toBeLessThanOrEqual(viewport.width);
+      expect(calendar!.y >= field!.y + field!.height || calendar!.y + calendar!.height <= field!.y).toBe(true);
+      await page.keyboard.press('Tab');
+      const focusedDay = panel.locator('button.base-datepicker-day:focus');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      // 月末は右に移れないので、前日を選ぶ
+      await page.keyboard.press('ArrowRight');
+      if (await focusedDay.getAttribute('aria-pressed') === 'true') await page.keyboard.press('ArrowLeft');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Enter');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      if (viewport.width > viewport.height) {
+        await panel.getByRole('button', { name: '次の月' }).click();
+        const lastDay = panel.locator('.base-datepicker-day:enabled').last();
+        await lastDay.scrollIntoViewIfNeeded();
+        const rect = await lastDay.boundingBox();
+        // 座標を指定し、クリック直前の自動スクロールで位置ずれを隠さない
+        await page.mouse.click(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+        await expect(lastDay).toHaveAttribute('aria-pressed', 'true');
+      }
+      await page.keyboard.press('Escape');
+      await expect(input).toBeFocused();
+    }
+  });
+
   test('alice creates and publishes a questionnaire with all 6 question types, validation checks, and webhook notification', async ({
     asUser,
   }) => {
@@ -152,6 +242,7 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await submitButton.click();
 
     await expect(page).toHaveURL(/\/questionnaires\/\d+$/);
+    await expect(page.getByRole('main')).toBeFocused();
     const createdId = Number(new URL(page.url()).pathname.split('/').pop());
     expect(createdId).toBeGreaterThan(0);
 

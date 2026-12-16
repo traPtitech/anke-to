@@ -4,6 +4,7 @@ import BaseButton from './base-button.vue';
 import BaseIcon from './base-icon.vue';
 import { iconCalendar, iconChevronLeft, iconChevronRight } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { modalHost } from './use-modal-host';
 
 // 日付を選ぶカレンダー。時刻は保ったまま日付だけを差し替える。時刻の入力欄は footer スロットに置く
 const props = defineProps<{
@@ -71,7 +72,7 @@ const tabStopTime = computed(() => {
   return stop?.date.getTime();
 });
 const dayTabIndex = (day: Day) => {
-  if (!day.selectable) return undefined;
+  if (!day.selectable) return -1;
   return day.date.getTime() === tabStopTime.value ? 0 : -1;
 };
 
@@ -92,30 +93,31 @@ const hide = () => {
   isOpen.value = false;
 };
 
+const tabStopDay = () => overlayRef.value?.querySelector<HTMLButtonElement>('.base-datepicker-day[tabindex="0"]');
+
 const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
+  onClose: hide,
+  container: rootRef,
+  onShown: () => tabStopDay()?.scrollIntoView({ block: 'nearest' }),
 });
 
 const show = () => {
+  lastFocusedTime.value = null;
   viewYear.value = model.value.getFullYear();
   viewMonth.value = model.value.getMonth();
-  anchor.value = rootRef.value;
+  // 入力欄をアンカーにする。パネルの中から Tab で出たとき、入力欄の次の要素へ進む
+  anchor.value = inputRef.value;
   isOpen.value = true;
 };
 
 const inputRef = useTemplateRef<HTMLInputElement>('input');
 let reopenOnFocus = true;
 
-const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLElement>('.base-datepicker-day') ?? [])];
-const isSelectableDay = (day: HTMLElement) => day.getAttribute('aria-disabled') !== 'true';
+const dayElements = () => [...(overlayRef.value?.querySelectorAll<HTMLButtonElement>('.base-datepicker-day') ?? [])];
 const focusDayIn = async () => {
   lastFocusedTime.value = null;
   await nextTick();
-  dayElements()
-    .find((day) => day.tabIndex === 0)
-    ?.focus();
+  tabStopDay()?.focus();
 };
 
 const handleKeydown = (event: KeyboardEvent) => {
@@ -148,22 +150,24 @@ const handlePanelKeydown = (event: KeyboardEvent) => {
   const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[event.key];
   if (step === undefined || !(event.target instanceof HTMLElement)) return;
   const days = dayElements();
-  const index = days.indexOf(event.target);
+  const index = days.findIndex((day) => day === event.target);
   if (index < 0) return;
   event.preventDefault();
   for (let next = index + step; next >= 0 && next < days.length; next += step) {
     const day = days[next];
-    if (day && isSelectableDay(day)) {
+    if (day && !day.disabled) {
       day.focus();
       return;
     }
   }
 };
 
-// フォーカスがパネルと入力欄の外へ出たら閉じる
+// フォーカスがパネルと入力欄の外の要素へ移ったら閉じる。移り先が無い (フォーカスできない所を押した) ときは閉じない。
+// 外を押したときは use-anchored-overlay が閉じ、アイコンを押したときはアイコンの側で開閉する
 const handlePanelFocusout = (event: FocusEvent) => {
   const next = event.relatedTarget;
-  if (next instanceof Node && (overlayRef.value?.contains(next) || rootRef.value?.contains(next))) return;
+  if (!(next instanceof Node)) return;
+  if (overlayRef.value?.contains(next) || rootRef.value?.contains(next)) return;
   hide();
 };
 
@@ -196,7 +200,7 @@ const handleFocus = () => {
       aria-haspopup="dialog"
       :aria-label="props.ariaLabel"
       :aria-expanded="isOpen"
-      :aria-controls="panelId"
+      :aria-controls="isOpen ? panelId : undefined"
       :aria-invalid="props.invalid ? 'true' : 'false'"
       @click="show()"
       @focus="handleFocus"
@@ -206,14 +210,16 @@ const handleFocus = () => {
     <span class="base-datepicker-input-icon-container" @click="toggleFromIcon">
       <BaseIcon :icon="iconCalendar" class="base-datepicker-input-icon" />
     </span>
-    <Teleport to="body">
+    <Teleport :to="modalHost">
       <div
         v-if="isOpen"
         :id="panelId"
         ref="overlay"
-        class="base-datepicker-panel"
+        popover="manual"
+        class="base-datepicker-panel base-anchored-overlay base-anchored-overlay-match-width"
         role="dialog"
         aria-label="日付を選ぶ"
+        tabindex="-1"
         @keydown="handlePanelKeydown"
         @focusout="handlePanelFocusout"
       >
@@ -266,20 +272,20 @@ const handleFocus = () => {
                       { 'base-datepicker-other-month': day.otherMonth, 'base-datepicker-today': day.today },
                     ]"
                   >
-                    <span
+                    <button
+                      type="button"
                       :class="[
                         'base-datepicker-day',
                         { 'base-datepicker-day-selected': day.selected, 'base-disabled': !day.selectable },
                       ]"
                       :tabindex="dayTabIndex(day)"
-                      :aria-selected="day.selected"
-                      :aria-disabled="!day.selectable"
+                      :disabled="!day.selectable"
+                      :aria-pressed="day.selected"
                       @click="selectDay(day)"
                       @focus="lastFocusedTime = day.date.getTime()"
-                      @keydown.enter.prevent="selectDay(day)"
                     >
                       {{ day.date.getDate() }}
-                    </span>
+                    </button>
                   </td>
                 </tr>
               </tbody>
@@ -325,14 +331,21 @@ const handleFocus = () => {
 }
 
 .base-datepicker-panel {
-  position: absolute;
-  z-index: 1200;
+  position: fixed;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   justify-content: space-evenly;
   width: auto;
+  /* 高さを後から縮める候補を試すと、WebKit では再配置時にスクロールが先頭へ戻る。
+     最初から各候補の高さを空き領域に収め、最も広い側に出す */
+  max-block-size: calc(100% - 12px);
   padding: 1rem;
+  position-try-order: most-height;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
@@ -418,11 +431,14 @@ const handleFocus = () => {
   justify-content: center;
   width: 2.5rem;
   height: 2.5rem;
+  padding: 0;
   margin: 0 auto;
   overflow: hidden;
+  font: inherit;
   color: var(--app-surface-700);
   cursor: pointer;
   outline-color: transparent;
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 50%;
   transition:
@@ -463,8 +479,24 @@ const handleFocus = () => {
 
 @media screen and (max-width: 480px) {
   .base-datepicker-panel {
-    max-width: calc(100vw - 8px);
+    inline-size: anchor-size(inline);
     padding: 0.5rem;
+  }
+
+  .base-datepicker-calendar-container {
+    width: 100%;
+  }
+
+  .base-datepicker-calendar {
+    min-width: 0;
+  }
+
+  .base-datepicker-day-view {
+    table-layout: fixed;
+  }
+
+  .base-datepicker-day {
+    width: min(2.5rem, 100%);
   }
 
   .base-datepicker-day-cell {

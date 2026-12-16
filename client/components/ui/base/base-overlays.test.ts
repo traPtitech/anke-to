@@ -10,6 +10,7 @@ import BaseMenu from './base-menu.vue';
 import BaseMultiSelect from './base-multi-select.vue';
 import BaseSelect from './base-select.vue';
 import type { BaseMenuItem } from './types';
+import { modalHost } from './use-modal-host';
 
 // ポップアップは body 直下に出るので、document から探す
 const $ = <E extends Element = HTMLElement>(selector: string) => document.querySelector<E>(selector);
@@ -63,6 +64,21 @@ describe('BaseSelect', () => {
     { label: 'ぶどう', value: 'grape' },
   ];
 
+  it('選択済みの候補をポップアップの表示後にスクロールする', async () => {
+    const { wrapper } = await mountWithModel(BaseSelect, {
+      options,
+      optionLabel: 'label',
+      optionValue: 'value',
+      modelValue: 'grape',
+    });
+    const show = vi.spyOn(HTMLElement.prototype, 'showPopover');
+    const scroll = vi.spyOn(HTMLElement.prototype, 'scrollIntoView');
+    await key(wrapper.get('[role="combobox"]').element, 'ArrowDown');
+    expect(scroll.mock.invocationCallOrder.at(-1)).toBeGreaterThan(show.mock.invocationCallOrder[0]!);
+    scroll.mockRestore();
+    show.mockRestore();
+  });
+
   it('クリックで開いて候補を選び、選んだ表示名を出す', async () => {
     const { wrapper, model } = await mountWithModel(BaseSelect, {
       options,
@@ -107,6 +123,34 @@ describe('BaseSelect', () => {
     expect($('.base-select-overlay')).toBeNull();
   });
 
+  it('開いた候補を文字列の先頭やHome・Endで移動する', async () => {
+    const { wrapper, model } = await mountWithModel(BaseSelect, {
+      options: ['Alice', 'Bob', 'Billy'],
+      modelValue: 'Alice',
+    });
+    const input = wrapper.get('[role="combobox"]').element;
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+    await key(input, 'Enter');
+    expect(input.getAttribute('aria-controls')).toBe($('[role="listbox"]')?.id);
+    await key(input, 'End');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Billy');
+    await key(input, 'Home');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Alice');
+    await key(input, 'b');
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Bob');
+    await key(input, 'I');
+    await key(input, 'Enter');
+    expect(model()).toBe('Billy');
+    expect(input.hasAttribute('aria-controls')).toBe(false);
+  });
+
+  it('候補一覧を開き直すと直前の検索文字を引き継がない', async () => {
+    const { wrapper } = await mountWithModel(BaseSelect, { options: ['Bravo', 'Option'], modelValue: 'Bravo' });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const k of ['ArrowDown', 'b', 'Escape', 'ArrowDown', 'o']) await key(input, k);
+    expect($('.base-select-option.base-focus')?.textContent?.trim()).toBe('Option');
+  });
+
   it('外を押すと閉じ、もう一度押すと開閉する', async () => {
     const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
     await wrapper.get('.base-select').trigger('click');
@@ -141,10 +185,67 @@ describe('BaseMultiSelect', () => {
       'ghost の選択を外す',
       'Bob の選択を外す',
     ]);
-    await wrapper.findAll('.base-chip-remove-icon')[0]!.trigger('keydown', { key: ' ' });
+    const chip = wrapper.get<HTMLElement>('.base-chip-remove-icon');
+    chip.element.focus();
+    await chip.trigger('keydown', { key: ' ' });
+    expect(document.activeElement).toBe(wrapper.get('[role="combobox"]').element);
     expect(model()).toEqual(['bob']);
+    expect($('.base-multiselect-overlay')).toBeNull();
+    await key(wrapper.get('[role="combobox"]').element, 'Enter');
     await click($$('[role="option"]').find((o) => o.textContent?.includes('Bob'))!);
     expect(model()).toEqual([]);
+  });
+
+  it('開いたままチップを押して外し、入力欄の再クリックで閉じる', async () => {
+    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: ['alice'] });
+    const trigger = wrapper.get('.base-multiselect-label').element;
+    await click(trigger);
+    for (const target of [wrapper.get('.base-chip-remove-icon').element, trigger]) {
+      const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+      target.dispatchEvent(press);
+      expect(press.defaultPrevented).toBe(true);
+      expect($('.base-multiselect-overlay')).not.toBeNull();
+      await click(target);
+    }
+    expect(model()).toEqual([]);
+    expect($('.base-multiselect-overlay')).toBeNull();
+  });
+
+  it('全選択からのShift+Tabは入力欄に戻し、検索欄からのTabは既定の移動を続ける', async () => {
+    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const shiftKey of [true, false]) {
+      await key(input, 'Enter');
+      await key(input, 'Tab');
+      const target = shiftKey ? $('.base-multiselect-header input')! : $('.base-multiselect-filter')!;
+      target.focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
+      target.dispatchEvent(tab);
+      await flushPromises();
+      expect(tab.defaultPrevented).toBe(shiftKey);
+      expect(document.activeElement).toBe(input);
+      expect($('.base-multiselect-overlay')).toBeNull();
+    }
+  });
+
+  it('全選択のEnterで個別の候補を選択せず、検索欄のEnterでは選択する', async () => {
+    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    await key(input, 'ArrowDown');
+    await key(input, 'Tab');
+    await key(document.activeElement, 'Enter');
+    expect(model()).toEqual([]);
+    const filter = $('.base-multiselect-filter')!;
+    filter.focus();
+    await key(filter, 'Enter');
+    expect(model()).toEqual(['alice']);
+  });
+
+  it('複数選択を開き直すと候補の先頭から新しく検索できる', async () => {
+    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
+    const input = wrapper.get('[role="combobox"]').element;
+    for (const k of ['ArrowDown', 'b', 'Escape', 'ArrowDown', 'c']) await key(input, k);
+    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Carol');
   });
 
   it('絞り込んだ候補だけを全選択・全解除し、一致しなければその旨を出す', async () => {
@@ -191,6 +292,15 @@ describe('BaseMultiSelect', () => {
     await key(input, 'Enter');
     expect($('.base-multiselect-overlay')).not.toBeNull();
     await key(input, 'Tab');
+    const checkbox = $('.base-multiselect-header input[type="checkbox"]');
+    expect(checkbox).not.toBeNull();
+    expect(document.activeElement).toBe(checkbox);
+    $('.base-multiselect-filter')?.focus();
+    expect($('.base-multiselect-overlay')).not.toBeNull();
+    $('.base-multiselect-filter')?.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
+    );
+    await flushPromises();
     expect($('.base-multiselect-overlay')).toBeNull();
   });
 
@@ -233,14 +343,45 @@ describe('BaseMenu', () => {
     unmounts.push(() => wrapper.unmount());
     const trigger = document.createElement('button');
     document.body.append(trigger);
-    const open = async () => {
+    const openFrom = async (from: HTMLElement) => {
       const event = new MouseEvent('click');
-      Object.defineProperty(event, 'currentTarget', { value: trigger });
+      Object.defineProperty(event, 'currentTarget', { value: from });
       wrapper.vm.toggle(event);
       await flushPromises();
     };
-    return { wrapper, trigger, open };
+    const open = () => openFrom(trigger);
+    return { wrapper, trigger, open, openFrom };
   };
+
+  it('メニューの外を押したら閉じ、ボタンの開閉状態も更新する', async () => {
+    const { open, trigger } = await mountMenu();
+    trigger.setAttribute('aria-label', 'その他の操作');
+    await open();
+    expect($('[role="menu"]')?.getAttribute('aria-label')).toBe('その他の操作');
+    await pointerDownOutside();
+    expect($('.base-menu')).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('出した後にメニューへフォーカスを移し、開いたまま別のボタンで押すとそちらへ付け替える', async () => {
+    const { open, openFrom, trigger } = await mountMenu();
+    const showPopover = vi.spyOn(HTMLElement.prototype, 'showPopover');
+    try {
+      await open();
+      expect(document.activeElement).toBe($('.base-menu-list'));
+      expect(trigger.getAttribute('aria-expanded')).toBe('true');
+      const other = document.createElement('button');
+      document.body.append(other);
+      await openFrom(other);
+      expect($('.base-menu')).not.toBeNull();
+      expect(showPopover).toHaveBeenLastCalledWith({ source: other });
+      expect(trigger.getAttribute('aria-expanded')).toBe('false');
+      expect(other.getAttribute('aria-expanded')).toBe('true');
+      expect(document.activeElement).toBe($('.base-menu-list'));
+    } finally {
+      showPopover.mockRestore();
+    }
+  });
 
   it('押したボタンの下に開き、項目を押すと閉じてボタンへフォーカスを戻す。もう一度 toggle すると閉じる', async () => {
     const { open, trigger } = await mountMenu();
@@ -317,12 +458,12 @@ describe('BaseDatePicker', () => {
     await click($('.base-datepicker-prev-button'));
     expect($('.base-datepicker-select-month')?.textContent).toBe('May');
     // minDate より前の日は選べない
-    expect(day('20')?.getAttribute('aria-disabled')).toBe('true');
-    await key(day('20'), 'Enter');
+    expect(day('20')?.hasAttribute('disabled')).toBe(true);
+    await click(day('20'));
     expect(model()).toEqual(new Date(2026, 5, 25, 18, 30));
     await click($('.base-datepicker-next-button'));
     await click($('.base-datepicker-next-button'));
-    await key(day('1'), 'Enter');
+    await click(day('1'));
     expect(model()).toEqual(new Date(2026, 6, 1, 18, 30));
   });
 
@@ -348,7 +489,7 @@ describe('BaseDatePicker', () => {
 });
 
 describe('BaseDatePicker のキーボード操作', () => {
-  it('Tab でパネルの選択中の日へ入り、矢印で日を移って Enter で選び、Escape で入力欄へ戻る', async () => {
+  it('Tab でパネルの選択中の日へ入り、矢印で日を移って選び、Escape で入力欄へ戻る', async () => {
     const { wrapper, model } = await mountWithModel(BaseDatePicker, {
       modelValue: new Date(2026, 5, 17, 9, 0),
       minDate: new Date(2026, 5, 16),
@@ -370,7 +511,7 @@ describe('BaseDatePicker のキーボード操作', () => {
     // 16日より前は選べないので止まる
     await key(document.activeElement, 'ArrowLeft');
     expect(document.activeElement?.textContent?.trim()).toBe('16');
-    await key(document.activeElement, 'Enter');
+    await click(document.activeElement);
     expect(model()).toEqual(new Date(2026, 5, 16, 9, 0));
     await key(document.activeElement, 'Escape');
     expect($('.base-datepicker-panel')).toBeNull();
@@ -407,145 +548,86 @@ describe('BaseDialog', () => {
     return { wrapper, opener };
   };
 
-  it('開くと閉じるボタンにフォーカスし、閉じると元の要素へ戻す', async () => {
+  // Transition の leave が終わる (after-leave) まで待つ
+  const waitLeave = async () => {
+    for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+    await flushPromises();
+  };
+
+  it('ネイティブの <dialog> をモーダルで開き、閉じるボタンを最初のフォーカスにし、閉じると元の要素へ戻す', async () => {
     const { wrapper, opener } = await mountDialog();
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    expect($('[role="dialog"]')?.getAttribute('aria-labelledby')).toBe($('.base-dialog-title')?.id);
-    expect(document.body.classList.contains('base-overflow-hidden')).toBe(true);
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
+    const dialog = $<HTMLDialogElement>('dialog.base-dialog-root')!;
+    expect(dialog.open).toBe(true);
+    expect(dialog.getAttribute('aria-labelledby')).toBe($('.base-dialog-title')?.id);
+    expect($('.base-dialog-close-button')?.hasAttribute('autofocus')).toBe(true);
+    // トーストなどはこのダイアログの中へ出す (外側は inert になるため)
+    expect(modalHost.value).toBe(dialog);
+
+    $<HTMLButtonElement>('.inner-first')!.focus();
     await click($('.base-dialog-close-button'));
     expect(wrapper.props('visible')).toBe(false);
-    expect(document.body.classList.contains('base-overflow-hidden')).toBe(false);
+    expect(modalHost.value).toBe('body');
+    await waitLeave();
+    expect($('dialog')).toBeNull();
     expect(document.activeElement).toBe(opener);
   });
 
-  it('Tab をダイアログ内で循環させ、Escape と背景のクリックで閉じる', async () => {
+  it('Escape (cancel) と背景のクリックで閉じ、中で押して背景で離しても閉じない', async () => {
     const { wrapper } = await mountDialog();
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    const dialog = $('[role="dialog"]');
-    $<HTMLButtonElement>('.inner-last')!.focus();
-    await key(dialog, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    await key(dialog, 'Tab', { shiftKey: true });
-    expect(document.activeElement?.classList.contains('inner-last')).toBe(true);
-    await key(dialog, 'a');
-    // 中の文字を押してフォーカスが外れても、Tab でダイアログの中へ戻る
-    document.body.focus();
-    await key(dialog, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    await key(dialog, 'Escape');
+    const dialog = $('dialog.base-dialog-root')!;
+    const cancel = new Event('cancel', { cancelable: true });
+    dialog.dispatchEvent(cancel);
+    await flushPromises();
+    // ブラウザに閉じさせず、閉じるアニメーションを出してから消す
+    expect(cancel.defaultPrevented).toBe(true);
     expect(wrapper.props('visible')).toBe(false);
+    await waitLeave();
 
     await wrapper.setProps({ visible: true });
     await flushPromises();
-    await click($('.base-dialog-mask'));
-    expect(wrapper.props('visible')).toBe(false);
-  });
-
-  it('フォーカスがダイアログの外 (トーストなど) にあっても Escape で閉じ、先に処理された Escape では閉じない', async () => {
-    const { wrapper } = await mountDialog();
-    await wrapper.setProps({ visible: true });
-    await flushPromises();
-    const outside = document.createElement('button');
-    document.body.append(outside);
-    outside.focus();
-    const handled = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
-    handled.preventDefault();
-    outside.dispatchEvent(handled);
+    const reopened = $('dialog.base-dialog-root')!;
+    const panel = $('.base-dialog')!;
+    // 中で押して背景で離す (文字の選択など)。click は共通の祖先の <dialog> に届く
+    panel.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await flushPromises();
     expect(wrapper.props('visible')).toBe(true);
-    await key(outside, 'Tab');
-    expect(document.activeElement?.classList.contains('base-dialog-close-button')).toBe(true);
-    outside.focus();
-    await key(outside, 'Escape');
+    // 中のクリックでは閉じない
+    await click($('.inner-first'));
+    expect(wrapper.props('visible')).toBe(true);
+    // 開くボタンのダブルクリックの 2回目が背景に届いても閉じない
+    reopened.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 2 }));
+    await flushPromises();
+    expect(wrapper.props('visible')).toBe(true);
+    // 背景で押して離す
+    reopened.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    reopened.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await flushPromises();
     expect(wrapper.props('visible')).toBe(false);
-    // 閉じた後は document のキー操作を拾わない
-    const onUpdate = vi.fn();
-    await wrapper.setProps({ 'onUpdate:visible': onUpdate });
-    await key(outside, 'Escape');
-    expect(onUpdate).not.toHaveBeenCalled();
   });
 });
 
 describe('ポップアップの位置', () => {
-  it('下に入らなければ基準の上に出し、右にはみ出すなら画面内に収め、スクロールで付いていく', async () => {
-    const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
-    const root = wrapper.get('.base-select').element;
-    let top = 850;
-    vi.spyOn(root, 'getBoundingClientRect').mockImplementation(() => new DOMRect(1000, top, 100, 40));
-    Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
-    Object.defineProperty(root, 'offsetWidth', { configurable: true, value: 100 });
-    const original = {
-      offsetWidth: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetWidth')!,
-      offsetHeight: Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!,
-    };
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 300 });
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 200 });
+  it('基準要素を source にして top layer に出し、位置はアンカー配置の CSS に任せる', async () => {
+    const showPopover = vi.spyOn(HTMLElement.prototype, 'showPopover');
     try {
+      const { wrapper } = await mountWithModel(BaseSelect, { options: ['a', 'b'], modelValue: 'a' });
       await wrapper.get('.base-select').trigger('click');
       await flushPromises();
       const panel = $('.base-select-overlay')!;
-      expect(panel.style.transformOrigin).toBe('center bottom');
-      expect(panel.style.top).toBe(`${850 - 200}px`);
-      // 基準の右端に揃えても画面の右端からはみ出すので、画面の右端に揃える
-      expect(panel.style.insetInlineStart).toBe(`${window.innerWidth - 300}px`);
-
-      top = 100;
-      window.dispatchEvent(new Event('scroll'));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      // 基準の高さ (40px) のすぐ下
-      expect(panel.style.top).toBe(`${100 + 40}px`);
-
-      // 中のスクロールでは動かさない
-      panel.dispatchEvent(new Event('scroll'));
-      top = -100;
-      window.dispatchEvent(new Event('resize'));
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-      await flushPromises();
-      expect($('.base-select-overlay')).toBeNull();
+      expect(panel.getAttribute('popover')).toBe('manual');
+      expect(showPopover).toHaveBeenCalledExactlyOnceWith({ source: wrapper.get('.base-select').element });
+      expect(panel.classList.contains('base-anchored-overlay')).toBe(true);
+      expect(panel.classList.contains('base-anchored-overlay-match-width')).toBe(true);
+      // JS では位置を書き込まない
+      expect(panel.getAttribute('style')).toBeNull();
     } finally {
-      Object.defineProperty(HTMLElement.prototype, 'offsetWidth', original.offsetWidth);
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original.offsetHeight);
-    }
-  });
-
-  it('上下どちらにも入りきらないときは下に出し、パネルの下端が見えるまで外側の領域をスクロールする', async () => {
-    const scroller = document.createElement('div');
-    scroller.style.overflowY = 'auto';
-    Object.defineProperty(scroller, 'scrollHeight', { value: 3000 });
-    Object.defineProperty(scroller, 'clientHeight', { value: 768 });
-    const scrollBy = vi.fn();
-    Object.defineProperty(scroller, 'scrollBy', { value: scrollBy });
-    document.body.append(scroller);
-    const wrapper = await mountSuspended(BaseSelect, {
-      attachTo: scroller,
-      props: { options: ['a'], modelValue: 'a' },
-    });
-    unmounts.push(() => wrapper.unmount());
-    const root = wrapper.get('.base-select').element;
-    Object.defineProperty(root, 'offsetHeight', { configurable: true, value: 40 });
-    const rect = vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      // スクロールする領域は画面の 64px から (ヘッダーの下)、基準は 300px の位置、
-      // パネルは 700px の高さで基準のすぐ下 (下端 1040px)
-      if (this === scroller) return new DOMRect(0, 64, 100, 704);
-      return this.classList.contains('base-select-overlay')
-        ? new DOMRect(0, 340, 100, 700)
-        : new DOMRect(0, 300, 100, 40);
-    });
-    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'offsetHeight')!;
-    Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get: () => 700 });
-    try {
-      await wrapper.get('.base-select').trigger('click');
-      await flushPromises();
-      expect($('.base-select-overlay')!.style.transformOrigin).toBe('center top');
-      // はみ出す分 (272px と隙間) を目指すが、基準がスクロールする領域の上端 (64px) より上へ隠れるほどはスクロールしない
-      expect(1040 - window.innerHeight + 2).toBeGreaterThan(300 - 64 - 2);
-      expect(scrollBy).toHaveBeenCalledExactlyOnceWith({ top: 300 - 64 - 2 });
-    } finally {
-      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', original);
-      rect.mockRestore();
+      showPopover.mockRestore();
     }
   });
 });

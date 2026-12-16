@@ -44,7 +44,7 @@ const sortedRows = computed(() => {
   const field = currentSortField.value;
   const order = currentSortOrder.value;
   if (field === undefined || order === null) return props.rows;
-  return [...props.rows].sort((a, b) => compare(a[field], b[field], order));
+  return props.rows.toSorted((a, b) => compare(a[field], b[field], order));
 });
 
 const sortBy = (column: BaseDataTableColumn) => {

@@ -19,7 +19,6 @@ const model = defineModel<boolean>({ default: false });
       class="base-toggleswitch-input"
       :checked="model"
       :disabled="props.disabled"
-      :aria-checked="model"
       :aria-label="props.ariaLabel"
       :aria-labelledby="props.ariaLabelledby"
       @change="model = !model"

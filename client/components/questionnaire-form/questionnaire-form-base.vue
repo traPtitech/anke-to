@@ -25,10 +25,20 @@ const focusedQuestionId = ref<number | null>(null);
 const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: number) => {
   focusedQuestionId.value = addQuestion(state.value, type, index);
 };
+const form = useTemplateRef<HTMLFormElement>('form');
+
+const handleRemoveQuestion = async (index: number) => {
+  const { questions } = state.value;
+  removeQuestion(state.value, questions[index].question_id);
+  const next = questions[index] ?? questions[index - 1];
+  await nextTick();
+  if (next) document.getElementById(`question-title-input-${next.question_id}`)?.focus();
+  else form.value?.querySelector<HTMLButtonElement>('.add-question-button')?.focus();
+};
 </script>
 
 <template>
-  <form class="questionnaire-form-container" @submit.prevent>
+  <form ref="form" class="questionnaire-form-container" @submit.prevent>
     <fieldset :disabled="props.disabled" class="questionnaire-form-fieldset">
       <QuestionnaireMetadataInput v-model="state" :disable-anonymous-option="props.disableAnonymousOption" />
       <Container
@@ -65,7 +75,7 @@ const handleAddQuestion = (type: Parameters<typeof addQuestion>[1], index?: numb
                 :auto-focus-title="focusedQuestionId === question.question_id"
                 @update:model-value="Object.assign(state.questions[i], $event)"
                 @copy="copyQuestion(state, question.question_id, i)"
-                @delete="removeQuestion(state, question.question_id)"
+                @delete="handleRemoveQuestion(i)"
               />
             </div>
           </div>

@@ -34,6 +34,7 @@ const answerModel = computed({
     v-else
     v-model="answerModel"
     class="question-element-number"
+    :aria-label="question.title"
     placeholder="回答を入力"
     :max-fraction-digits="10"
     :required="question.is_required"

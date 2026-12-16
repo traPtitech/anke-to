@@ -19,7 +19,13 @@ const maxLength = computed({
 <template>
   <div class="form-control-element-text-input">
     <BaseInputText placeholder="回答 (1行テキスト)" disabled />
-    <BaseInputNumber v-model="maxLength" :min="1" :max="MAX_TEXT_LENGTH" placeholder="最大文字数 (任意)" />
+    <BaseInputNumber
+      v-model="maxLength"
+      :min="1"
+      :max="MAX_TEXT_LENGTH"
+      aria-label="最大文字数"
+      placeholder="最大文字数 (任意)"
+    />
   </div>
 </template>
 

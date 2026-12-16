@@ -2,6 +2,8 @@
 import BaseIcon from './base-icon.vue';
 import { iconChevronDown } from './icons';
 import { useAnchoredOverlay } from './use-anchored-overlay';
+import { useOptionSearch } from './use-option-search';
+import { modalHost } from './use-modal-host';
 
 // options はそのまま値として使うか、オブジェクトなら optionLabel / optionValue のキーで表示名と値を取り出す
 const props = withDefaults(
@@ -44,19 +46,24 @@ const rootRef = useTemplateRef<HTMLElement>('root');
 const labelRef = useTemplateRef<HTMLElement>('label');
 const overlayRef = useTemplateRef<HTMLElement>('overlay');
 const listId = useId();
-// 名前は見出しなどのラベル (aria-labelledby / aria-label) から付ける。選んだ値は中身の文字として読まれるので、
-// ラベルが無いときだけ代わりに使う
+
+const { searchOption, resetSearch } = useOptionSearch(
+  (prefix) => props.options.findIndex((option) => labelOf(option).toLowerCase().startsWith(prefix)),
+  focusedIndex,
+);
 
 const hide = () => {
+  resetSearch();
   isOpen.value = false;
   focusedIndex.value = -1;
 };
 
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, {
-  matchWidth: true,
-  onOutsideClick: hide,
-  onDetach: hide,
-});
+const scrollToFocused = () => {
+  if (focusedIndex.value < 0) return;
+  document.getElementById(`${listId}_${focusedIndex.value}`)?.scrollIntoView({ block: 'nearest' });
+};
+
+const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide, onShown: scrollToFocused });
 
 const show = () => {
   anchor.value = rootRef.value;
@@ -74,6 +81,15 @@ const select = (index: number) => {
   hide();
 };
 
+// キーボードで移った候補を、候補一覧の見える範囲へスクロールする
+watch(
+  focusedIndex,
+  () => {
+    if (overlayRef.value?.matches(':popover-open')) scrollToFocused();
+  },
+  { flush: 'post' },
+);
+
 const handleKeydown = (event: KeyboardEvent) => {
   const count = props.options.length;
   switch (event.key) {
@@ -86,6 +102,12 @@ const handleKeydown = (event: KeyboardEvent) => {
       event.preventDefault();
       if (!isOpen.value) show();
       else focusedIndex.value = Math.max(0, focusedIndex.value - 1);
+      break;
+    case 'Home':
+    case 'End':
+      if (!isOpen.value) break;
+      event.preventDefault();
+      focusedIndex.value = event.key === 'Home' ? 0 : count - 1;
       break;
     case 'Enter':
     case ' ':
@@ -103,6 +125,8 @@ const handleKeydown = (event: KeyboardEvent) => {
     case 'Tab':
       hide();
       break;
+    default:
+      if (isOpen.value) searchOption(event);
   }
 };
 </script>
@@ -122,7 +146,7 @@ const handleKeydown = (event: KeyboardEvent) => {
       :aria-labelledby="props.ariaLabelledby"
       aria-haspopup="listbox"
       :aria-expanded="isOpen"
-      :aria-controls="listId"
+      :aria-controls="isOpen ? listId : undefined"
       :aria-activedescendant="isOpen && focusedIndex >= 0 ? `${listId}_${focusedIndex}` : undefined"
       @focus="isFocused = true"
       @blur="isFocused = false"
@@ -133,11 +157,12 @@ const handleKeydown = (event: KeyboardEvent) => {
     <div class="base-select-dropdown">
       <BaseIcon :icon="iconChevronDown" />
     </div>
-    <Teleport to="body">
+    <Teleport :to="modalHost">
       <div
         v-if="isOpen"
         ref="overlay"
-        :class="['base-select-overlay', props.panelClass]"
+        popover="manual"
+        :class="['base-select-overlay', 'base-anchored-overlay', 'base-anchored-overlay-match-width', props.panelClass]"
         @click.stop
         @mousedown.prevent
       >
@@ -229,11 +254,7 @@ const handleKeydown = (event: KeyboardEvent) => {
 }
 
 .base-select-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1200;
-  min-width: 100%;
+  position: fixed;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);

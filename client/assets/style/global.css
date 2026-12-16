@@ -2,6 +2,53 @@
   box-sizing: border-box;
 }
 
+/* ポップアップ (popover) はブラウザ既定の「画面中央に枠付きで出す」見た目を消し、
+   位置と見た目は各コンポーネントに任せる。:where で詳細度を 0 にし、コンポーネントの指定を優先する */
+:where([popover]) {
+  inset: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+/* 基準の要素に付けて出すポップアップ (use-anchored-overlay)。アンカーは showPopover({ source }) の基準要素。
+   基準の真下に左端を揃えて出し、下に入らなければ上へ、右にはみ出すなら右端揃えへ反転する。
+   上下どちらにも入らなければ、高さを縮めて中をスクロールさせる。最低限の高さは8remと画面の高さの32%の小さい方
+   (どれにも当てはまらないと、ブラウザが画面内へずらして基準を覆う)。
+   Chromium は position-try-fallbacks の先頭 5つしか試さないので、5つを超えて足さない */
+.base-anchored-overlay {
+  margin-block: var(--base-anchored-gap, 2px);
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline,
+    --base-anchored-below-scroll,
+    --base-anchored-above-scroll;
+  overflow-y: auto;
+}
+
+/* 縮めた高さは、上下の隙間 (--base-anchored-gap、既定 2px、最大 6px) を引いても入るようにする */
+@position-try --base-anchored-below-scroll {
+  min-block-size: min(8rem, 32vh);
+  max-block-size: calc(100% - 12px);
+  position-area: block-end span-inline-end;
+}
+
+@position-try --base-anchored-above-scroll {
+  min-block-size: min(8rem, 32vh);
+  max-block-size: calc(100% - 12px);
+  position-area: block-start span-inline-end;
+}
+
+.base-anchored-overlay-match-width {
+  min-inline-size: anchor-size(inline);
+  max-inline-size: 100%;
+}
+
 :root {
   /* デザイントークン。以前使っていた PrimeVue のテーマ (Lara) と同じ値 */
   --app-primary-50: #fff3f3;
@@ -205,7 +252,7 @@
   pointer-events: none;
   border: 0;
   opacity: 0;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
 }
 
 .questionnaire-form-container .smooth-dnd-container.vertical > .smooth-dnd-draggable-wrapper {

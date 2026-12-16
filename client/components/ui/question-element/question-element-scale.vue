@@ -40,6 +40,8 @@ const name = `scale-input-${useId()}`;
       <BaseRating
         v-model="answerModel"
         :name="name"
+        :aria-label="question.title"
+        :min-value="question.min_value"
         :required="question.is_required"
         :stars="Math.max(0, question.max_value - question.min_value + 1)"
         :invalid="showError"

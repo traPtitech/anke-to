@@ -4,41 +4,15 @@ const props = defineProps<{
   autoResize?: boolean;
 }>();
 
+// autoResize のときは field-sizing: content で入力内容に合わせて高さを広げる
 const model = defineModel<string | null | undefined>();
-const el = useTemplateRef<HTMLTextAreaElement>('el');
-
-// 入力内容に合わせて高さを広げる。幅が変わって折り返しが変わったときも追従する
-const resize = () => {
-  const textarea = el.value;
-  if (!props.autoResize || !textarea || !textarea.offsetParent) return;
-  textarea.style.height = 'auto';
-  textarea.style.height = `${textarea.scrollHeight}px`;
-};
-
-let observer: ResizeObserver | undefined;
-let lastWidth = 0;
-onMounted(() => {
-  resize();
-  if (!props.autoResize || typeof ResizeObserver === 'undefined' || !el.value) return;
-  observer = new ResizeObserver(([entry]) => {
-    const width = entry?.contentRect.width ?? 0;
-    if (width === lastWidth) return;
-    lastWidth = width;
-    resize();
-  });
-  observer.observe(el.value);
-});
-onBeforeUnmount(() => observer?.disconnect());
-watch(model, () => nextTick(resize));
 </script>
 
 <template>
   <textarea
-    ref="el"
     v-model="model"
     :class="['base-textarea', { 'base-textarea-resizable': props.autoResize, 'base-invalid': props.invalid }]"
     :aria-invalid="props.invalid ? 'true' : undefined"
-    @input="resize"
   />
 </template>
 
@@ -94,7 +68,10 @@ watch(model, () => nextTick(resize));
 }
 
 .base-textarea-resizable {
+  /* 空でも 2 行分の高さは取る (padding と枠の分を足す) */
+  min-block-size: calc(2lh + 1.25rem + 2px);
   overflow: hidden;
   resize: none;
+  field-sizing: content;
 }
 </style>
