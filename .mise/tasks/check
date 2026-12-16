@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Docker を使わずに生成コード、lint、型、Go のルールと探索環境を検査する"
+set -euo pipefail
+mise run check-generated
+mise run check-server ::: check-client --quick

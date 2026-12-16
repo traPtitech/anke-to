@@ -51,14 +51,17 @@ func TestGetQuestionnaireInfoMembers(t *testing.T) {
 	}
 
 	countingCtx, queries := ctxCountingQueries(t)
-	questionnaire, targets, targetUsers, targetGroups, admins, adminUsers, adminGroups, respondents, err := questionnaireImpl.GetQuestionnaireInfo(countingCtx, questionnaireID)
+	questionnaire, err := questionnaireImpl.GetQuestionnaireInfo(countingCtx, questionnaireID)
 	require.NoError(t, err)
+	targets, targetUsers, targetGroups := questionnaire.Targets.All, questionnaire.Targets.Users, questionnaire.Targets.Groups
+	admins, adminUsers, adminGroups := questionnaire.Administrators.All, questionnaire.Administrators.Users, questionnaire.Administrators.Groups
+	respondents := questionnaire.Respondents
 
 	// アンケート本体、Preload する対象者、それ以外の一覧のまとめ取りの3回で済ませる
 	assert.Equal(t, 3, *queries)
-	assert.Equal(t, questionnaireID, questionnaire.ID)
+	assert.Equal(t, questionnaireID, questionnaire.Questionnaire.ID)
 	assert.ElementsMatch(t, []string{userOne, userTwo}, targets)
-	assert.Len(t, questionnaire.Targets, 2)
+	assert.Len(t, questionnaire.Questionnaire.Targets, 2)
 	assert.Equal(t, []string{userOne}, targetUsers)
 	assert.Equal(t, []uuid.UUID{targetGroup}, targetGroups)
 	assert.Equal(t, []string{userOne, userThree}, admins)
@@ -79,7 +82,7 @@ func TestGetQuestionnaireInfoRejectsBrokenGroupID(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, db.Exec("INSERT INTO "+table+" (questionnaire_id, group_id) VALUES (?, ?)", questionnaireID, "not-a-uuid").Error)
 
-			_, _, _, _, _, _, _, _, err = questionnaireImpl.GetQuestionnaireInfo(ctx, questionnaireID)
+			_, err = questionnaireImpl.GetQuestionnaireInfo(ctx, questionnaireID)
 			assert.ErrorContains(t, err, "not-a-uuid")
 		})
 	}

@@ -3,8 +3,8 @@ import BaseMenu from '~/components/ui/base/base-menu.vue';
 import type { BaseMenuItem } from '~/components/ui/base/types';
 import type { GatewayQuestionnaireSummary } from '~/models/questionnaire';
 import { canRespond, canViewResults, checkIsDueOver, formatResponseDueDateTime } from '~/models/questionnaire';
-import ButtonLink from '../button-link.vue';
-import MarkdownBlock from '../markdown/markdown-block.vue';
+import ButtonLink from '~/components/ui/button-link.vue';
+import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
 
 defineProps<{
   questionnaires: GatewayQuestionnaireSummary[];

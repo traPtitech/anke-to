@@ -2,6 +2,7 @@
 .github
 .nuxt
 .output
+.cache
 node_modules
 
 .env
@@ -13,6 +14,3 @@ node_modules
 .vscode
 
 README.md
-compose.yaml
-dev.Caddyfile
-dev.Dockerfile

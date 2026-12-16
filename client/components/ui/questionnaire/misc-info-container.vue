@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import UserAndGroupList from '~/components/questionnaire-detail/user-and-group-list.vue';
+import UserAndGroupList from '~/components/ui/user-and-group-list.vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import QuestionnaireLabel from './label.vue';
 

@@ -38,7 +38,6 @@
     "eslint-plugin-unused-imports": "4.4.1",
     "globals": "17.11.0",
     "happy-dom": "20.11.6",
-    "msw": "2.15.0",
     "nuxt": "4.5.2",
     "openapi-typescript": "7.13.0",
     "pinia": "4.0.3",
@@ -64,10 +63,5 @@
     "openapi-fetch": "0.17.0",
     "smooth-dnd": "0.12.1",
     "vue3-smooth-dnd": "0.0.6"
-  },
-  "msw": {
-    "workerDirectory": [
-      "public"
-    ]
   }
 }

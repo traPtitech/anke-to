@@ -58,8 +58,8 @@ func newCompressionTestServer(t *testing.T, count, failAfter int) *httptest.Serv
 
 	mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
 	h := &handler.Handler{
-		Questionnaire: &controller.Questionnaire{IQuestionnaire: mockQuestionnaire, IRespondent: mockRespondent},
-		Middleware:    mw,
+		Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+		Middleware: mw,
 	}
 	e := echo.New()
 	e.HideBanner = true

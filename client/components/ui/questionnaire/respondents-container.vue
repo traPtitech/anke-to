@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import BaseButton from '~/components/ui/base/base-button.vue';
-import UserAndGroupList from '~/components/questionnaire-detail/user-and-group-list.vue';
-import UserList from '~/components/questionnaire-detail/user-list.vue';
+import UserAndGroupList from '~/components/ui/user-and-group-list.vue';
+import UserList from '~/components/ui/user-list.vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import QuestionnaireLabel from './label.vue';
 import NoContentMessage from '~/components/ui/no-content-message.vue';

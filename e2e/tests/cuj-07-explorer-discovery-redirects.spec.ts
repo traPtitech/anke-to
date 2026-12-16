@@ -1,5 +1,13 @@
 import { test, expect } from '../fixtures/test';
-import { createQuestionnaireViaApi, futureIso, postResponseViaApi, uniqueTag } from '../helpers/api';
+import {
+  createQuestionnaireViaApi,
+  futureIso,
+  postResponseViaApi,
+  uniqueTag,
+  type CreatedQuestionnaire,
+  type NewQuestionnairePayload,
+} from '../helpers/api';
+import { answers, question } from '../helpers/builders';
 
 test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sorting, Pagination & Legacy Redirects', () => {
   test('pagination, tab counts, advanced filters, sort/search URL sync, regex error recovery, all_responded, and redirects', async ({
@@ -12,64 +20,43 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
 
     const prefix = uniqueTag('CUJ07');
 
-    const createTargetedBatch = async (start: number, count: number) => {
-      await Promise.all(
-        Array.from({ length: count }, (_, idx) =>
-          createQuestionnaireViaApi(aliceApi, {
-            title: `${prefix}-Unanswered-${String(start + idx).padStart(2, '0')}`,
-            response_due_date_time: futureIso(48 + idx),
-            target: { users: ['bob'], groups: [] },
-            admin: { users: ['alice'], groups: [] },
-          }),
-        ),
-      );
-    };
-    await createTargetedBatch(1, 22);
+    // 検索は正規表現として解釈されるため、タイトルに記号を含めない
+    const attendanceSurvey = (api: typeof aliceApi, title: string, overrides: Partial<NewQuestionnairePayload> = {}) =>
+      createQuestionnaireViaApi(api, {
+        title: `${prefix} ${title}`,
+        response_due_date_time: futureIso(72),
+        target: { users: ['bob'], groups: [] },
+        questions: [question.single('出欠', ['出席', '欠席'], { required: true })],
+        ...overrides,
+      });
+    const attend = (target: CreatedQuestionnaire, answer = '出席') => answers(target, { 出欠: answer });
 
-    const answeredSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: `${prefix}-Answered`,
-      response_due_date_time: futureIso(72),
-      target: { users: ['bob'], groups: [] },
-      admin: { users: ['alice'], groups: [] },
-    });
-    await postResponseViaApi(bobApi, answeredSurvey.questionnaire_id, [
-      { question_id: answeredSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'done' },
-    ]);
-
-    const draftRespSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: `${prefix}-HasMyDraft`,
-      response_due_date_time: futureIso(72),
-      target: { users: ['bob'], groups: [] },
-      admin: { users: ['alice'], groups: [] },
-    });
-    await postResponseViaApi(
-      bobApi,
-      draftRespSurvey.questionnaire_id,
-      [{ question_id: draftRespSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'wip' }],
-      true,
+    await Promise.all(
+      Array.from({ length: 22 }, (_, idx) =>
+        attendanceSurvey(aliceApi, `第${String(idx + 1).padStart(2, '0')}回 定例会の出欠`, {
+          response_due_date_time: futureIso(48 + idx),
+        }),
+      ),
     );
 
-    const adminPublishedSurvey = await createQuestionnaireViaApi(bobApi, {
-      title: `${prefix}-AdminPublished`,
-      response_due_date_time: futureIso(72),
+    const answeredSurvey = await attendanceSurvey(aliceApi, '新歓説明会の出欠');
+    await postResponseViaApi(bobApi, answeredSurvey.questionnaire_id, attend(answeredSurvey));
+
+    const draftRespSurvey = await attendanceSurvey(aliceApi, '合宿下見の出欠');
+    await postResponseViaApi(bobApi, draftRespSurvey.questionnaire_id, attend(draftRespSurvey, '欠席'), true);
+
+    const adminPublishedSurvey = await attendanceSurvey(bobApi, '備品整理の出欠', {
       target: { users: ['carol'], groups: [] },
       admin: { users: ['bob'], groups: [] },
     });
 
-    const adminDraftSurvey = await createQuestionnaireViaApi(bobApi, {
-      title: `${prefix}-AdminDraft`,
+    const adminDraftSurvey = await attendanceSurvey(bobApi, '来期総会の出欠 下書き', {
       is_published: false,
-      response_due_date_time: futureIso(72),
       target: { users: [], groups: [] },
       admin: { users: ['bob'], groups: [] },
     });
 
-    const closedSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: `${prefix}-ClosedDue`,
-      response_due_date_time: futureIso(72),
-      target: { users: ['bob'], groups: [] },
-      admin: { users: ['alice'], groups: [] },
-    });
+    const closedSurvey = await attendanceSurvey(aliceApi, '締め切った忘年会の出欠');
     await aliceApi.post(`/api/questionnaires/${closedSurvey.questionnaire_id}/close`);
 
     const bob = await asUser('bob');
@@ -102,11 +89,11 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
     await expect(page.locator('.card-list .card')).toHaveCount(20);
 
     await page.locator('.tab-row button', { hasText: '回答済み' }).click();
-    await expect(page.locator('.card-list')).toContainText(`${prefix}-Answered`);
+    await expect(page.locator('.card-list')).toContainText(answeredSurvey.title);
     await expect(page.locator('.card-list .card')).toHaveCount(1);
 
     await page.locator('.tab-row button', { hasText: '下書き' }).click();
-    await expect(page.locator('.card-list')).toContainText(`${prefix}-HasMyDraft`);
+    await expect(page.locator('.card-list')).toContainText(draftRespSurvey.title);
 
     await page.locator('.tab-row button', { hasText: '管理中' }).click();
     await expect(page.locator('.card-list')).toContainText(adminPublishedSurvey.title);
@@ -143,8 +130,9 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
 
     // 接頭辞の外にあることが保証された回答対象アンケートを用意し、検索解除で件数が増えることを確認する
     const allRespSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ07-AllResponded'),
+      title: uniqueTag('年末の大掃除の出欠'),
       target: { users: ['bob', 'carol'], groups: [] },
+      questions: [question.single('出欠', ['出席', '欠席'], { required: true })],
     });
 
     // 共有 DB は他プロジェクトのテストが並行して更新するため、全件数ではなく接頭辞で絞った件数を API と突き合わせる
@@ -157,7 +145,6 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
     await expect.poll(readTabCount).toBe(scopedCount);
     await searchInput.fill('');
     await expect.poll(readTabCount).toBeGreaterThan(scopedCount);
-    const qAllId = allRespSurvey.questions[0]!.question_id;
 
     const getAllRespStatus = async () => {
       const r = await aliceApi.get(`/api/questionnaires?search=${encodeURIComponent(allRespSurvey.title)}`);
@@ -167,24 +154,17 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
 
     expect(await getAllRespStatus()).toBe(false);
 
-    await postResponseViaApi(carolApi, allRespSurvey.questionnaire_id, [
-      { question_id: qAllId, question_type: 'Text', answer: 'carol-final' },
-    ]);
+    await postResponseViaApi(carolApi, allRespSurvey.questionnaire_id, attend(allRespSurvey));
     expect(await getAllRespStatus()).toBe(false);
 
-    const bobDraft = await postResponseViaApi(
-      bobApi,
-      allRespSurvey.questionnaire_id,
-      [{ question_id: qAllId, question_type: 'Text', answer: 'draft-only' }],
-      true,
-    );
+    const bobDraft = await postResponseViaApi(bobApi, allRespSurvey.questionnaire_id, attend(allRespSurvey, '欠席'), true);
     expect(await getAllRespStatus()).toBe(false);
 
     const submitDraftRes = await bobApi.patch(`/api/responses/${bobDraft.response_id}`, {
       data: {
         questionnaire_id: allRespSurvey.questionnaire_id,
         is_draft: false,
-        body: [{ question_id: qAllId, question_type: 'Text', answer: 'bob-final' }],
+        body: attend(allRespSurvey),
       },
     });
     expect(submitDraftRes.status()).toBe(200);

@@ -199,23 +199,21 @@ func mapDecisionToHTTPStatus(t *testing.T, v itfVariant) int {
 	t.Helper()
 	switch v.Tag {
 	case "Allowed":
-		return domain.DecisionAllowed.HTTPStatus()
+		return http.StatusOK
 	case "Created":
-		return domain.DecisionCreated.HTTPStatus()
+		return http.StatusCreated
 	case "NotFound":
-		return domain.DecisionNotFound.HTTPStatus()
+		return http.StatusNotFound
 	case "Forbidden":
-		return domain.DecisionForbidden.HTTPStatus()
+		return http.StatusForbidden
 	case "RejectUnpublishedOrOverdue":
-		return domain.DecisionRejectUnpublishedOrOverdue.HTTPStatus()
+		return http.StatusUnprocessableEntity
 	case "DisallowMutation":
-		return domain.DecisionDisallowMutation.HTTPStatus()
+		return http.StatusMethodNotAllowed
 	case "DuplicateResponse":
-		return domain.DecisionDuplicateResponse.HTTPStatus()
-	case "CannotRevertSubmittedToDraft":
-		return domain.DecisionCannotRevertSubmittedToDraft.HTTPStatus()
-	case "InvalidAdministrator":
-		return domain.DecisionInvalidAdministrator.HTTPStatus()
+		return http.StatusConflict
+	case "CannotRevertSubmittedToDraft", "InvalidAdministrator":
+		return http.StatusBadRequest
 	default:
 		t.Fatalf("unknown Quint Decision tag %q", v.Tag)
 		return 0
@@ -265,21 +263,18 @@ func newTestServer(t *testing.T) (*echo.Echo, *specRecordingWebhook) {
 	scaleLabelRepo := model.NewScaleLabel()
 	validationRepo := model.NewValidation()
 	txRepo := model.NewTransaction()
+	reminderTargetRepo := model.NewReminderTarget()
+	idempotencyKeyRepo := model.NewIdempotencyKey()
 
 	traqClient := traq.NewTraqAPIClientWithCacheTTL("", 0)
 	remCtrl := controller.NewReminder(traqClient)
-	respCtrl := controller.NewResponse(
-		qRepo, rRepo, respRepo, targetRepo, questionRepo,
-		optionRepo, validationRepo, scaleLabelRepo, txRepo,
-	)
-	qCtrl := controller.NewQuestionnaire(
-		qRepo, targetRepo, targetGroupRepo, targetUserRepo,
-		adminRepo, adminGroupRepo, adminUserRepo,
-		questionRepo, optionRepo, scaleLabelRepo, validationRepo,
-		txRepo, rRepo, webhook, traqClient, respCtrl, remCtrl,
-	)
+	questions := controller.NewQuestionStore(questionRepo, optionRepo, scaleLabelRepo, validationRepo)
+	members := controller.NewMemberStore(targetRepo, targetUserRepo, targetGroupRepo, adminRepo, adminUserRepo, adminGroupRepo, reminderTargetRepo)
+	query := controller.NewQuestionnaireQuery(qRepo, rRepo, questions)
+	command := controller.NewQuestionnaireCommand(qRepo, members, questions, controller.NewResponseStore(rRepo, respRepo), txRepo, webhook, traqClient, remCtrl, query, idempotencyKeyRepo)
+	respCtrl := controller.NewResponse(qRepo, rRepo, respRepo, questions, txRepo, idempotencyKeyRepo)
 	mw := controller.NewMiddleware(adminRepo, rRepo, questionRepo, qRepo)
-	api := handler.NewHandler(qCtrl, respCtrl, remCtrl, mw, traqClient)
+	api := handler.NewHandler(query, command, controller.NewRemindStatus(qRepo, targetRepo, reminderTargetRepo), respCtrl, remCtrl, mw, traqClient)
 
 	e := echo.New()
 	configureBaseMiddlewares(e)

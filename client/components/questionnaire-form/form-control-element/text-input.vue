@@ -2,9 +2,9 @@
 import BaseInputText from '~/components/ui/base/base-input-text.vue';
 import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
 import { MAX_TEXT_LENGTH } from '../store';
-import type { QuestionSettingsText } from '../type';
+import type { QuestionSettings } from '../type';
 
-const question = defineModel<QuestionSettingsText>({
+const question = defineModel<QuestionSettings<'Text'>>({
   required: true,
 });
 

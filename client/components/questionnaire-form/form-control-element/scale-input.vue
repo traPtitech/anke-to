@@ -1,9 +1,9 @@
 <script lang="ts" setup>
 import BaseInputText from '~/components/ui/base/base-input-text.vue';
 import BaseSelect from '~/components/ui/base/base-select.vue';
-import type { QuestionSettingsScale } from '../type';
+import type { QuestionSettings } from '../type';
 
-const question = defineModel<QuestionSettingsScale>({
+const question = defineModel<QuestionSettings<'Scale'>>({
   required: true,
 });
 </script>

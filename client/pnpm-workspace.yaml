@@ -2,5 +2,5 @@ allowBuilds:
   '@parcel/watcher': true
   esbuild: true
   fsevents: true
-  msw: true
+  msw: false
   unrs-resolver: true

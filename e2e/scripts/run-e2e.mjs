@@ -30,8 +30,21 @@ process.on('SIGTERM', async () => {
   process.exit(143);
 });
 
+const assertLocal = (name) => {
+  const value = process.env[name];
+  if (value && !['127.0.0.1', 'localhost', '[::1]'].includes(new URL(value).hostname)) {
+    throw new Error(`${name} must point to a local stack: ${value}`);
+  }
+};
+
 try {
-  stack = await startE2EStack();
+  assertLocal('E2E_BASE_URL');
+  assertLocal('E2E_FAKE_TRAQ_URL');
+  // pnpm dev で起動中のスタックの URL が渡されたら、ビルドと起動を省いてそれを使う
+  stack =
+    process.env.E2E_BASE_URL && process.env.E2E_FAKE_TRAQ_URL
+      ? { baseUrl: process.env.E2E_BASE_URL, fakeTraqUrl: process.env.E2E_FAKE_TRAQ_URL, stop: async () => {} }
+      : await startE2EStack();
   const playwrightArgs = ['exec', 'playwright', 'test', ...process.argv.slice(2)];
 
   const exitCode = await new Promise((resolve, reject) => {
@@ -40,7 +53,6 @@ try {
       env: {
         ...process.env,
         E2E_BASE_URL: stack.baseUrl,
-        E2E_BACKEND_URL: stack.backendUrl,
         E2E_FAKE_TRAQ_URL: stack.fakeTraqUrl,
         E2E_MANAGED_BY_RUNNER: '1',
       },

@@ -3,10 +3,13 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/handler"
 	"github.com/traPtitech/anke-to/model/mock_model"
@@ -80,7 +83,7 @@ func TestQuestionnaireListRequiresForwardedIdentity(t *testing.T) {
 			e.Use(mw.SetUserIDMiddleware)
 			e.Use(newMiddlewareSwitcher(mw).ApplyMiddlewares)
 			repo := mock_model.NewMockIQuestionnaire(gomock.NewController(t))
-			openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{Middleware: mw, Questionnaire: &controller.Questionnaire{IQuestionnaire: repo}}, "/api")
+			openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{Middleware: mw, QuestionnaireQuery: controller.NewQuestionnaireQuery(repo, nil, nil)}, "/api")
 			req := httptest.NewRequest(http.MethodGet, "/api/questionnaires", nil)
 			for _, value := range tc.header {
 				req.Header.Add("X-Forwarded-User", value)
@@ -90,4 +93,27 @@ func TestQuestionnaireListRequiresForwardedIdentity(t *testing.T) {
 			assert.Equal(t, http.StatusUnauthorized, rec.Code)
 		})
 	}
+}
+
+func TestEveryAPIRouteDeclaresAuthorization(t *testing.T) {
+	t.Parallel()
+	e := echo.New()
+	openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{}, "/api")
+	var registered []string
+	for _, r := range e.Routes() {
+		if strings.HasPrefix(r.Path, "/api/") {
+			registered = append(registered, r.Method+" "+r.Path)
+		}
+	}
+	require.NotEmpty(t, registered)
+
+	var declared []string
+	for _, c := range newMiddlewareSwitcher(&controller.Middleware{}).routeConfigs {
+		if !c.isGroup {
+			declared = append(declared, c.method+" "+c.path)
+		}
+	}
+	slices.Sort(registered)
+	slices.Sort(declared)
+	assert.Equal(t, registered, declared)
 }

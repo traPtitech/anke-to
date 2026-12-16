@@ -58,10 +58,10 @@ anke-to の状態は traP の監視基盤 (manifest リポジトリの `sakura-m
 
 ## 手元で見る
 
-Grafana・Tempo・Loki・Prometheus をまとめた `grafana/otel-lgtm` を開発用の compose に用意している。
+`mise run o11y` で Grafana を起動し、別の端末で次を実行します。
 
 ```sh
-OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4318 docker compose -f docker/dev/docker-compose.yaml --profile o11y up --build
+OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318 mise run dev
 ```
 
-http://localhost:3000 の Explore → Tempo でトレースを見られる。
+開発画面を操作すると [Grafana](http://localhost:3000) の Explore → Tempo にトレースが届きます。

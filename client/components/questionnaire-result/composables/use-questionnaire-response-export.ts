@@ -1,7 +1,7 @@
 import { computed, toValue } from 'vue';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
-import type { GatewayQuestion } from '~/models/question';
+import { isQuestionCategory, type GatewayQuestion, type QuestionTypeIn } from '~/models/question';
 
 export type ExportFormat = 'json' | 'csv' | 'md';
 export type ExportTarget = 'summary' | 'responses';
@@ -14,7 +14,7 @@ type ExportOption = {
 type SummaryChoiceItem = {
   question_id?: number;
   title: string;
-  question_type: 'SingleChoice' | 'MultipleChoice';
+  question_type: QuestionTypeIn<'choice'>;
   response_count: number;
   option_counts: Record<string, number>;
 };
@@ -22,7 +22,7 @@ type SummaryChoiceItem = {
 type SummaryNumberItem = {
   question_id?: number;
   title: string;
-  question_type: 'Number' | 'Scale';
+  question_type: QuestionTypeIn<'number'>;
   response_count: number;
   min: number | null;
   max: number | null;
@@ -32,24 +32,12 @@ type SummaryNumberItem = {
 type SummaryTextItem = {
   question_id?: number;
   title: string;
-  question_type: 'Text' | 'TextLong';
+  question_type: QuestionTypeIn<'text'>;
   response_count: number;
   samples: string[];
 };
 
 type SummaryQuestionItem = SummaryChoiceItem | SummaryNumberItem | SummaryTextItem;
-
-const isChoiceSummary = (item: SummaryQuestionItem): item is SummaryChoiceItem => {
-  return item.question_type === 'SingleChoice' || item.question_type === 'MultipleChoice';
-};
-
-const isNumberSummary = (item: SummaryQuestionItem): item is SummaryNumberItem => {
-  return item.question_type === 'Number' || item.question_type === 'Scale';
-};
-
-const isTextSummary = (item: SummaryQuestionItem): item is SummaryTextItem => {
-  return item.question_type === 'Text' || item.question_type === 'TextLong';
-};
 
 const sanitizeFileName = (value: string): string => {
   return value
@@ -168,7 +156,7 @@ const getAnswerList = (question: GatewayQuestion, responses: GatewayResponse[]):
 const getSummaryQuestionItem = (question: GatewayQuestion, responses: GatewayResponse[]): SummaryQuestionItem => {
   const answers = getAnswerList(question, responses);
 
-  if (question.question_type === 'SingleChoice' || question.question_type === 'MultipleChoice') {
+  if (isQuestionCategory(question, 'choice')) {
     const optionCounts = new Map<string, number>();
 
     answers.forEach((answer) => {
@@ -193,7 +181,7 @@ const getSummaryQuestionItem = (question: GatewayQuestion, responses: GatewayRes
     };
   }
 
-  if (question.question_type === 'Number' || question.question_type === 'Scale') {
+  if (isQuestionCategory(question, 'number')) {
     const numbers = answers.map((answer) => Number(answer)).filter((value) => Number.isFinite(value));
 
     const sum = numbers.reduce((acc, value) => acc + value, 0);
@@ -245,6 +233,7 @@ const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gatew
 
   questionnaire.questions.forEach((question) => {
     const entries = buildQuestionAnswerEntries(question, responses);
+    const isTextQuestion = isQuestionCategory(question, 'text');
     const answerMap = new Map<string, { count: number; respondents: string[] }>();
 
     entries.forEach((entry) => {
@@ -269,14 +258,12 @@ const toSummaryMarkdown = (questionnaire: GatewayQuestionnaire, responses: Gatew
       .map(([answer, value]) => {
         const base = [answer, String(value.count), value.respondents.join(', ')];
 
-        if (question.question_type === 'Text' || question.question_type === 'TextLong') {
+        if (isTextQuestion) {
           return base;
         }
 
         return [answer, String(value.count), formatRate(value.count, totalResponses), value.respondents.join(', ')];
       });
-
-    const isTextQuestion = question.question_type === 'Text' || question.question_type === 'TextLong';
 
     const headers = isTextQuestion
       ? ['回答', '回答数', 'その回答をした人']
@@ -299,7 +286,7 @@ const buildSummaryRows = (questionnaire: GatewayQuestionnaire, responses: Gatewa
   questionnaire.questions.forEach((question) => {
     const summary = getSummaryQuestionItem(question, responses);
 
-    if (isChoiceSummary(summary)) {
+    if (isQuestionCategory(summary, 'choice')) {
       Object.entries(summary.option_counts).forEach(([option, count]) => {
         rows.push([
           String(summary.question_id ?? ''),
@@ -313,7 +300,7 @@ const buildSummaryRows = (questionnaire: GatewayQuestionnaire, responses: Gatewa
       return;
     }
 
-    if (isNumberSummary(summary)) {
+    if (isQuestionCategory(summary, 'number')) {
       rows.push([
         String(summary.question_id ?? ''),
         summary.title,
@@ -341,16 +328,14 @@ const buildSummaryRows = (questionnaire: GatewayQuestionnaire, responses: Gatewa
       return;
     }
 
-    if (isTextSummary(summary)) {
-      rows.push([
-        String(summary.question_id ?? ''),
-        summary.title,
-        summary.question_type,
-        String(summary.response_count),
-        'samples',
-        summary.samples.join(' | '),
-      ]);
-    }
+    rows.push([
+      String(summary.question_id ?? ''),
+      summary.title,
+      summary.question_type,
+      String(summary.response_count),
+      'samples',
+      summary.samples.join(' | '),
+    ]);
   });
 
   return rows;

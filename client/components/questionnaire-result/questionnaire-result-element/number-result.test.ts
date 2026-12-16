@@ -2,21 +2,18 @@
 
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { describe, expect, it } from 'vitest';
-import type { QuestionResultNumber } from '../composables/use-questionnaire-result';
+import { sampleQuestionResult } from '~/test/fixtures';
 import NumberResult from './number-result.vue';
 
-const makeResult = (count: number): QuestionResultNumber => ({
-  question_id: 1,
-  title: '人数',
-  description: '',
-  is_required: false,
-  question_type: 'Number',
-  responses: Array.from({ length: count }, (_, i) => ({
-    response_id: i + 1,
-    answer: count - i,
-    respondent: `user${i + 1}`,
-  })),
-});
+const makeResult = (count: number) =>
+  sampleQuestionResult(
+    'Number',
+    Array.from({ length: count }, (_, i) => ({
+      response_id: i + 1,
+      answer: count - i,
+      respondent: `user${i + 1}`,
+    })),
+  );
 
 const mountNumberResult = (count: number) =>
   mountSuspended(NumberResult, {

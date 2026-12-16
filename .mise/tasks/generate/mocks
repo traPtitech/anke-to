@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="model/ と traq/ のモックを生成する (コミットしない)"
+#MISE sources=["model/*.go", "traq/*.go", "go.sum"]
+#MISE outputs=["model/mock_model/*.go", "traq/mock_traq/*.go"]
+set -euo pipefail
+go generate ./model ./traq

@@ -27,13 +27,20 @@ var (
 	validationBind         = wire.Bind(new(model.IValidation), new(*model.Validation))
 	transactionBind        = wire.Bind(new(model.ITransaction), new(*model.Transaction))
 	webhookBind            = wire.Bind(new(traq.IWebhook), new(*traq.Webhook))
+	reminderTargetBind     = wire.Bind(new(controller.ReminderTargetRepository), new(*model.ReminderTarget))
+	idempotencyKeyBind     = wire.Bind(new(controller.IdempotencyKeyRepository), new(*model.IdempotencyKey))
 )
 
 func InjectAPIServer() *handler.Handler {
 	wire.Build(
 		handler.NewHandler,
+		controller.NewQuestionStore,
+		controller.NewMemberStore,
+		controller.NewResponseStore,
+		controller.NewQuestionnaireQuery,
+		controller.NewQuestionnaireCommand,
+		controller.NewRemindStatus,
 		controller.NewResponse,
-		controller.NewQuestionnaire,
 		controller.NewReminder,
 		controller.NewMiddleware,
 		model.NewAdministrator,
@@ -50,6 +57,8 @@ func InjectAPIServer() *handler.Handler {
 		model.NewTargetUser,
 		model.NewValidation,
 		model.NewTransaction,
+		model.NewReminderTarget,
+		model.NewIdempotencyKey,
 		traq.NewTraqAPIClient,
 		traq.NewWebhook,
 		administratorBind,
@@ -67,6 +76,8 @@ func InjectAPIServer() *handler.Handler {
 		validationBind,
 		transactionBind,
 		webhookBind,
+		reminderTargetBind,
+		idempotencyKeyBind,
 	)
 	return &handler.Handler{}
 }

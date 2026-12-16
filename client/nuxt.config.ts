@@ -10,6 +10,10 @@ export default defineNuxtConfig({
   devtools: { enabled: true },
   css: ['ress', '~/assets/style/global.css'],
   spaLoadingTemplate: 'spa-loading-template.html',
+  runtimeConfig: {
+    public: { traqImageBaseUrl: 'https://image-proxy.trap.jp' },
+  },
+  buildDir: process.env.NUXT_BUILD_DIR,
   // コードブロックの色付けはしない。traq-markdown-it が import する highlight.js を色付けしないものに
   // 差し替える。Vite プラグインと違い alias は開発時の依存の事前バンドルにも効く
   alias: { 'highlight.js': fileURLToPath(new URL('./components/ui/markdown/no-highlight.ts', import.meta.url)) },
@@ -27,6 +31,7 @@ export default defineNuxtConfig({
   },
   compatibilityDate: '2025-05-15',
   nitro: {
+    ...(process.env.NITRO_OUTPUT_DIR && { output: { dir: process.env.NITRO_OUTPUT_DIR } }),
     // Caddyfile の file_server precompressed br gzip で配信する。
     // 都度圧縮するより転送量が小さく (brotli)、配信サーバーの CPU も使わない。
     compressPublicAssets: { brotli: true, gzip: true },

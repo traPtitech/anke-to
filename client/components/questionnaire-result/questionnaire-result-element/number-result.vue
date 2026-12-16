@@ -1,12 +1,12 @@
 <script lang="ts" setup>
 import BaseDataTable from '~/components/ui/base/base-data-table.vue';
 import type { BaseDataTableColumn } from '~/components/ui/base/types';
-import type { QuestionResultNumber } from '../composables/use-questionnaire-result';
+import type { QuestionResultOf } from '../composables/use-questionnaire-result';
 import UserChip from '~/components/ui/user-chip.vue';
 import { useResponseLink } from '~/composables/use-response-link';
 
 const props = defineProps<{
-  result: QuestionResultNumber;
+  result: QuestionResultOf<'Number'>;
   isAnonymous: boolean;
   questionnaireId: number;
 }>();

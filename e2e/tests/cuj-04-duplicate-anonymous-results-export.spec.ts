@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
 import { createQuestionnaireViaApi, postResponseViaApi, uniqueTag } from '../helpers/api';
+import { answers, question } from '../helpers/builders';
 
 const selectExportOption = async (page: Page, combobox: Locator, optionLabel: string) => {
   await combobox.click();
@@ -20,86 +21,44 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     const bobApi = await apiForUser('bob');
     const carolApi = await apiForUser('carol');
 
-    const title = uniqueTag('CUJ04 集計と出力');
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title,
-      response_viewable_by: 'anyone',
-      is_anonymous: false,
+      title: uniqueTag('冬のLT会 発表エントリー'),
       is_duplicate_answer_allowed: true,
       questions: [
-        {
-          question_type: 'SingleChoice',
-          title: '単一',
-          description: '',
-          is_required: true,
-          options: ['Apple', 'Banana'],
-        },
-        {
-          question_type: 'MultipleChoice',
-          title: '複数',
-          description: '',
-          is_required: true,
-          options: ['Tag1', 'Tag2', 'Tag3'],
-        },
-        {
-          question_type: 'Number',
-          title: '数値',
-          description: '',
-          is_required: true,
-          min_value: 0,
-          max_value: 100,
-        },
-        {
-          question_type: 'Scale',
-          title: '目盛り',
-          description: '',
-          is_required: true,
-          min_value: 1,
-          max_value: 5,
-        },
-        {
-          question_type: 'Text',
-          title: '短文',
-          description: '',
-          is_required: true,
-        },
-        {
-          question_type: 'TextLong',
-          title: '長文',
-          description: '',
-          is_required: true,
-        },
+        question.single('発表形式', ['会場', 'オンライン'], { required: true }),
+        question.multiple('分野', ['Web', 'インフラ', 'ゲーム'], { required: true }),
+        question.number('発表時間 (分)', { required: true, min: 0, max: 100 }),
+        question.scale('準備の進み具合', [1, 5], { required: true }),
+        question.text('発表タイトル', { required: true }),
+        question.textLong('概要', { required: true }),
       ],
     });
-
-    const [qSingle, qMulti, qNum, qScale, qText, qLong] = created.questions;
-
-    await postResponseViaApi(bobApi, created.questionnaire_id, [
-      { question_id: qSingle!.question_id, question_type: 'SingleChoice', answer: 'Apple' },
-      { question_id: qMulti!.question_id, question_type: 'MultipleChoice', answer: ['Tag1', 'Tag2'] },
-      { question_id: qNum!.question_id, question_type: 'Number', answer: 10 },
-      { question_id: qScale!.question_id, question_type: 'Scale', answer: 4 },
-      { question_id: qText!.question_id, question_type: 'Text', answer: 'bob-first' },
-      { question_id: qLong!.question_id, question_type: 'TextLong', answer: 'long-first' },
-    ]);
-
-    await postResponseViaApi(bobApi, created.questionnaire_id, [
-      { question_id: qSingle!.question_id, question_type: 'SingleChoice', answer: 'Banana' },
-      { question_id: qMulti!.question_id, question_type: 'MultipleChoice', answer: ['Tag1', 'Tag3'] },
-      { question_id: qNum!.question_id, question_type: 'Number', answer: 20 },
-      { question_id: qScale!.question_id, question_type: 'Scale', answer: 2 },
-      { question_id: qText!.question_id, question_type: 'Text', answer: 'bob-second' },
-      { question_id: qLong!.question_id, question_type: 'TextLong', answer: 'long-second' },
-    ]);
-
-    await postResponseViaApi(carolApi, created.questionnaire_id, [
-      { question_id: qSingle!.question_id, question_type: 'SingleChoice', answer: 'Apple' },
-      { question_id: qMulti!.question_id, question_type: 'MultipleChoice', answer: ['Tag1'] },
-      { question_id: qNum!.question_id, question_type: 'Number', answer: 30 },
-      { question_id: qScale!.question_id, question_type: 'Scale', answer: 5 },
-      { question_id: qText!.question_id, question_type: 'Text', answer: 'carol-first' },
-      { question_id: qLong!.question_id, question_type: 'TextLong', answer: 'long-third' },
-    ]);
+    const entry = (api: typeof aliceApi, values: Parameters<typeof answers>[1]) =>
+      postResponseViaApi(api, created.questionnaire_id, answers(created, values));
+    await entry(bobApi, {
+      発表形式: '会場',
+      分野: ['Web', 'インフラ'],
+      '発表時間 (分)': 10,
+      準備の進み具合: 4,
+      発表タイトル: 'pprof で探すメモリリーク',
+      概要: 'Go のプロファイラの使い方',
+    });
+    await entry(bobApi, {
+      発表形式: 'オンライン',
+      分野: ['Web', 'ゲーム'],
+      '発表時間 (分)': 20,
+      準備の進み具合: 2,
+      発表タイトル: 'MariaDB の EXPLAIN を読む',
+      概要: '遅いクエリの直し方',
+    });
+    await entry(carolApi, {
+      発表形式: '会場',
+      分野: ['Web'],
+      '発表時間 (分)': 30,
+      準備の進み具合: 5,
+      発表タイトル: 'Figma で配色を決める',
+      概要: 'デザイン班の作業の流れ',
+    });
 
     const alice = await asUser('alice');
     const { page } = alice;
@@ -118,8 +77,8 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
 
     await page.getByRole('link', { name: '結果を見る' }).click();
     await expect(page).toHaveURL(new RegExp(`/questionnaires/${created.questionnaire_id}/result$`));
-    await expect(page.locator('main')).toContainText('bob-first');
-    await expect(page.locator('main')).toContainText('carol-first');
+    await expect(page.locator('main')).toContainText('pprof で探すメモリリーク');
+    await expect(page.locator('main')).toContainText('Figma で配色を決める');
 
     await page.locator('a.clickable-user-chip-link').first().click();
     await expect(page).toHaveURL(new RegExp(`/questionnaires/${created.questionnaire_id}/result/\\d+$`));
@@ -160,13 +119,13 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     expect(summaryJson.questionnaire.question_count).toBe(6);
     expect(summaryJson.summary.response_count).toBe(3);
     expect(summaryJson.summary.questions.find((q) => q.question_type === 'SingleChoice')?.option_counts).toEqual({
-      Apple: 2,
-      Banana: 1,
+      会場: 2,
+      オンライン: 1,
     });
     expect(summaryJson.summary.questions.find((q) => q.question_type === 'MultipleChoice')?.option_counts).toEqual({
-      Tag1: 3,
-      Tag2: 1,
-      Tag3: 1,
+      Web: 3,
+      インフラ: 1,
+      ゲーム: 1,
     });
     const numSummary = summaryJson.summary.questions.find((q) => q.question_type === 'Number');
     expect(numSummary?.min).toBe(10);
@@ -186,8 +145,8 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await selectExportOption(page, targetCombobox, '個別の回答');
     await selectExportOption(page, formatCombobox, 'CSV (.csv)');
     const csvPreview = await preview.inputValue();
-    expect(csvPreview).toContain('bob-first');
-    expect(csvPreview).toContain('carol-first');
+    expect(csvPreview).toContain('pprof で探すメモリリーク');
+    expect(csvPreview).toContain('Figma で配色を決める');
 
     const [csvDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -195,11 +154,11 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     ]);
     const csvPath = await csvDownload.path();
     const csvFileText = await fs.readFile(csvPath!, 'utf8');
-    expect(csvFileText).toContain('bob-first');
+    expect(csvFileText).toContain('pprof で探すメモリリーク');
 
     await selectExportOption(page, formatCombobox, 'Markdown (.md)');
     const mdPreview = await preview.inputValue();
-    expect(mdPreview).toContain('bob-first');
+    expect(mdPreview).toContain('pprof で探すメモリリーク');
 
     // モーダルの <dialog> の中で開いたセレクトは、Escape でそれだけが閉じる
     await targetCombobox.click();
@@ -243,29 +202,18 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     const bobApi = await apiForUser('bob');
     const carolApi = await apiForUser('carol');
 
-    const title = uniqueTag('CUJ04 匿名保護');
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title,
-      response_viewable_by: 'anyone',
+      title: uniqueTag('部室の使い方 匿名の意見箱'),
       is_anonymous: true,
-      is_duplicate_answer_allowed: false,
-      questions: [
-        {
-          question_type: 'Text',
-          title: '秘密意見',
-          description: '',
-          is_required: true,
-        },
-      ],
+      questions: [question.text('運営への要望', { required: true })],
     });
-    const qId = created.questions[0]!.question_id;
 
-    const bobAnonResp = await postResponseViaApi(bobApi, created.questionnaire_id, [
-      { question_id: qId, question_type: 'Text', answer: 'anon-alpha-opinion' },
-    ]);
-    await postResponseViaApi(carolApi, created.questionnaire_id, [
-      { question_id: qId, question_type: 'Text', answer: 'anon-beta-opinion' },
-    ]);
+    const bobAnonResp = await postResponseViaApi(
+      bobApi,
+      created.questionnaire_id,
+      answers(created, { 運営への要望: 'ホワイトボードを増やしてほしい' }),
+    );
+    await postResponseViaApi(carolApi, created.questionnaire_id, answers(created, { 運営への要望: '連絡は早めにしてほしい' }));
 
     for (const api of [aliceApi, bobApi]) {
       const detailRes = await api.get(`/api/questionnaires/${created.questionnaire_id}`);
@@ -295,8 +243,8 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     const { page } = dave;
     await page.goto(`/questionnaires/${created.questionnaire_id}/result`);
 
-    await expect(page.locator('body')).toContainText('anon-alpha-opinion');
-    await expect(page.locator('body')).toContainText('anon-beta-opinion');
+    await expect(page.locator('body')).toContainText('ホワイトボードを増やしてほしい');
+    await expect(page.locator('body')).toContainText('連絡は早めにしてほしい');
     await expect(page.locator('a.clickable-user-chip-link')).toHaveCount(0);
 
     const bodyText = await page.locator('main').innerText();
@@ -314,7 +262,7 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     for (const fmt of ['Markdown (.md)', 'CSV (.csv)', 'JSON (.json)']) {
       await selectExportOption(page, formatCombobox, fmt);
       const text = await preview.inputValue();
-      expect(text).toContain('anon-alpha-opinion');
+      expect(text).toContain('ホワイトボードを増やしてほしい');
       expect(text).not.toContain('bob');
       expect(text).not.toContain('carol');
 
@@ -324,7 +272,7 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
       ]);
       const dlPath = await dl.path();
       const dlText = await fs.readFile(dlPath!, 'utf8');
-      expect(dlText).toContain('anon-alpha-opinion');
+      expect(dlText).toContain('ホワイトボードを増やしてほしい');
       expect(dlText).not.toContain('bob');
       expect(dlText).not.toContain('carol');
     }

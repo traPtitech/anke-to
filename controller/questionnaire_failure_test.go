@@ -134,7 +134,7 @@ func TestPostAndEditQuestionnaireTraQFailures(t *testing.T) {
 			admin := fmt.Sprintf("ftraqp%d", i)
 			webhook := &recordingWebhook{}
 			controller, _ := newFaultyControllers(failOn(), webhook)
-			controller.TraqClient = fakeTraQ(t, tc.routes)
+			controller.QuestionnaireCommand.traqClient = fakeTraQ(t, tc.routes)
 			params := newSampleQuestionnaire()
 			params.IsPublished = tc.published
 			params.Admin = openapi.UsersAndGroups{Users: []string{admin}, Groups: append([]uuid.UUID{}, tc.admin...)}
@@ -153,7 +153,7 @@ func TestPostAndEditQuestionnaireTraQFailures(t *testing.T) {
 			detail := createQuestionnaireFor(t, admin, "ftraqtarget", false)
 			webhook := &recordingWebhook{}
 			controller, _ := newFaultyControllers(failOn(), webhook)
-			controller.TraqClient = fakeTraQ(t, tc.routes)
+			controller.QuestionnaireCommand.traqClient = fakeTraQ(t, tc.routes)
 			edit := postQuestionnaireParams2EditQuestionnaireParams(detail.QuestionnaireId, detail.Questions, newSampleQuestionnaire())
 			edit.Title = detail.Title + " (edited)"
 			edit.IsPublished = tc.published

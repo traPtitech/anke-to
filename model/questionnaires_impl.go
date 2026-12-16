@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -67,12 +68,26 @@ type QuestionnaireInfo struct {
 	IsAdministratedByMe bool `json:"is_administrated_by_me" gorm:"type:boolean"`
 }
 
-// QuestionnaireDetail Questionnaireの詳細
+// QuestionnairePage アンケート一覧の1ページ分と、条件に合う全件数・最大ページ数
+type QuestionnairePage struct {
+	Questionnaires []QuestionnaireInfo
+	TotalRecords   int
+	PageMax        int
+}
+
+// QuestionnaireMembers 対象者または管理者。All は Users と Groups を展開した全員
+type QuestionnaireMembers struct {
+	All    []string
+	Users  []string
+	Groups []uuid.UUID
+}
+
+// QuestionnaireDetail アンケート本体と、対象者・管理者・回答済みの回答者
 type QuestionnaireDetail struct {
-	Targets        []string
+	Questionnaire  Questionnaires
+	Targets        QuestionnaireMembers
+	Administrators QuestionnaireMembers
 	Respondents    []string
-	Administrators []string
-	Questionnaires
 }
 
 // TargettedQuestionnaire targetになっているアンケートの情報
@@ -234,52 +249,53 @@ func (*Questionnaire) DeleteQuestionnaire(ctx context.Context, questionnaireID i
 	return nil
 }
 
-func buildQuestionnairesQuery(db *gorm.DB, userID string, sort string, search string, onlyTargetingMe bool, onlyAdministratedByMe bool, notOverDue bool, hasMyResponse *bool, hasMyDraft *bool, isDraft *bool) (*gorm.DB, error) {
+func buildQuestionnairesQuery(db *gorm.DB, cond usecase.QuestionnaireSearch) (*gorm.DB, error) {
+	userID := cond.UserID
 	query := db.
 		Table("questionnaires").
 		Where("deleted_at IS NULL").
 		Joins("LEFT OUTER JOIN targets ON questionnaires.id = targets.questionnaire_id")
 
 	var err error
-	query, err = setQuestionnairesOrder(query, sort)
+	query, err = setQuestionnairesOrder(query, cond.Sort)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set the order of the questionnaire table: %w", err)
 	}
 
-	if onlyTargetingMe {
+	if cond.OnlyTargetingMe {
 		query = query.Where("targets.user_traqid = ? OR targets.user_traqid = 'traP'", userID)
 	}
 
-	if onlyAdministratedByMe {
+	if cond.OnlyAdministratedByMe {
 		query = query.
 			Joins("INNER JOIN administrators ON questionnaires.id = administrators.questionnaire_id").
 			Where("administrators.user_traqid = ?", userID)
 	}
 
-	if notOverDue {
+	if cond.NotOverDue {
 		query = query.Where("questionnaires.res_time_limit > ? OR questionnaires.res_time_limit IS NULL", time.Now())
 	}
 
-	if hasMyResponse != nil {
-		if *hasMyResponse {
+	if cond.HasMyResponse != nil {
+		if *cond.HasMyResponse {
 			query = query.Where("EXISTS (SELECT 1 FROM respondents WHERE questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NOT NULL AND respondents.deleted_at IS NULL)", userID)
 		} else {
 			query = query.Where("NOT EXISTS (SELECT 1 FROM respondents WHERE questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NOT NULL AND respondents.deleted_at IS NULL)", userID)
 		}
 	}
 
-	if hasMyDraft != nil {
-		if *hasMyDraft {
+	if cond.HasMyDraft != nil {
+		if *cond.HasMyDraft {
 			query = query.Where("EXISTS (SELECT 1 FROM respondents WHERE questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NULL AND respondents.deleted_at IS NULL)", userID)
 		} else {
 			query = query.Where("NOT EXISTS (SELECT 1 FROM respondents WHERE questionnaires.id = respondents.questionnaire_id AND respondents.user_traqid = ? AND respondents.submitted_at IS NULL AND respondents.deleted_at IS NULL)", userID)
 		}
 	}
 
-	if isDraft == nil {
+	if cond.IsDraft == nil {
 		// No filter: show published questionnaires or drafts administered by the user
 		query = query.Where("questionnaires.is_published IS TRUE OR EXISTS (SELECT 1 FROM administrators WHERE administrators.questionnaire_id = questionnaires.id AND administrators.user_traqid = ?)", userID)
-	} else if *isDraft {
+	} else if *cond.IsDraft {
 		// isDraft=true: show only unpublished (draft) questionnaires
 		// Note: controller enforces onlyAdministratedByMe=true for this case
 		query = query.Where("questionnaires.is_published IS NOT TRUE")
@@ -288,36 +304,33 @@ func buildQuestionnairesQuery(db *gorm.DB, userID string, sort string, search st
 		query = query.Where("questionnaires.is_published IS TRUE")
 	}
 
-	if len(search) != 0 {
+	if len(cond.Search) != 0 {
 		// MySQLでのregexpの構文は少なくともGoのregexpの構文でvalidである必要がある
-		if _, err := regexp.Compile(search); err != nil {
+		if _, err := regexp.Compile(cond.Search); err != nil {
 			return nil, fmt.Errorf("invalid search param: %w", ErrInvalidRegex)
 		}
 
 		// BINARYをつけていないので大文字小文字区別しない
-		query = query.Where("questionnaires.title REGEXP ?", search)
+		query = query.Where("questionnaires.title REGEXP ?", cond.Search)
 	}
 
 	return query, nil
 }
 
-/*
-GetQuestionnaires アンケートの一覧
-2つ目の戻り値は対象件数、3つ目の戻り値はページ数の最大値
-*/
-func (*Questionnaire) GetQuestionnaires(ctx context.Context, userID string, sort string, search string, pageNum int, onlyTargetingMe bool, onlyAdministratedByMe bool, notOverDue bool, hasMyResponse *bool, hasMyDraft *bool, isDraft *bool, countOnly bool) ([]QuestionnaireInfo, int, int, error) {
+// GetQuestionnaires 条件に合うアンケート一覧の1ページを取得する。1ページは20件
+func (*Questionnaire) GetQuestionnaires(ctx context.Context, cond usecase.QuestionnaireSearch) (QuestionnairePage, error) {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
 
 	db, err := getTx(ctx)
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("failed to get tx: %w", err)
+		return QuestionnairePage{}, fmt.Errorf("failed to get tx: %w", err)
 	}
 
 	questionnaires := make([]QuestionnaireInfo, 0, 20)
-	query, err := buildQuestionnairesQuery(db, userID, sort, search, onlyTargetingMe, onlyAdministratedByMe, notOverDue, hasMyResponse, hasMyDraft, isDraft)
+	query, err := buildQuestionnairesQuery(db, cond)
 	if err != nil {
-		return nil, 0, 0, err
+		return QuestionnairePage{}, err
 	}
 
 	var count int64
@@ -326,41 +339,41 @@ func (*Questionnaire) GetQuestionnaires(ctx context.Context, userID string, sort
 		Group("questionnaires.id").
 		Count(&count).Error
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, 0, 0, ErrDeadlineExceeded
+		return QuestionnairePage{}, ErrDeadlineExceeded
 	}
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("failed to retrieve the number of questionnaires: %w", err)
+		return QuestionnairePage{}, fmt.Errorf("failed to retrieve the number of questionnaires: %w", err)
 	}
 
 	if count == 0 {
-		return []QuestionnaireInfo{}, 0, 0, nil
+		return QuestionnairePage{Questionnaires: []QuestionnaireInfo{}}, nil
 	}
 	pageMax := (int(count) + 19) / 20
 
-	if countOnly {
-		return []QuestionnaireInfo{}, int(count), pageMax, nil
+	if cond.CountOnly {
+		return QuestionnairePage{Questionnaires: []QuestionnaireInfo{}, TotalRecords: int(count), PageMax: pageMax}, nil
 	}
 
-	if pageNum > pageMax {
-		return nil, 0, 0, fmt.Errorf("failed to set page offset: %w", ErrTooLargePageNum)
+	if cond.PageNum > pageMax {
+		return QuestionnairePage{}, fmt.Errorf("failed to set page offset: %w", ErrTooLargePageNum)
 	}
 
-	offset := (pageNum - 1) * 20
+	offset := (cond.PageNum - 1) * 20
 
 	err = query.
 		Limit(20).
 		Offset(offset).
-		Select("questionnaires.*, EXISTS(SELECT 1 FROM targets WHERE targets.questionnaire_id = questionnaires.id AND (targets.user_traqid = ? OR targets.user_traqid = 'traP')) AS is_targeted, EXISTS(SELECT 1 FROM administrators WHERE administrators.questionnaire_id = questionnaires.id AND administrators.user_traqid = ?) AS is_administrated_by_me", userID, userID).
+		Select("questionnaires.*, EXISTS(SELECT 1 FROM targets WHERE targets.questionnaire_id = questionnaires.id AND (targets.user_traqid = ? OR targets.user_traqid = 'traP')) AS is_targeted, EXISTS(SELECT 1 FROM administrators WHERE administrators.questionnaire_id = questionnaires.id AND administrators.user_traqid = ?) AS is_administrated_by_me", cond.UserID, cond.UserID).
 		Group("questionnaires.id").
 		Find(&questionnaires).Error
 	if errors.Is(err, context.DeadlineExceeded) {
-		return nil, 0, 0, ErrDeadlineExceeded
+		return QuestionnairePage{}, ErrDeadlineExceeded
 	}
 	if err != nil {
-		return nil, 0, 0, fmt.Errorf("failed to get the targeted questionnaires: %w", err)
+		return QuestionnairePage{}, fmt.Errorf("failed to get the targeted questionnaires: %w", err)
 	}
 
-	return questionnaires, int(count), pageMax, nil
+	return QuestionnairePage{Questionnaires: questionnaires, TotalRecords: int(count), PageMax: pageMax}, nil
 }
 
 // GetAdminQuestionnaires 自分が管理者のアンケートの取得
@@ -399,36 +412,33 @@ UNION ALL SELECT 'administrator_group', group_id FROM administrator_groups WHERE
 UNION ALL SELECT 'respondent', user_traqid FROM respondents WHERE questionnaire_id = ? AND deleted_at IS NULL AND submitted_at IS NOT NULL
 ORDER BY kind, value`
 
-// GetQuestionnaireInfo アンケートの詳細な情報取得
-func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*Questionnaires, []string, []string, []uuid.UUID, []string, []string, []uuid.UUID, []string, error) {
+// GetQuestionnaireInfo アンケート本体と対象者・管理者・回答者をまとめて取得する
+func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*QuestionnaireDetail, error) {
 	db, err := getTx(ctx)
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get tx: %w", err)
+		return nil, fmt.Errorf("failed to get tx: %w", err)
 	}
 
-	questionnaire := Questionnaires{}
-	targets := []string{}
-	targetUsers := []string{}
-	targetGroups := []uuid.UUID{}
-	administrators := []string{}
-	administratorUsers := []string{}
-	administoratorGroups := []uuid.UUID{}
-	respondents := []string{}
+	detail := QuestionnaireDetail{
+		Targets:        QuestionnaireMembers{All: []string{}, Users: []string{}, Groups: []uuid.UUID{}},
+		Administrators: QuestionnaireMembers{All: []string{}, Users: []string{}, Groups: []uuid.UUID{}},
+		Respondents:    []string{},
+	}
 
 	err = db.
 		Where("questionnaires.id = ?", questionnaireID).
 		Preload("Targets").
-		First(&questionnaire).Error
+		First(&detail.Questionnaire).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return nil, nil, nil, nil, nil, nil, nil, nil, ErrRecordNotFound
+		return nil, ErrRecordNotFound
 	}
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get a questionnaire: %w", err)
+		return nil, fmt.Errorf("failed to get a questionnaire: %w", err)
 	}
 
-	// 対象者は Preload 済みの questionnaire.Targets (リマインダーが使う) から取り、同じ表を2度引かない
-	for _, target := range questionnaire.Targets {
-		targets = append(targets, target.UserTraqid)
+	// 対象者は Preload 済みの Targets (リマインダーが使う) から取り、同じ表を2度引かない
+	for _, target := range detail.Questionnaire.Targets {
+		detail.Targets.All = append(detail.Targets.All, target.UserTraqid)
 	}
 
 	// 残りの一覧は1往復で取る。表ごとに問い合わせると、詳細を1回開くたびに往復が6回増える
@@ -436,40 +446,41 @@ func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID 
 		Kind  string
 		Value string
 	}
+	id := detail.Questionnaire.ID
 	err = db.
 		Session(&gorm.Session{NewDB: true}).
 		Table(questionnaireMembersTable).
-		Raw(questionnaireMembersQuery, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID, questionnaire.ID).
+		Raw(questionnaireMembersQuery, id, id, id, id, id, id).
 		Find(&members).Error
 	if err != nil {
-		return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to get targets, administrators and respondents: %w", err)
+		return nil, fmt.Errorf("failed to get targets, administrators and respondents: %w", err)
 	}
 	for _, member := range members {
 		switch member.Kind {
 		case "target_user":
-			targetUsers = append(targetUsers, member.Value)
+			detail.Targets.Users = append(detail.Targets.Users, member.Value)
 		case "target_group":
 			groupID, err := uuid.Parse(member.Value)
 			if err != nil {
-				return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to parse target group id %q: %w", member.Value, err)
+				return nil, fmt.Errorf("failed to parse target group id %q: %w", member.Value, err)
 			}
-			targetGroups = append(targetGroups, groupID)
+			detail.Targets.Groups = append(detail.Targets.Groups, groupID)
 		case "administrator":
-			administrators = append(administrators, member.Value)
+			detail.Administrators.All = append(detail.Administrators.All, member.Value)
 		case "administrator_user":
-			administratorUsers = append(administratorUsers, member.Value)
+			detail.Administrators.Users = append(detail.Administrators.Users, member.Value)
 		case "administrator_group":
 			groupID, err := uuid.Parse(member.Value)
 			if err != nil {
-				return nil, nil, nil, nil, nil, nil, nil, nil, fmt.Errorf("failed to parse administrator group id %q: %w", member.Value, err)
+				return nil, fmt.Errorf("failed to parse administrator group id %q: %w", member.Value, err)
 			}
-			administoratorGroups = append(administoratorGroups, groupID)
+			detail.Administrators.Groups = append(detail.Administrators.Groups, groupID)
 		case "respondent":
-			respondents = append(respondents, member.Value)
+			detail.Respondents = append(detail.Respondents, member.Value)
 		}
 	}
 
-	return &questionnaire, targets, targetUsers, targetGroups, administrators, administratorUsers, administoratorGroups, respondents, nil
+	return &detail, nil
 }
 
 // GetTargettedQuestionnaires targetになっているアンケートの取得

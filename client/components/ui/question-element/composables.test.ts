@@ -9,10 +9,10 @@ import {
   getQuestionValidationError,
   useQuestionValidity,
   type QuestionElement,
-  type QuestionElementNumber,
-  type QuestionElementText,
+  type QuestionElementOf,
 } from './composables';
 import QuestionElementView from './question-element.vue';
+import { sampleQuestionElement } from '~/test/fixtures';
 
 const base = {
   question_id: 1,
@@ -21,19 +21,13 @@ const base = {
   created_at: '2026-01-01T00:00:00Z',
 };
 
-const makeText = (override: Partial<QuestionElementText> = {}): QuestionElementText => ({
-  ...base,
-  question_type: 'Text',
-  is_required: false,
-  answer: '',
+const makeText = (override: Partial<QuestionElementOf<'Text'>> = {}): QuestionElementOf<'Text'> => ({
+  ...sampleQuestionElement('Text', '', { title: '設問' }),
   ...override,
 });
 
-const makeNumber = (override: Partial<QuestionElementNumber> = {}): QuestionElementNumber => ({
-  ...base,
-  question_type: 'Number',
-  is_required: false,
-  answer: undefined,
+const makeNumber = (override: Partial<QuestionElementOf<'Number'>> = {}): QuestionElementOf<'Number'> => ({
+  ...sampleQuestionElement('Number', undefined, { title: '設問' }),
   ...override,
 });
 

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="docs/swagger/swagger.yaml から Go のサーバーコードを、wire.go から wire_gen.go を生成する"
+set -euo pipefail
+go generate ./openapi
+go generate -run wire ./...

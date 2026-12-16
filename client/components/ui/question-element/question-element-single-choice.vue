@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import BaseRadioButton from '~/components/ui/base/base-radio-button.vue';
-import { useQuestionValidity, type QuestionElementMode, type QuestionElementSingleChoice } from './composables';
+import { useQuestionValidity, type QuestionElementMode, type QuestionElementOf } from './composables';
 import QuestionAnswerChip from './question-answer-chip.vue';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerView from './question-answer-view.vue';
@@ -9,7 +9,7 @@ const props = defineProps<{
   mode: QuestionElementMode;
 }>();
 
-const question = defineModel<QuestionElementSingleChoice>({ required: true });
+const question = defineModel<QuestionElementOf<'SingleChoice'>>({ required: true });
 const { showError } = useQuestionValidity(() => question.value);
 
 const name = `question-element-single-choice-${useId()}`;

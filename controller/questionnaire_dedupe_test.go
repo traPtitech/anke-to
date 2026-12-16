@@ -37,12 +37,14 @@ func TestPostAndEditQuestionnaireDeduplicatesUsersAndGroups(t *testing.T) {
 		"/groups/" + group.String() + "/members": []any{map[string]any{"id": memberID, "role": ""}},
 	}
 	controller := newTestQuestionnaireWithWebhook(&recordingWebhook{})
-	controller.TraqClient = fakeTraQ(t, routes)
+	controller.QuestionnaireCommand.traqClient = fakeTraQ(t, routes)
 
 	assertStoredOnce := func(t *testing.T, questionnaireID int, admin, target string) {
 		t.Helper()
-		_, targets, targetUsers, targetGroups, admins, adminUsers, adminGroups, _, err := controller.GetQuestionnaireInfo(context.Background(), questionnaireID)
+		detail, err := IQuestionnaire.GetQuestionnaireInfo(context.Background(), questionnaireID)
 		require.NoError(t, err)
+		targets, targetUsers, targetGroups := detail.Targets.All, detail.Targets.Users, detail.Targets.Groups
+		admins, adminUsers, adminGroups := detail.Administrators.All, detail.Administrators.Users, detail.Administrators.Groups
 		assert.Equal(t, []string{admin}, adminUsers)
 		assert.Equal(t, []uuid.UUID{group}, adminGroups)
 		assert.ElementsMatch(t, []string{admin, "fdedupemember"}, admins)

@@ -6,15 +6,20 @@ import (
 )
 
 type Handler struct {
-	Questionnaire *controller.Questionnaire
-	Response      *controller.Response
-	Reminder      *controller.Reminder
-	Middleware    *controller.Middleware
-	TraqClient    *traqAPI.APIClient
-	traqCache     *traqResponseCache
+	QuestionnaireQuery   *controller.QuestionnaireQuery
+	QuestionnaireCommand *controller.QuestionnaireCommand
+	RemindStatus         *controller.RemindStatus
+	Response             *controller.Response
+	Reminder             *controller.Reminder
+	Middleware           *controller.Middleware
+	TraqClient           *traqAPI.APIClient
+	traqCache            *traqResponseCache
 }
 
-func NewHandler(questionnaire *controller.Questionnaire,
+func NewHandler(
+	questionnaireQuery *controller.QuestionnaireQuery,
+	questionnaireCommand *controller.QuestionnaireCommand,
+	remindStatus *controller.RemindStatus,
 	response *controller.Response,
 	reminder *controller.Reminder,
 	middleware *controller.Middleware,
@@ -22,11 +27,13 @@ func NewHandler(questionnaire *controller.Questionnaire,
 ) *Handler {
 	reminder.ReminderInit()
 	return &Handler{
-		Questionnaire: questionnaire,
-		Response:      response,
-		Reminder:      reminder,
-		Middleware:    middleware,
-		TraqClient:    traqClient,
-		traqCache:     newTraqResponseCache(),
+		QuestionnaireQuery:   questionnaireQuery,
+		QuestionnaireCommand: questionnaireCommand,
+		RemindStatus:         remindStatus,
+		Response:             response,
+		Reminder:             reminder,
+		Middleware:           middleware,
+		TraqClient:           traqClient,
+		traqCache:            newTraqResponseCache(),
 	}
 }

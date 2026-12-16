@@ -1,11 +1,11 @@
 <script lang="ts" setup>
-import type { QuestionResultText } from '~/components/questionnaire-result/composables/use-questionnaire-result';
+import type { QuestionResultOf } from '~/components/questionnaire-result/composables/use-questionnaire-result';
 import UserChip from '~/components/ui/user-chip.vue';
 import { useResponseLink } from '~/composables/use-response-link';
 import { useProgressiveCount } from '~/composables/use-progressive-count';
 
 const props = defineProps<{
-  result: QuestionResultText;
+  result: QuestionResultOf<'Text'>;
   isAnonymous: boolean;
   questionnaireId: number;
 }>();

@@ -1,7 +1,6 @@
 package domain
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -141,8 +140,4 @@ func TestInvalidVisibilityIsAnErrorRegardlessOfPublication(t *testing.T) {
 		_, err := AuthorizeResultRead(QuestionnaireAccess{IsPublished: published, ResponseViewableBy: "unknown"}, ActorRole{})
 		require.ErrorIs(t, err, ErrInvalidResponseViewableBy)
 	}
-}
-
-func TestUnknownDecisionNeverReturnsSuccess(t *testing.T) {
-	assert.Equal(t, http.StatusInternalServerError, Decision(-1).HTTPStatus())
 }

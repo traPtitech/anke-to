@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -162,14 +163,14 @@ func allRepositoryCalls() []repositoryCall {
 		}},
 		{"DeleteQuestionnaire", func(ctx context.Context) error { return questionnaireImpl.DeleteQuestionnaire(ctx, 1) }},
 		{"GetQuestionnaires", func(ctx context.Context) error {
-			_, _, _, err := questionnaireImpl.GetQuestionnaires(ctx, userOne, "", "", 1, false, false, false, nil, nil, nil, false)
+			_, err := questionnaireImpl.GetQuestionnaires(ctx, usecase.QuestionnaireSearch{UserID: userOne, PageNum: 1})
 			return err
 		}},
 		{"GetAdminQuestionnaires", func(ctx context.Context) error {
 			return ignoreValue(questionnaireImpl.GetAdminQuestionnaires(ctx, userOne))
 		}},
 		{"GetQuestionnaireInfo", func(ctx context.Context) error {
-			_, _, _, _, _, _, _, _, err := questionnaireImpl.GetQuestionnaireInfo(ctx, 1)
+			_, err := questionnaireImpl.GetQuestionnaireInfo(ctx, 1)
 			return err
 		}},
 		{"GetTargettedQuestionnaires", func(ctx context.Context) error {
@@ -259,7 +260,7 @@ func TestGetQuestionnairesReportsDeadlineExceeded(t *testing.T) {
 	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
 	defer cancel()
 
-	_, _, _, err := questionnaireImpl.GetQuestionnaires(ctx, userOne, "", "", 1, false, false, false, nil, nil, nil, false)
+	_, err := questionnaireImpl.GetQuestionnaires(ctx, usecase.QuestionnaireSearch{UserID: userOne, PageNum: 1})
 	assert.ErrorIs(t, err, ErrDeadlineExceeded)
 }
 
