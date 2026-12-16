@@ -94,7 +94,7 @@ func setupSampleResponse() {
 
 // sampleResponseのResponseBodyでquestionnaireIDに基づいてquestionIDを設定する
 func AddQuestionID2SampleResponse(questionnaireID int) {
-	questions, err := q.IQuestion.GetQuestions(context.Background(), questionnaireID)
+	questions, err := IQuestion.GetQuestions(context.Background(), questionnaireID)
 	if err != nil {
 		panic(fmt.Sprintf("failed to get questions: %v", err))
 	}
@@ -1254,7 +1254,7 @@ func TestEditResponseWhitespaceRequiredAndSubmittedToDraftBadRequest(t *testing.
 	))
 
 	txSpy := &countingTransaction{ITransaction: ITransaction}
-	rSpy := NewResponse(IQuestionnaire, IRespondent, IResponse, ITarget, IQuestion, IOption, IValidation, IScaleLabel, txSpy)
+	rSpy := NewResponse(IQuestionnaire, IRespondent, IResponse, NewQuestionStore(IQuestion, IOption, IScaleLabel, IValidation), txSpy, model.NewIdempotencyKey())
 	err = rSpy.EditResponse(
 		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
 		createdResp.ResponseId,

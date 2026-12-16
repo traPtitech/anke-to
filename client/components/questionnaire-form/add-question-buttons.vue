@@ -1,39 +1,36 @@
 <script lang="ts" setup>
 import BaseButton from '~/components/ui/base/base-button.vue';
-import type { QuestionSettings } from './type';
+import { questionTypes, type QuestionType } from '~/models/question';
+import { questionTypeEditorLabels } from './question-types';
 
 defineEmits<{
-  (e: 'add-question', type: QuestionSettings['question_type']): void;
+  (e: 'add-question', type: QuestionType): void;
 }>();
+
+const icons = {
+  Text: 'mdi:text-short',
+  TextLong: 'mdi:text',
+  Number: 'mdi:numeric',
+  MultipleChoice: 'mdi:checkbox-outline',
+  SingleChoice: 'mdi:radiobox-marked',
+  Scale: 'mdi:ray-start-end',
+} satisfies Record<QuestionType, string>;
 </script>
 
 <template>
   <div class="add-question-toolbar">
     <p class="add-question-toolbar-label">+ 質問を追加</p>
     <div class="add-question-buttons">
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Text')">
-        <Icon size="18px" name="mdi:text-short" />
-        <span>1行テキスト</span>
-      </BaseButton>
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'TextLong')">
-        <Icon size="18px" name="mdi:text" />
-        <span>長文テキスト</span>
-      </BaseButton>
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Number')">
-        <Icon size="18px" name="mdi:numeric" />
-        <span>数値</span>
-      </BaseButton>
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'MultipleChoice')">
-        <Icon size="18px" name="mdi:checkbox-outline" />
-        <span>チェックボックス</span>
-      </BaseButton>
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'SingleChoice')">
-        <Icon size="18px" name="mdi:radiobox-marked" />
-        <span>ラジオボタン</span>
-      </BaseButton>
-      <BaseButton class="add-question-button" outlined size="small" @click="$emit('add-question', 'Scale')">
-        <Icon size="18px" name="mdi:ray-start-end" />
-        <span>目盛り</span>
+      <BaseButton
+        v-for="type in questionTypes"
+        :key="type"
+        class="add-question-button"
+        outlined
+        size="small"
+        @click="$emit('add-question', type)"
+      >
+        <Icon size="18px" :name="icons[type]" />
+        <span>{{ questionTypeEditorLabels[type] }}</span>
       </BaseButton>
     </div>
   </div>

@@ -39,9 +39,11 @@ func TestReminderLifecycle(t *testing.T) {
 	params.IsPublished = true
 
 	t.Run("aborted publication leaves no notifications or timers", func(t *testing.T) {
-		failed := newTestQuestionnaireWithWebhook(webhook)
 		tx := &rollbackAtCommit{ITransaction: ITransaction}
-		failed.ITransaction = tx
+		repos := dbRepos()
+		repos.webhook = webhook
+		repos.transaction = tx
+		failed := newQuestionnaireAPI(repos)
 		_, err := failed.PostQuestionnaire(ctx, params)
 		require.Error(t, err)
 		require.True(t, tx.reachedCommit)
@@ -66,9 +68,11 @@ func TestReminderLifecycle(t *testing.T) {
 	for _, operation := range []string{"unpublish", "delete", "close"} {
 		t.Run("failed "+operation+" preserves the original deadline", func(t *testing.T) {
 			tx := &rollbackAtCommit{ITransaction: ITransaction}
-			failed := newTestQuestionnaireWithWebhook(webhook)
+			repos := dbRepos()
+			repos.webhook = webhook
+			repos.transaction = tx
+			failed := newQuestionnaireAPI(repos)
 			require.NoError(t, failed.PushReminder(id, &deadline))
-			failed.ITransaction = tx
 			var err error
 			switch operation {
 			case "unpublish":

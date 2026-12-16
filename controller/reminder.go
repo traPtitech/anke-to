@@ -407,10 +407,11 @@ func executeReminderAction(
 	questionnaireID int,
 	leftTimeText string,
 ) error {
-	questionnaire, _, _, _, administrators, _, _, respondants, err := questionnaireRepo.GetQuestionnaireInfo(ctx, questionnaireID)
+	detail, err := questionnaireRepo.GetQuestionnaireInfo(ctx, questionnaireID)
 	if err != nil {
 		return err
 	}
+	questionnaire := detail.Questionnaire
 
 	if !questionnaire.IsPublished {
 		return nil
@@ -433,12 +434,12 @@ func executeReminderAction(
 		}
 	}
 
-	reminderTargets := computeReminderRecipients(questionnaire.Targets, reminderTargetOverrides, allMembers, respondants)
+	reminderTargets := computeReminderRecipients(questionnaire.Targets, reminderTargetOverrides, allMembers, detail.Respondents)
 	if !domain.ShouldNotifyReminder(reminderTargets) {
 		return nil
 	}
 
-	reminderMessages := createReminderMessage(questionnaireID, questionnaire.Title, questionnaire.Description, administrators, questionnaire.ResTimeLimit.Time, reminderTargets, leftTimeText)
+	reminderMessages := createReminderMessage(questionnaireID, questionnaire.Title, questionnaire.Description, detail.Administrators.All, questionnaire.ResTimeLimit.Time, reminderTargets, leftTimeText)
 	for _, msg := range reminderMessages {
 		err = wh.PostMessage(msg)
 		if err != nil {

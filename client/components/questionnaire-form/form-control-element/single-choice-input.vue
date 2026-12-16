@@ -1,13 +1,13 @@
 <script lang="ts" setup>
 import BaseRadioButton from '~/components/ui/base/base-radio-button.vue';
-import type { QuestionSettingsSingleChoice } from '../type';
+import type { QuestionSettings } from '../type';
 import ChoiceGroup from './choice-group.vue';
 
 defineProps<{
   showChoiceOptionRequiredError?: boolean;
 }>();
 
-const question = defineModel<QuestionSettingsSingleChoice>({
+const question = defineModel<QuestionSettings<'SingleChoice'>>({
   required: true,
 });
 

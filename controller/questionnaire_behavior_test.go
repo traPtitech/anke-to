@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 )
 
@@ -37,8 +38,10 @@ func TestPostQuestionnaireRejectsMalformedQuestionSettingsBeforeWriting(t *testi
 			var question openapi.NewQuestion
 			require.NoError(t, json.Unmarshal([]byte(`{"title":"q","description":"","is_required":false,`+tc.settings+`}`), &question))
 			tx := &countingTransaction{ITransaction: ITransaction}
-			controller := newTestQuestionnaireWithWebhook(&recordingWebhook{})
-			controller.ITransaction = tx
+			repos := dbRepos()
+			repos.transaction = tx
+			repos.webhook = &recordingWebhook{}
+			controller := newQuestionnaireAPI(repos)
 			params := newSampleQuestionnaire()
 			params.Questions = []openapi.NewQuestion{question}
 
@@ -92,8 +95,7 @@ func (w *failingWebhook) PostMessage(string) error {
 func TestPublicationSucceedsEvenIfNotificationFails(t *testing.T) {
 	t.Parallel()
 	webhook := &failingWebhook{}
-	controller := newTestQuestionnaireWithWebhook(nil)
-	controller.IWebhook = webhook
+	controller := newTestQuestionnaireWithWebhook(webhook)
 	params := newSampleQuestionnaire()
 	params.Title = "notify-fails"
 	params.IsPublished = false
@@ -137,15 +139,14 @@ func TestMissingQuestionnaireIsNotFound(t *testing.T) {
 	requireHTTPStatus(t, q.EditQuestionnaireMyRemindStatus(ctx, missing, "user", true), http.StatusNotFound)
 }
 
-func TestRemindStatusOfLiteralQuestionnaireUsesDatabase(t *testing.T) {
+func TestRemindStatusIsReadFromDatabase(t *testing.T) {
 	t.Parallel()
-	// Questionnaire values built without NewQuestionnaire (as handler tests do)
-	// must still read reminder overrides from the database.
+	// 別のインスタンスで保存した設定も DB から読める
 	detail := createQuestionnaireFor(t, "fliteral", "fliteraltarget", true)
 	require.NoError(t, q.EditQuestionnaireMyRemindStatus(newTestEchoContext(), detail.QuestionnaireId, "fliteraltarget", false))
-	literal := &Questionnaire{IQuestionnaire: IQuestionnaire}
+	fresh := NewRemindStatus(IQuestionnaire, ITarget, model.NewReminderTarget())
 
-	enabled, err := literal.GetQuestionnaireMyRemindStatus(newTestEchoContext(), detail.QuestionnaireId, "fliteraltarget")
+	enabled, err := fresh.GetQuestionnaireMyRemindStatus(newTestEchoContext(), detail.QuestionnaireId, "fliteraltarget")
 
 	require.NoError(t, err)
 	assert.False(t, enabled)

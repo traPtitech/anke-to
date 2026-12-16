@@ -2,9 +2,9 @@
 import BaseTextarea from '~/components/ui/base/base-textarea.vue';
 import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
 import { MAX_TEXT_LENGTH } from '../store';
-import type { QuestionSettingsTextLong } from '../type';
+import type { QuestionSettings } from '../type';
 
-const question = defineModel<QuestionSettingsTextLong>({
+const question = defineModel<QuestionSettings<'TextLong'>>({
   required: true,
 });
 

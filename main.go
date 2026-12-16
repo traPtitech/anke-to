@@ -90,7 +90,9 @@ func newMiddlewareSwitcher(mw *controller.Middleware) *MiddlewareSwitcher {
 	mws := NewMiddlewareSwitcher()
 	mws.AddGroupConfig("/api", mw.TraPMemberAuthenticate)
 
+	// 全メンバー向けの経路も、認可を決めた記録としてここに並べる
 	mws.AddRouteConfig("/api/questionnaires", http.MethodGet, mw.TrapRateLimitMiddlewareFunc())
+	mws.AddRouteConfig("/api/questionnaires", http.MethodPost)
 	mws.AddRouteConfig("/api/questionnaires/:questionnaireID", http.MethodGet, mw.QuestionnaireReadAuthenticate)
 	mws.AddRouteConfig("/api/questionnaires/:questionnaireID", http.MethodPatch, mw.QuestionnaireAdministratorAuthenticate)
 	mws.AddRouteConfig("/api/questionnaires/:questionnaireID", http.MethodDelete, mw.QuestionnaireAdministratorAuthenticate)
@@ -100,9 +102,16 @@ func newMiddlewareSwitcher(mw *controller.Middleware) *MiddlewareSwitcher {
 	mws.AddRouteConfig("/api/questionnaires/:questionnaireID/responses", http.MethodPost, mw.QuestionnaireReadAuthenticate)
 	mws.AddRouteConfig("/api/questionnaires/:questionnaireID/responses", http.MethodGet, mw.ResultOrMyResponseAuthenticate)
 
+	mws.AddRouteConfig("/api/responses/myResponses", http.MethodGet)
 	mws.AddRouteConfig("/api/responses/:responseID", http.MethodGet, mw.ResponseReadAuthenticate)
 	mws.AddRouteConfig("/api/responses/:responseID", http.MethodPatch, mw.RespondentAuthenticate)
 	mws.AddRouteConfig("/api/responses/:responseID", http.MethodDelete, mw.RespondentAuthenticate)
+
+	mws.AddRouteConfig("/api/traq/channels", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/groups", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/stamps", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/users", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/users/me", http.MethodGet)
 	return mws
 }
 

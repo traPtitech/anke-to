@@ -1,62 +1,79 @@
 import { computed, toValue, type MaybeRefOrGetter } from 'vue';
-import type { GatewayQuestion } from '~/models/question';
+
+import {
+  isResponseBodyOf,
+  type AnswerOf,
+  type GatewayQuestion,
+  type QuestionType,
+  type ResponseBodyOf,
+} from '~/models/question';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
 
-export type QuestionResultBase = GatewayQuestion & { question_id?: number };
 export type QuestionResultResponses<AnswerType> = {
   response_id: number;
   answer: AnswerType;
+  /** 匿名回答では空文字 */
   respondent: string;
 }[];
-export type QuestionResultText = {
-  question_type: 'Text';
-  responses: QuestionResultResponses<string>;
-} & QuestionResultBase;
-export type QuestionResultTextLong = {
-  question_type: 'TextLong';
-  responses: QuestionResultResponses<string>;
-} & QuestionResultBase;
-export type QuestionResultNumber = {
-  question_type: 'Number';
-  responses: QuestionResultResponses<number>;
-} & QuestionResultBase;
-export type QuestionResultSingleChoice = {
-  question_type: 'SingleChoice';
-  responses: QuestionResultResponses<string>;
-} & QuestionResultBase;
-export type QuestionResultMultipleChoice = {
-  question_type: 'MultipleChoice';
-  responses: QuestionResultResponses<string[]>;
-} & QuestionResultBase;
-export type QuestionResultScale = {
-  question_type: 'Scale';
-  responses: QuestionResultResponses<number>;
-} & QuestionResultBase;
-export type QuestionResult =
-  | QuestionResultText
-  | QuestionResultTextLong
-  | QuestionResultNumber
-  | QuestionResultSingleChoice
-  | QuestionResultMultipleChoice
-  | QuestionResultScale;
+
+export type QuestionResultOf<T extends QuestionType> = GatewayQuestion<T> & {
+  responses: QuestionResultResponses<AnswerOf<T>>;
+};
+
+export type QuestionResult = { [T in QuestionType]: QuestionResultOf<T> }[QuestionType];
+
+const collectResponses = <A>(
+  question: GatewayQuestion,
+  responses: GatewayResponse[],
+  pickAnswer: (body: ResponseBodyOf) => A | undefined,
+): QuestionResultResponses<A> =>
+  responses.flatMap((r) => {
+    if (r.is_draft) return [];
+    const body = r.body.find((b) => b.question_id === question.question_id);
+    const answer = body === undefined ? undefined : pickAnswer(body);
+    return answer === undefined ? [] : [{ response_id: r.response_id, answer, respondent: r.respondent ?? '' }];
+  });
 
 const getResultForQuestion = (question: GatewayQuestion, responses: GatewayResponse[]): QuestionResult => {
-  const questionResponses = responses.map((r) => {
-    if (r.is_draft) return undefined;
-    const body = r.body.find((b) => b.question_id === question.question_id);
-    if (body === undefined) return undefined;
-    return {
-      response_id: r.response_id,
-      answer: body?.answer,
-      respondent: r.respondent,
-    };
-  });
-  return {
-    ...question,
-    responses: questionResponses.filter((r) => r !== undefined),
-  } as QuestionResult;
-  // ^^^ answer の型が合わないためアサーションする
+  switch (question.question_type) {
+    case 'Text':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) => (isResponseBodyOf(b, 'Text') ? b.answer : undefined)),
+      };
+    case 'TextLong':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) =>
+          isResponseBodyOf(b, 'TextLong') ? b.answer : undefined,
+        ),
+      };
+    case 'Number':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) => (isResponseBodyOf(b, 'Number') ? b.answer : undefined)),
+      };
+    case 'SingleChoice':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) =>
+          isResponseBodyOf(b, 'SingleChoice') ? b.answer : undefined,
+        ),
+      };
+    case 'MultipleChoice':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) =>
+          isResponseBodyOf(b, 'MultipleChoice') ? b.answer : undefined,
+        ),
+      };
+    case 'Scale':
+      return {
+        ...question,
+        responses: collectResponses(question, responses, (b) => (isResponseBodyOf(b, 'Scale') ? b.answer : undefined)),
+      };
+  }
 };
 
 export const useQuestionnaireResult = (

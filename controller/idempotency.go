@@ -23,9 +23,9 @@ const (
 // idempotencyKeyPattern OpenAPI の idempotencyKeyInHeader と同じ制約
 var idempotencyKeyPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
 
-// idempotencyKeyRepository is the subset of model.IdempotencyKey the controller
+// IdempotencyKeyRepository is the subset of model.IdempotencyKey the controller
 // uses; it is injected so that failure paths can be tested.
-type idempotencyKeyRepository interface {
+type IdempotencyKeyRepository interface {
 	InsertIdempotencyKey(ctx context.Context, userID string, scope string, key string, requestHash string) (int, error)
 	SetIdempotencyKeyResource(ctx context.Context, id int, resourceID int) error
 	GetIdempotencyKey(ctx context.Context, userID string, scope string, key string) (*model.IdempotencyKeys, error)
@@ -34,7 +34,7 @@ type idempotencyKeyRepository interface {
 // idempotentCreation は Idempotency-Key 付きの作成リクエスト1件を表す。
 // nil は Idempotency-Key なし (毎回作成する従来の動作) を表し、各メソッドは何もしない。
 type idempotentCreation struct {
-	repo        idempotencyKeyRepository
+	repo        IdempotencyKeyRepository
 	userID      string
 	scope       string
 	key         string
@@ -44,7 +44,7 @@ type idempotentCreation struct {
 
 // newIdempotentCreation key が空なら nil を返す。key の形式が不正なら 400 を返す。
 // request は同じキーでの再送が同じ内容かを判定するために JSON にしてハッシュを取る。
-func newIdempotentCreation(repo idempotencyKeyRepository, userID string, scope string, key string, request any) (*idempotentCreation, error) {
+func newIdempotentCreation(repo IdempotencyKeyRepository, userID string, scope string, key string, request any) (*idempotentCreation, error) {
 	if key == "" {
 		return nil, nil
 	}

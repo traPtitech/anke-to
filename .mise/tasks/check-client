@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="client/ と e2e/ の静的検査 (ESLint、Stylelint、型) と本番ビルド。--quick でビルドを省く"
+#MISE depends=["install:client", "install:e2e", "check-harness"]
+set -euo pipefail
+pnpm --dir client lint
+pnpm --dir client stylelint
+pnpm --dir client typecheck
+pnpm --dir e2e typecheck
+if [[ "${1:-}" != --quick ]]; then
+  pnpm --dir client build
+fi

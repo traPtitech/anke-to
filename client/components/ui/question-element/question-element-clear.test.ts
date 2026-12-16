@@ -3,35 +3,17 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { describe, expect, it } from 'vitest';
 import { nextTick, reactive } from 'vue';
-import { checkQuestionValidity, type QuestionElementScale, type QuestionElementSingleChoice } from './composables';
+import { sampleQuestionElement } from '~/test/fixtures';
+import { checkQuestionValidity, type QuestionElementOf } from './composables';
 import QuestionElement from './question-element.vue';
 
-const base = { title: '設問', description: '', created_at: '2026-01-01T00:00:00Z' };
+const singleChoice = (override: Partial<QuestionElementOf<'SingleChoice'>> = {}) =>
+  reactive({ ...sampleQuestionElement('SingleChoice', 'B', { title: '設問', options: ['A', 'B'] }), ...override });
 
-const singleChoice = (override: Partial<QuestionElementSingleChoice> = {}) =>
-  reactive({
-    ...base,
-    question_type: 'SingleChoice',
-    options: ['A', 'B'],
-    is_required: false,
-    answer: 'B',
-    ...override,
-  } as QuestionElementSingleChoice);
+const scale = (override: Partial<QuestionElementOf<'Scale'>> = {}) =>
+  reactive({ ...sampleQuestionElement('Scale', 3, { title: '設問' }), ...override });
 
-const scale = (override: Partial<QuestionElementScale> = {}) =>
-  reactive({
-    ...base,
-    question_type: 'Scale',
-    min_value: 1,
-    max_value: 5,
-    min_label: '低',
-    max_label: '高',
-    is_required: false,
-    answer: 3,
-    ...override,
-  } as QuestionElementScale);
-
-const mountQuestion = (question: QuestionElementSingleChoice | QuestionElementScale) =>
+const mountQuestion = (question: QuestionElementOf<'SingleChoice'> | QuestionElementOf<'Scale'>) =>
   mountSuspended(QuestionElement, {
     props: { modelValue: question, mode: 'edit' },
     global: { stubs: { Icon: true, MarkdownBlock: true } },

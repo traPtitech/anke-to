@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="クライアントの単体テストと、Go の全テスト (カバレッジ閾値つき) を実行する"
+#MISE depends=["test-client", "test-integration --coverage"]

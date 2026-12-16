@@ -50,13 +50,13 @@ func cleanupQuestionnairesOf(t *testing.T, admin string) {
 // hookedIdempotencyKeyRepo lets a test pause one request at a chosen point to
 // make two requests with the same key overlap deterministically.
 type hookedIdempotencyKeyRepo struct {
-	idempotencyKeyRepository
+	IdempotencyKeyRepository
 	afterInsert func()
 	afterGet    func()
 }
 
 func (r hookedIdempotencyKeyRepo) InsertIdempotencyKey(ctx context.Context, userID string, scope string, key string, requestHash string) (int, error) {
-	id, err := r.idempotencyKeyRepository.InsertIdempotencyKey(ctx, userID, scope, key, requestHash)
+	id, err := r.IdempotencyKeyRepository.InsertIdempotencyKey(ctx, userID, scope, key, requestHash)
 	if err == nil && r.afterInsert != nil {
 		r.afterInsert()
 	}
@@ -64,7 +64,7 @@ func (r hookedIdempotencyKeyRepo) InsertIdempotencyKey(ctx context.Context, user
 }
 
 func (r hookedIdempotencyKeyRepo) GetIdempotencyKey(ctx context.Context, userID string, scope string, key string) (*model.IdempotencyKeys, error) {
-	row, err := r.idempotencyKeyRepository.GetIdempotencyKey(ctx, userID, scope, key)
+	row, err := r.IdempotencyKeyRepository.GetIdempotencyKey(ctx, userID, scope, key)
 	if r.afterGet != nil {
 		r.afterGet()
 	}
@@ -74,22 +74,22 @@ func (r hookedIdempotencyKeyRepo) GetIdempotencyKey(ctx context.Context, userID 
 // overlapSameKey runs first and second so that second looks the key up while
 // first has reserved it but not committed yet. second therefore has to wait
 // for first's commit inside the database and then hit the unique constraint.
-func overlapSameKey[T any](t *testing.T, first, second *Questionnaire, run func(*Questionnaire) (T, error)) (T, error, T, error) {
+func overlapSameKey[T any](t *testing.T, first, second *questionnaireAPI, run func(*questionnaireAPI) (T, error)) (T, error, T, error) {
 	t.Helper()
 	firstReserved := make(chan struct{})
 	secondLookedUp := make(chan struct{})
 	var closeSecondLookedUp sync.Once
-	first.idempotencyKeys = hookedIdempotencyKeyRepo{
-		idempotencyKeyRepository: model.NewIdempotencyKey(),
+	first.setIdempotencyKeys(hookedIdempotencyKeyRepo{
+		IdempotencyKeyRepository: model.NewIdempotencyKey(),
 		afterInsert: func() {
 			close(firstReserved)
 			<-secondLookedUp
 		},
-	}
-	second.idempotencyKeys = hookedIdempotencyKeyRepo{
-		idempotencyKeyRepository: model.NewIdempotencyKey(),
+	})
+	second.setIdempotencyKeys(hookedIdempotencyKeyRepo{
+		IdempotencyKeyRepository: model.NewIdempotencyKey(),
 		afterGet:                 func() { closeSecondLookedUp.Do(func() { close(secondLookedUp) }) },
-	}
+	})
 
 	var firstRes T
 	var firstErr error
@@ -216,7 +216,7 @@ func TestPostQuestionnaireWithIdempotencyKey(t *testing.T) {
 		key := uuid.NewString()
 		params := publishedQuestionnaireBy(admin)
 
-		firstRes, firstErr, secondRes, secondErr := overlapSameKey(t, first, second, func(c *Questionnaire) (openapi.QuestionnaireDetail, error) {
+		firstRes, firstErr, secondRes, secondErr := overlapSameKey(t, first, second, func(c *questionnaireAPI) (openapi.QuestionnaireDetail, error) {
 			return c.PostQuestionnaireWithIdempotencyKey(newTestEchoContext(), params, admin, key)
 		})
 
@@ -407,7 +407,7 @@ func TestPostQuestionnaireResponseWithIdempotencyKey(t *testing.T) {
 		key := uuid.NewString()
 		answers := sampleAnswersFor(t, detail.QuestionnaireId, false)
 
-		firstRes, firstErr, secondRes, secondErr := overlapSameKey(t, first, second, func(c *Questionnaire) (openapi.Response, error) {
+		firstRes, firstErr, secondRes, secondErr := overlapSameKey(t, first, second, func(c *questionnaireAPI) (openapi.Response, error) {
 			return c.PostQuestionnaireResponseWithIdempotencyKey(newTestEchoContext(), detail.QuestionnaireId, answers, respondent, key)
 		})
 

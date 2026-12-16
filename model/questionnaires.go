@@ -5,7 +5,7 @@ package model
 import (
 	"context"
 
-	"github.com/google/uuid"
+	"github.com/traPtitech/anke-to/usecase"
 	"gopkg.in/guregu/null.v4"
 )
 
@@ -15,9 +15,9 @@ type IQuestionnaire interface {
 	UpdateQuestionnaire(ctx context.Context, title string, description string, resTimeLimit null.Time, resSharedTo string, questionnaireID int, isPublished bool, isAnonymous bool, isDuplicateAnswerAllowed bool) error
 	LockQuestionnaireForUpdate(ctx context.Context, questionnaireID int) (*Questionnaires, error)
 	DeleteQuestionnaire(ctx context.Context, questionnaireID int) error
-	GetQuestionnaires(ctx context.Context, userID string, sort string, search string, pageNum int, onlyTargetingMe bool, onlyAdministratedByMe bool, notOverDue bool, hasMyResponse *bool, hasMyDraft *bool, isDraft *bool, countOnly bool) ([]QuestionnaireInfo, int, int, error)
+	GetQuestionnaires(ctx context.Context, cond usecase.QuestionnaireSearch) (QuestionnairePage, error)
 	GetAdminQuestionnaires(ctx context.Context, userID string) ([]Questionnaires, error)
-	GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*Questionnaires, []string, []string, []uuid.UUID, []string, []string, []uuid.UUID, []string, error)
+	GetQuestionnaireInfo(ctx context.Context, questionnaireID int) (*QuestionnaireDetail, error)
 	GetTargettedQuestionnaires(ctx context.Context, userID string, answered string, sort string) ([]TargettedQuestionnaire, error)
 	GetQuestionnaireLimit(ctx context.Context, questionnaireID int) (null.Time, error)
 	GetQuestionnaireLimitByResponseID(ctx context.Context, responseID int) (null.Time, error)

@@ -6,6 +6,7 @@ import {
   resetTraqStats,
   uniqueTag,
 } from "../helpers/api";
+import { answers, question } from "../helpers/builders";
 
 test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
   test("resubmitting after the response to a stored answer was lost reuses the Idempotency-Key and stores it once", async ({
@@ -74,15 +75,8 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
   test("enforces 2MB body limit with 413", async ({ apiForUser }) => {
     const aliceApi = await apiForUser("alice");
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag("CUJ08 BodyLimit"),
-      questions: [
-        {
-          question_type: "TextLong",
-          title: "巨大入力",
-          description: "",
-          is_required: true,
-        },
-      ],
+      title: uniqueTag("活動報告の提出"),
+      questions: [question.textLong("活動報告", { required: true })],
     });
 
     const oversizedRes = await aliceApi.post(
@@ -90,13 +84,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
       {
         data: {
           is_draft: false,
-          body: [
-            {
-              question_id: created.questions[0]!.question_id,
-              question_type: "TextLong",
-              answer: "x".repeat(2_300_000),
-            },
-          ],
+          body: answers(created, { 活動報告: "x".repeat(2_300_000) }),
         },
       },
     );
@@ -111,32 +99,20 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
     const bobApi = await apiForUser("bob");
 
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag("CUJ08 Stream250"),
+      title: uniqueTag("大規模イベント 受付"),
       is_duplicate_answer_allowed: true,
-      response_viewable_by: "anyone",
       questions: [
-        {
-          question_type: "Text",
-          title: "S1",
-          description: "",
-          is_required: true,
-        },
-        {
-          question_type: "Number",
-          title: "S2",
-          description: "",
-          is_required: true,
-        },
-        {
-          question_type: "SingleChoice",
-          title: "S3",
-          description: "",
-          is_required: true,
-          options: ["A", "B"],
-        },
+        question.text("受付番号", { required: true }),
+        question.number("同伴者の人数", { required: true }),
+        question.single("懇親会", ["参加", "不参加"], { required: true }),
       ],
     });
-    const [q1, q2, q3] = created.questions;
+    const reception = (n: number) =>
+      answers(created, {
+        受付番号: `受付-${String(n).padStart(3, "0")}`,
+        同伴者の人数: n % 4,
+        懇親会: n % 2 === 0 ? "参加" : "不参加",
+      });
 
     const zeroRes = await aliceApi.get(
       `/api/questionnaires/${created.questionnaire_id}/responses`,
@@ -147,19 +123,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
     const firstResp = await postResponseViaApi(
       bobApi,
       created.questionnaire_id,
-      [
-        {
-          question_id: q1!.question_id,
-          question_type: "Text",
-          answer: "item-0",
-        },
-        { question_id: q2!.question_id, question_type: "Number", answer: 0 },
-        {
-          question_id: q3!.question_id,
-          question_type: "SingleChoice",
-          answer: "A",
-        },
-      ],
+      reception(0),
     );
     const oneRes = await aliceApi.get(
       `/api/questionnaires/${created.questionnaire_id}/responses`,
@@ -172,23 +136,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
       const batch = remaining.slice(i, i + 25);
       await Promise.all(
         batch.map((n) =>
-          postResponseViaApi(bobApi, created.questionnaire_id, [
-            {
-              question_id: q1!.question_id,
-              question_type: "Text",
-              answer: `item-${n}`,
-            },
-            {
-              question_id: q2!.question_id,
-              question_type: "Number",
-              answer: n,
-            },
-            {
-              question_id: q3!.question_id,
-              question_type: "SingleChoice",
-              answer: n % 2 === 0 ? "A" : "B",
-            },
-          ]),
+          postResponseViaApi(bobApi, created.questionnaire_id, reception(n)),
         ),
       );
     }
@@ -209,7 +157,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
     await alice.page.goto(
       `/questionnaires/${created.questionnaire_id}/result/${firstResp.response_id}`,
     );
-    await expect(alice.page.locator("body")).toContainText("item-0");
+    await expect(alice.page.locator("body")).toContainText("受付-000");
   });
 
   test("caches traQ endpoints with singleflight deduplication and zero upstream hits within TTL", async ({
@@ -255,25 +203,12 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
   }) => {
     const aliceApi = await apiForUser("alice");
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag("CUJ08 MaxLen2000"),
+      title: uniqueTag("部誌の原稿募集"),
       questions: [
-        {
-          question_type: "Text",
-          title: "短文2000",
-          description: "",
-          is_required: true,
-          max_length: 2000,
-        },
-        {
-          question_type: "TextLong",
-          title: "長文2000",
-          description: "",
-          is_required: true,
-          max_length: 2000,
-        },
+        question.text("あらすじ", { required: true, maxLength: 2000 }),
+        question.textLong("本文", { required: true, maxLength: 2000 }),
       ],
     });
-    const [qText, qLong] = created.questions;
 
     const short1500 = `${"あ".repeat(1200)}${"🎉".repeat(100)}${"a".repeat(200)}`;
     const long1500 = `${"行あ\n".repeat(300)}${"🎉".repeat(200)}${"x".repeat(400)}`;
@@ -313,18 +248,7 @@ test.describe("CUJ-08: Memory, Performance & Boundary Regressions", () => {
       {
         data: {
           is_draft: false,
-          body: [
-            {
-              question_id: qText!.question_id,
-              question_type: "Text",
-              answer: "🎉".repeat(2001),
-            },
-            {
-              question_id: qLong!.question_id,
-              question_type: "TextLong",
-              answer: "ok",
-            },
-          ],
+          body: answers(created, { あらすじ: "🎉".repeat(2001), 本文: "ok" }),
         },
       },
     );

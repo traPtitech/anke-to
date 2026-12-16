@@ -2,6 +2,7 @@
 import BaseIcon from './base-icon.vue';
 import { iconCheck, iconExclamationTriangle, iconTimes, iconTimesCircle } from './icons';
 import { modalHost } from './use-modal-host';
+import { useToast } from './use-toast';
 
 const { messages, remove } = useToast();
 

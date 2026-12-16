@@ -5,8 +5,7 @@ import IconButton from '~/components/ui/icon-button.vue';
 import { patchQuestionnaireById } from '~/composables/type-fetch/anke-to/client';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import QuestionnaireFormBase from './questionnaire-form-base.vue';
-import { checkValidity } from './store';
-import type { QuestionSettings } from './type';
+import { checkValidity, cloneQuestionSettings } from './store';
 
 const toast = useToast();
 
@@ -14,20 +13,8 @@ const props = defineProps<{
   questionnaire: GatewayQuestionnaire;
 }>();
 
-const cloneQuestionForForm = (q: GatewayQuestionnaire['questions'][number]): QuestionSettings => {
-  if (q.question_type === 'SingleChoice' || q.question_type === 'MultipleChoice') {
-    return {
-      ...q,
-      options: [...(q.options ?? [])],
-      question_id: q.question_id!,
-    };
-  }
-  return {
-    ...q,
-    // 既にある質問なので question_id は必ず存在する
-    question_id: q.question_id!,
-  };
-};
+// 既にある質問なので question_id は必ず存在する
+const cloneQuestionForForm = (q: GatewayQuestionnaire['questions'][number]) => cloneQuestionSettings(q, q.question_id!);
 
 const createEditableState = () => ({
   ...props.questionnaire,

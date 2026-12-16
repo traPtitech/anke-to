@@ -15,8 +15,8 @@ const sourceFiles = (dir: string): string[] =>
     return /\.(vue|ts)$/.test(entry.name) && !entry.name.endsWith('.test.ts') ? [path] : [];
   });
 
-// <Icon name="mdi:xxx">、メニュー項目の icon: 'mdi:xxx'、nuxt.config.ts の clientBundle.icons に書いた名前
-const iconPattern = /(?:\bname=|\bicon:\s*|^\s*)["']([a-z][a-z0-9]*):([a-z0-9]+(?:-[a-z0-9]+)*)["'](?!\s*:)/gm;
+// <Icon name="mdi:xxx">、メニュー項目の icon: 'mdi:xxx'、種類ごとの表の Text: 'mdi:xxx'、nuxt.config.ts の clientBundle.icons に書いた名前
+const iconPattern = /(?:\bname=|\bicon:\s*|^\s*(?:\w+:\s*)?)["']([a-z][a-z0-9]*):([a-z0-9]+(?:-[a-z0-9]+)*)["'](?!\s*:)/gm;
 
 const loadIconNames = (prefix: string): Set<string> | null => {
   let path: string;

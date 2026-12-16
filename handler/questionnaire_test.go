@@ -125,13 +125,9 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 				})
 
 			mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
-			q := &controller.Questionnaire{
-				IQuestionnaire: mockQuestionnaire,
-				IRespondent:    mockRespondent,
-			}
 			h := Handler{
-				Questionnaire: q,
-				Middleware:    mw,
+				Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+				Middleware: mw,
 			}
 
 			e := echo.New()
@@ -174,8 +170,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 
 		mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
 		h := Handler{
-			Questionnaire: &controller.Questionnaire{IQuestionnaire: mockQuestionnaire, IRespondent: mockRespondent},
-			Middleware:    mw,
+			Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+			Middleware: mw,
 		}
 
 		e := echo.New()
@@ -216,8 +212,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 
 		mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
 		h := Handler{
-			Questionnaire: &controller.Questionnaire{IQuestionnaire: mockQuestionnaire, IRespondent: mockRespondent},
-			Middleware:    mw,
+			Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+			Middleware: mw,
 		}
 
 		e := echo.New()
@@ -262,8 +258,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 
 		mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
 		h := Handler{
-			Questionnaire: &controller.Questionnaire{IQuestionnaire: mockQuestionnaire, IRespondent: mockRespondent},
-			Middleware:    mw,
+			Response:   controller.NewResponse(mockQuestionnaire, mockRespondent, nil, nil, nil, nil),
+			Middleware: mw,
 		}
 
 		e := echo.New()

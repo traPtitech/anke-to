@@ -1,5 +1,6 @@
 import { test, expect } from '../fixtures/test';
 import { createQuestionnaireViaApi, futureIso, postResponseViaApi, uniqueTag } from '../helpers/api';
+import { answers, question, questionnaire, questionnaireEdit } from '../helpers/builders';
 
 test.describe('CUJ-06: Close, Expiration, Questionnaire Deletion & Reminder Subscription', () => {
   test('reminder toggle persists per user, closing blocks new/edited responses, extending due date re-opens, and deleting cleans up questionnaire', async ({
@@ -9,19 +10,15 @@ test.describe('CUJ-06: Close, Expiration, Questionnaire Deletion & Reminder Subs
     const aliceApi = await apiForUser('alice');
     const bobApi = await apiForUser('bob');
 
-    const title = uniqueTag('CUJ06 締切削除リマインド');
     const created = await createQuestionnaireViaApi(aliceApi, {
-      title,
-      response_due_date_time: futureIso(48),
+      title: uniqueTag('忘年会の出欠'),
       target: { users: ['bob'], groups: [] },
-      admin: { users: ['alice'], groups: [] },
       is_duplicate_answer_allowed: true,
+      questions: [question.single('出欠', ['出席', '欠席'], { required: true })],
     });
-    const qId = created.questions[0]!.question_id;
+    const attendance = (answer: string) => ({ is_draft: false, body: answers(created, { 出欠: answer }) });
 
-    const bobResp = await postResponseViaApi(bobApi, created.questionnaire_id, [
-      { question_id: qId, question_type: 'Text', answer: 'before-close' },
-    ]);
+    const bobResp = await postResponseViaApi(bobApi, created.questionnaire_id, answers(created, { 出欠: '出席' }));
 
     const bob = await asUser('bob');
     await bob.page.goto(`/questionnaires/${created.questionnaire_id}`);
@@ -73,16 +70,12 @@ test.describe('CUJ-06: Close, Expiration, Questionnaire Deletion & Reminder Subs
     await expect(bob.page.getByRole('button', { name: '送信' })).toBeDisabled();
 
     const postClosed = await bobApi.post(`/api/questionnaires/${created.questionnaire_id}/responses`, {
-      data: { is_draft: false, body: [{ question_id: qId, question_type: 'Text', answer: 'after-close' }] },
+      data: attendance('欠席'),
     });
     expect(postClosed.status()).toBe(422);
 
     const patchClosed = await bobApi.patch(`/api/responses/${bobResp.response_id}`, {
-      data: {
-        questionnaire_id: created.questionnaire_id,
-        is_draft: false,
-        body: [{ question_id: qId, question_type: 'Text', answer: 'edited-after-close' }],
-      },
+      data: { questionnaire_id: created.questionnaire_id, ...attendance('欠席') },
     });
     expect(patchClosed.status()).toBe(405);
 
@@ -97,7 +90,7 @@ test.describe('CUJ-06: Close, Expiration, Questionnaire Deletion & Reminder Subs
     await bob.page.goto(`/questionnaires/${created.questionnaire_id}`);
     await expect(bob.page.getByRole('link', { name: '回答する' })).not.toHaveAttribute('aria-disabled', 'true');
     const reopenedPost = await bobApi.post(`/api/questionnaires/${created.questionnaire_id}/responses`, {
-      data: { is_draft: false, body: [{ question_id: qId, question_type: 'Text', answer: 'after-reopen' }] },
+      data: attendance('欠席'),
     });
     expect(reopenedPost.status()).toBe(201);
 
@@ -119,40 +112,22 @@ test.describe('CUJ-06: Close, Expiration, Questionnaire Deletion & Reminder Subs
     const carolApi = await apiForUser('carol');
 
     const invalidPost = await aliceApi.post('/api/questionnaires', {
-      data: {
-        title: uniqueTag('CUJ06 traP admin reject'),
-        description: 'reject traP admin',
+      data: questionnaire(uniqueTag('全体連絡 traP を管理者にはできない'), {
         response_due_date_time: futureIso(48),
-        response_viewable_by: 'anyone',
-        is_anonymous: false,
-        is_duplicate_answer_allowed: false,
         is_published: false,
         target: { users: ['traP'], groups: [] },
         admin: { users: ['alice', 'traP'], groups: [] },
-        questions: [{ question_type: 'Text', title: 'Q1', description: '', is_required: false }],
-      },
+      }),
     });
     expect(invalidPost.status()).toBe(400);
 
     const trapSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ06 traP target remind'),
-      response_due_date_time: futureIso(48),
+      title: uniqueTag('全体連絡 年末の大掃除'),
       target: { users: ['traP'], groups: [] },
-      admin: { users: ['alice'], groups: [] },
     });
 
     const invalidPatch = await aliceApi.patch(`/api/questionnaires/${trapSurvey.questionnaire_id}`, {
-      data: {
-        title: trapSurvey.title,
-        description: trapSurvey.description,
-        response_due_date_time: trapSurvey.response_due_date_time,
-        response_viewable_by: trapSurvey.response_viewable_by,
-        is_anonymous: trapSurvey.is_anonymous,
-        is_duplicate_answer_allowed: trapSurvey.is_duplicate_answer_allowed,
-        is_published: trapSurvey.is_published,
-        admin: { users: ['traP'], groups: [] },
-        questions: trapSurvey.questions,
-      },
+      data: questionnaireEdit(trapSurvey, { admin: { users: ['traP'], groups: [] } }),
     });
     expect(invalidPatch.status()).toBe(400);
 

@@ -1,5 +1,9 @@
 # AGENTS.md
 
+[変更箇所の目安](docs/architecture.md) と `mise tasks` から必要な検査を選ぶ。初回の準備は [README](README.md#開発) を参照。
+探索的テストでは [explore-anke-to](.agents/skills/explore-anke-to/SKILL.md) を使う。
+再発するミスは型や自動テストで防ぎ、コードから分かる手順をここに重ねない。
+
 ## フロントエンド (client/) の対応ブラウザ
 
 This project's Baseline target is Baseline Newly available.

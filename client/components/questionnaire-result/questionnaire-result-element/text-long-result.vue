@@ -1,12 +1,12 @@
 <script lang="ts" setup>
-import type { QuestionResultTextLong } from '~/components/questionnaire-result/composables/use-questionnaire-result';
+import type { QuestionResultOf } from '~/components/questionnaire-result/composables/use-questionnaire-result';
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
 import UserChip from '~/components/ui/user-chip.vue';
 import { useResponseLink } from '~/composables/use-response-link';
 import { useProgressiveCount } from '~/composables/use-progressive-count';
 
 const props = defineProps<{
-  result: QuestionResultTextLong;
+  result: QuestionResultOf<'TextLong'>;
   isAnonymous: boolean;
   questionnaireId: number;
 }>();

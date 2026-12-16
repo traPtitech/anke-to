@@ -1,5 +1,5 @@
 import type { GatewayQuestion } from '~/models/question';
-import type { GatewayResponse } from '~/models/response';
+import type { GatewayNewResponseBody, GatewayResponse } from '~/models/response';
 import type { QuestionElement } from './composables';
 
 export const buildQuestionElements = (questions: GatewayQuestion[], response?: GatewayResponse): QuestionElement[] => {
@@ -19,4 +19,31 @@ export const buildQuestionElements = (questions: GatewayQuestion[], response?: G
         return { ...question, answer: Array.isArray(answer) ? [...answer] : [] };
     }
   });
+};
+
+/** 送信できる回答にする。未回答 (undefined) なら返さない */
+export const toNewResponseBody = (
+  question: QuestionElement,
+  question_id: number,
+): GatewayNewResponseBody | undefined => {
+  switch (question.question_type) {
+    case 'Text':
+    case 'TextLong':
+      return { question_id, question_type: question.question_type, answer: question.answer };
+    case 'MultipleChoice':
+      return { question_id, question_type: question.question_type, answer: question.answer };
+    case 'Number':
+    case 'Scale':
+      return question.answer === undefined
+        ? undefined
+        : { question_id, question_type: question.question_type, answer: question.answer };
+    case 'SingleChoice':
+      return question.answer === undefined
+        ? undefined
+        : { question_id, question_type: question.question_type, answer: question.answer };
+    default: {
+      const _: never = question;
+      return undefined;
+    }
+  }
 };

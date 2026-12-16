@@ -1,6 +1,6 @@
 <script lang="ts" setup>
 import BaseInputNumber from '~/components/ui/base/base-input-number.vue';
-import { useQuestionValidity, type QuestionElementMode, type QuestionElementNumber } from './composables';
+import { useQuestionValidity, type QuestionElementMode, type QuestionElementOf } from './composables';
 import QuestionAnswerEmpty from './question-answer-empty.vue';
 import QuestionAnswerText from './question-answer-text.vue';
 import QuestionAnswerView from './question-answer-view.vue';
@@ -9,7 +9,7 @@ const props = defineProps<{
   mode: QuestionElementMode;
 }>();
 
-const question = defineModel<QuestionElementNumber>({ required: true });
+const question = defineModel<QuestionElementOf<'Number'>>({ required: true });
 const { showError } = useQuestionValidity(() => question.value);
 
 const answerModel = computed({

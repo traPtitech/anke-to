@@ -1,6 +1,7 @@
 <script lang="ts" setup>
 import type { QuestionResult } from '~/components/questionnaire-result/composables/use-questionnaire-result';
 import MarkdownBlock from '~/components/ui/markdown/markdown-block.vue';
+import { questionTypeLabels } from '~/models/question';
 import CopyRespondentsButton from './copy-respondents-button.vue';
 import MultipleChoiceResult from './questionnaire-result-element/multiple-choice-result.vue';
 import NumberResult from './questionnaire-result-element/number-result.vue';
@@ -18,14 +19,6 @@ const props = defineProps<{
 }>();
 
 const hasResponses = computed(() => props.result.responses.length > 0);
-const questionTypeLabelMap = {
-  Text: '短文',
-  TextLong: '長文',
-  Number: '数値',
-  SingleChoice: '単一選択',
-  MultipleChoice: '複数選択',
-  Scale: '評価',
-} satisfies Record<QuestionResult['question_type'], string>;
 </script>
 
 <template>
@@ -41,7 +34,7 @@ const questionTypeLabelMap = {
             {{ result.is_required ? '必須' : '任意' }}
           </span>
           <span class="question-result-chip is-type">
-            {{ questionTypeLabelMap[result.question_type] }}
+            {{ questionTypeLabels[result.question_type] }}
           </span>
         </div>
       </div>

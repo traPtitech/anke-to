@@ -1,5 +1,12 @@
+import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { createQuestionnaireViaApi, postResponseViaApi, uniqueTag } from '../helpers/api';
+import { createQuestionnaireViaApi, postResponseViaApi, uniqueTag, type CreatedQuestionnaire } from '../helpers/api';
+import { answers, questionnaireEdit } from '../helpers/builders';
+
+// 既定の設問「今日の感想」への回答
+const impression = (target: CreatedQuestionnaire, text: string) => answers(target, { 今日の感想: text });
+const submit = (api: APIRequestContext, target: CreatedQuestionnaire, text: string, isDraft = false) =>
+  postResponseViaApi(api, target.questionnaire_id, impression(target, text), isDraft);
 
 test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
   test('enforces unauthenticated 401, response_viewable_by (admins/respondents/anyone + delete revoke), draft isolation, and mutation guards', async ({
@@ -16,18 +23,13 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     const daveApi = await apiForUser('dave');
 
     const adminsSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ05 AdminsOnly'),
+      title: uniqueTag('定例会の感想 管理者のみ閲覧'),
       response_viewable_by: 'admins',
       target: { users: ['bob', 'carol'], groups: [] },
     });
-    const qAdminsId = adminsSurvey.questions[0]!.question_id;
 
-    const bobAdminsResp = await postResponseViaApi(bobApi, adminsSurvey.questionnaire_id, [
-      { question_id: qAdminsId, question_type: 'Text', answer: 'bob-secret' },
-    ]);
-    const carolAdminsResp = await postResponseViaApi(carolApi, adminsSurvey.questionnaire_id, [
-      { question_id: qAdminsId, question_type: 'Text', answer: 'carol-secret' },
-    ]);
+    const bobAdminsResp = await submit(bobApi, adminsSurvey, '進行が早くて助かった');
+    const carolAdminsResp = await submit(carolApi, adminsSurvey, '資料を事前に共有してほしい');
 
     expect((await aliceApi.get(`/api/questionnaires/${adminsSurvey.questionnaire_id}/responses`)).status()).toBe(200);
     expect((await bobApi.get(`/api/questionnaires/${adminsSurvey.questionnaire_id}/responses`)).status()).toBe(403);
@@ -45,17 +47,14 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     await expect(bobSession.page.getByRole('alert')).toBeVisible();
 
     const respOnlySurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ05 RespondentsOnly'),
+      title: uniqueTag('合宿の感想 回答者のみ閲覧'),
       response_viewable_by: 'respondents',
       target: { users: ['bob', 'dave'], groups: [] },
     });
-    const qRespOnlyId = respOnlySurvey.questions[0]!.question_id;
 
     expect((await daveApi.get(`/api/questionnaires/${respOnlySurvey.questionnaire_id}/responses`)).status()).toBe(403);
 
-    const bobRespOnly = await postResponseViaApi(bobApi, respOnlySurvey.questionnaire_id, [
-      { question_id: qRespOnlyId, question_type: 'Text', answer: 'bob-visible-when-answered' },
-    ]);
+    const bobRespOnly = await submit(bobApi, respOnlySurvey, '温泉が良かった');
     expect((await bobApi.get(`/api/questionnaires/${respOnlySurvey.questionnaire_id}/responses`)).status()).toBe(200);
 
     const delBobResp = await bobApi.delete(`/api/responses/${bobRespOnly.response_id}`);
@@ -63,7 +62,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     expect((await bobApi.get(`/api/questionnaires/${respOnlySurvey.questionnaire_id}/responses`)).status()).toBe(403);
 
     const anyoneSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ05 Anyone'),
+      title: uniqueTag('LT会の感想 誰でも閲覧'),
       response_viewable_by: 'anyone',
     });
     expect((await daveApi.get(`/api/questionnaires/${anyoneSurvey.questionnaire_id}/responses`)).status()).toBe(200);
@@ -71,7 +70,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     await daveSession.page.goto(`/questionnaires/${anyoneSurvey.questionnaire_id}/result`);
     await expect(daveSession.page.locator('h1')).toHaveText(anyoneSurvey.title);
 
-    const draftTitle = uniqueTag('CUJ05 DraftSurvey');
+    const draftTitle = uniqueTag('方針説明会の感想 公開前');
     const draftSurvey = await createQuestionnaireViaApi(aliceApi, {
       title: draftTitle,
       is_published: false,
@@ -92,7 +91,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
         await bobApi.post(`/api/questionnaires/${draftSurvey.questionnaire_id}/responses`, {
           data: {
             is_draft: false,
-            body: [{ question_id: draftSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'nope' }],
+            body: impression(draftSurvey, '公開前に回答してみる'),
           },
         })
       ).status(),
@@ -102,7 +101,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
         await aliceApi.post(`/api/questionnaires/${draftSurvey.questionnaire_id}/responses`, {
           data: {
             is_draft: false,
-            body: [{ question_id: draftSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'admin-nope' }],
+            body: impression(draftSurvey, '管理者として先に回答してみる'),
           },
         })
       ).status(),
@@ -114,31 +113,14 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     expect(bobSearchJson.questionnaires).toHaveLength(0);
 
     const toggledSurvey = await createQuestionnaireViaApi(aliceApi, {
-      title: uniqueTag('CUJ05 ToggleUnpublish'),
+      title: uniqueTag('新歓の感想 後で非公開に戻す'),
       is_published: true,
       response_viewable_by: 'anyone',
     });
-    const tQId = toggledSurvey.questions[0]!.question_id;
-    const alicePriorResp = await postResponseViaApi(aliceApi, toggledSurvey.questionnaire_id, [
-      { question_id: tQId, question_type: 'Text', answer: 'alice-prior' },
-    ]);
-    const bobPriorResp = await postResponseViaApi(bobApi, toggledSurvey.questionnaire_id, [
-      { question_id: tQId, question_type: 'Text', answer: 'bob-prior' },
-    ]);
+    const alicePriorResp = await submit(aliceApi, toggledSurvey, '運営おつかれさまでした');
+    const bobPriorResp = await submit(bobApi, toggledSurvey, '説明会が分かりやすかった');
     const unpublishRes = await aliceApi.patch(`/api/questionnaires/${toggledSurvey.questionnaire_id}`, {
-      data: {
-        questionnaire_id: toggledSurvey.questionnaire_id,
-        title: toggledSurvey.title,
-        description: toggledSurvey.description,
-        response_due_date_time: toggledSurvey.response_due_date_time,
-        response_viewable_by: toggledSurvey.response_viewable_by,
-        is_anonymous: toggledSurvey.is_anonymous,
-        is_duplicate_answer_allowed: toggledSurvey.is_duplicate_answer_allowed,
-        is_published: false,
-        target: toggledSurvey.target,
-        admin: toggledSurvey.admin,
-        questions: toggledSurvey.questions,
-      },
+      data: questionnaireEdit(toggledSurvey, { is_published: false }),
     });
     expect(unpublishRes.status()).toBe(200);
 
@@ -149,7 +131,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
           data: {
             questionnaire_id: toggledSurvey.questionnaire_id,
             is_draft: false,
-            body: [{ question_id: tQId, question_type: 'Text', answer: 'bob-edit' }],
+            body: impression(toggledSurvey, '説明会が分かりやすかった (追記)'),
           },
         })
       ).status(),
@@ -170,19 +152,14 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
           data: {
             questionnaire_id: toggledSurvey.questionnaire_id,
             is_draft: false,
-            body: [{ question_id: tQId, question_type: 'Text', answer: 'alice-edit' }],
+            body: impression(toggledSurvey, '運営おつかれさまでした (追記)'),
           },
         })
       ).status(),
     ).toBe(405);
     expect((await aliceApi.delete(`/api/responses/${alicePriorResp.response_id}`)).status()).toBe(405);
 
-    const bobDraftResp = await postResponseViaApi(
-      bobApi,
-      anyoneSurvey.questionnaire_id,
-      [{ question_id: anyoneSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'private-draft' }],
-      true,
-    );
+    const bobDraftResp = await submit(bobApi, anyoneSurvey, '書きかけの感想', true);
     expect((await aliceApi.get(`/api/responses/${bobDraftResp.response_id}`)).status()).toBe(404);
     expect((await daveApi.get(`/api/responses/${bobDraftResp.response_id}`)).status()).toBe(404);
 
@@ -194,19 +171,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
     expect(
       (
         await bobApi.patch(`/api/questionnaires/${anyoneSurvey.questionnaire_id}`, {
-          data: {
-            questionnaire_id: anyoneSurvey.questionnaire_id,
-            title: anyoneSurvey.title,
-            description: anyoneSurvey.description,
-            response_due_date_time: anyoneSurvey.response_due_date_time,
-            response_viewable_by: anyoneSurvey.response_viewable_by,
-            is_anonymous: anyoneSurvey.is_anonymous,
-            is_duplicate_answer_allowed: anyoneSurvey.is_duplicate_answer_allowed,
-            is_published: true,
-            target: anyoneSurvey.target,
-            admin: anyoneSurvey.admin,
-            questions: anyoneSurvey.questions,
-          },
+          data: questionnaireEdit(anyoneSurvey),
         })
       ).status(),
     ).toBe(403);
@@ -219,7 +184,7 @@ test.describe('CUJ-05: Authorization & Visibility Matrix', () => {
           data: {
             questionnaire_id: anyoneSurvey.questionnaire_id,
             is_draft: false,
-            body: [{ question_id: anyoneSurvey.questions[0]!.question_id, question_type: 'Text', answer: 'hijack' }],
+            body: impression(anyoneSurvey, '他人の下書きを書き換える'),
           },
         })
       ).status(),
