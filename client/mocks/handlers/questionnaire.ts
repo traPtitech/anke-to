@@ -243,7 +243,27 @@ export const questionnairesData: GatewayQuestionnaire[] = [
 ];
 
 type Question = components['schemas']['Question'];
-export const questionsData: Question[] = [];
+
+let nextQuestionnaireId =
+  questionnairesData.reduce((max, questionnaire) => Math.max(max, questionnaire.questionnaire_id), 0) + 1;
+let nextQuestionId =
+  questionnairesData.reduce(
+    (max, questionnaire) =>
+      questionnaire.questions.reduce((innerMax, question) => Math.max(innerMax, question.question_id ?? 0), max),
+    0,
+  ) + 1;
+
+const createNewQuestion = (question: Question): Question => ({
+  ...question,
+  question_id: nextQuestionId++,
+  created_at: new Date().toISOString(),
+});
+
+const updateExistingQuestion = (question: Question, existingQuestion?: Question): Question => ({
+  ...question,
+  question_id: existingQuestion?.question_id ?? question.question_id,
+  created_at: existingQuestion?.created_at ?? question.created_at,
+});
 
 const submittedResponses = (questionnaireId: number) =>
   responsesData.filter((response) => response.questionnaire_id === questionnaireId && !response.is_draft);
@@ -362,19 +382,13 @@ export const questionnaireHandlers = [
 
   http.post('/api/questionnaires', async (req) => {
     const body = (await req.request.json()) as PostQuestionnaireRequest;
-    for (const question of body.questions) {
-      questionsData.push({
-        ...question,
-        question_id: questionsData.length + 1,
-        created_at: new Date().toISOString(),
-      });
-    }
+    const questions = body.questions.map((question) => createNewQuestion(question));
     const newQuestionnaire: GatewayQuestionnaire = {
       ...body,
-      questionnaire_id: questionnairesData.length + 1,
+      questionnaire_id: nextQuestionnaireId++,
       created_at: new Date().toISOString(),
       modified_at: new Date().toISOString(),
-      questions: questionsData.slice(questionsData.length - body.questions.length, questionsData.length),
+      questions,
       targets: body.target?.users ?? [],
       admins: body.admin?.users ?? [],
       respondents: [],
@@ -403,11 +417,23 @@ export const questionnaireHandlers = [
       return HttpResponse.json({ error: 'Questionnaire not found' }, { status: 404 });
     }
     const questionnaire = questionnairesData[index];
+    const existingQuestionsById = new Map(
+      questionnaire.questions
+        .filter((question) => question.question_id !== undefined)
+        .map((question) => [question.question_id, question]),
+    );
+    const questions = body.questions.map((question) => {
+      if (question.question_id === undefined || question.question_id === null) {
+        return createNewQuestion(question);
+      }
+      return updateExistingQuestion(question, existingQuestionsById.get(question.question_id));
+    });
+
     questionnairesData[index] = {
       ...questionnaire,
       ...body,
+      questions,
       modified_at: new Date().toISOString(),
-      // TODO: update questionsData accordingly
     };
 
     return HttpResponse.json(toDetail(questionnairesData[index]));

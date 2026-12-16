@@ -1,3 +1,4 @@
+import { computed, toValue, type MaybeRefOrGetter } from 'vue';
 import type { GatewayQuestion } from '~/models/question';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import type { GatewayResponse } from '~/models/response';
@@ -58,8 +59,13 @@ const getResultForQuestion = (question: GatewayQuestion, responses: GatewayRespo
   // ^^^ answer の型が合わないためアサーションする
 };
 
-export const useQuestionnaireResult = (questionnaire: GatewayQuestionnaire, responses: GatewayResponse[]) => {
-  const results = computed(() => questionnaire.questions.map((q) => getResultForQuestion(q, responses)));
+export const useQuestionnaireResult = (
+  questionnaire: MaybeRefOrGetter<GatewayQuestionnaire>,
+  responses: MaybeRefOrGetter<GatewayResponse[]>,
+) => {
+  const results = computed(() =>
+    toValue(questionnaire).questions.map((q) => getResultForQuestion(q, toValue(responses))),
+  );
 
   return {
     results,

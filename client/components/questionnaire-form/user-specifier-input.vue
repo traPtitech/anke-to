@@ -20,6 +20,10 @@ const userIds = computed(() =>
 );
 
 const { data: groups } = useGroups();
+const failedAvatars = ref<ReadonlySet<string>>(new Set());
+const markAvatarFailed = (username: string) => {
+  failedAvatars.value = new Set([...failedAvatars.value, username]);
+};
 const groupIds = computed(() =>
   groups.value
     ?.map((group) => ({ label: group.name, value: group.id }))
@@ -39,7 +43,17 @@ const groupIds = computed(() =>
     >
       <template #option="{ option }">
         <div class="user-option">
-          <img :src="getUserAvatarUrl(option.value)" alt="" width="24" height="24" loading="lazy" decoding="async" />
+          <img
+            v-if="!failedAvatars.has(option.value)"
+            :src="getUserAvatarUrl(option.value)"
+            width="24"
+            height="24"
+            loading="lazy"
+            decoding="async"
+            alt=""
+            @error="markAvatarFailed(option.value)"
+          />
+          <Icon v-else name="mdi:account" size="24px" class="user-icon" aria-hidden="true" />
           <div>{{ option.label }}</div>
         </div>
       </template>

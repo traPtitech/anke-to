@@ -26,10 +26,13 @@ const revealSelected = () => {
   const row = rowRef.value;
   const active = row?.querySelector<HTMLElement>('.chip-button.active');
   if (props.wrap || !row || !active) return;
-  const left = active.offsetLeft - row.offsetLeft;
-  if (left < row.scrollLeft) row.scrollLeft = left;
-  else if (left + active.offsetWidth > row.scrollLeft + row.clientWidth)
-    row.scrollLeft = left + active.offsetWidth - row.clientWidth;
+  // offsetLeft / offsetWidth は整数に丸められるため、端の項目が 1px 欠けないよう実寸で合わせる
+  const rowRect = row.getBoundingClientRect();
+  const activeRect = active.getBoundingClientRect();
+  const left = activeRect.left - rowRect.left + row.scrollLeft;
+  const right = activeRect.right - rowRect.left + row.scrollLeft;
+  if (left < row.scrollLeft) row.scrollLeft = Math.floor(left);
+  else if (right > row.scrollLeft + row.clientWidth) row.scrollLeft = Math.ceil(right - row.clientWidth);
 };
 // 件数が読み込まれると幅が変わるので、項目が変わったときも合わせ直す
 watch([() => props.selectedKey, () => props.items], revealSelected, { flush: 'post' });

@@ -142,6 +142,17 @@ it('時刻の増減は日付をまたがず時と分をそれぞれ循環させ�
   expect(local(state.response_due_date_time)).toEqual([6, 20, 0, 0]);
 });
 
+it('サーバー形式の回答期限を読み込んでも、同じ日時を表す文字列へ書き換えない', async () => {
+  const original = '2026-06-20T12:00:00Z';
+  const state = await mountInput({ response_due_date_time: original });
+  expect(state.response_due_date_time).toBe(original);
+  expect(dueDateInput().element.value).not.toBe('');
+  const offsetOriginal = '2026-06-20T21:00:00+09:00';
+  state.response_due_date_time = offsetOriginal;
+  await flushPromises();
+  expect(state.response_due_date_time).toBe(offsetOriginal);
+});
+
 it('過去の期限を指摘し、外部で期限が更新されると表示へ反映する', async () => {
   const state = await mountInput({ response_due_date_time: new Date(2026, 5, 1, 9, 0).toISOString() });
   expect(wrapper.text()).toContain('過去の日時を設定することはできません');
@@ -175,6 +186,18 @@ it('対象者を選ぶと回答期限が必須になり、bot は候補に出さ
   await dueToggle().setValue(false);
   await flushPromises();
   expect(wrapper.text()).toContain('「期限なし」にすることはできません');
+});
+
+it('対象者候補のアバター取得に失敗してもアカウントアイコンを表示して選べる', async () => {
+  const state = await mountInput();
+  await open(0);
+  await options()[0]!.get('img').trigger('error');
+  expect(options()[0]!.find('img').exists()).toBe(false);
+  const icon = options()[0]!.get('svg.user-icon');
+  expect(icon.classes()).toContain('iconify--mdi');
+  expect(icon.attributes('style')).toContain('font-size: 24px');
+  await choose('alice');
+  expect(state.target.users).toEqual(['alice']);
 });
 
 it('全員グループは対象者にだけ指定でき、管理者には通常のユーザーとグループを指定する', async () => {

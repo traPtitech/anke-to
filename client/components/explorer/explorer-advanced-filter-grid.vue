@@ -203,14 +203,25 @@ const filterId = useId();
   }
 }
 
-/* 一番長い行 (回答状態) も 320px 幅のパネルに収める */
+/* 一番長い行 (回答状態) も狭い画面のパネルに収める */
+@media screen and (max-width: 400px) {
+  :deep(.filter-select .base-togglebutton) {
+    font-size: 13px;
+  }
+
+  :deep(.filter-select .base-togglebutton-content) {
+    padding-inline: 4px;
+  }
+}
+
+/* 320px 幅 (スクロールバーの分だけ本文が狭い環境を含む) でも収める */
 @media screen and (max-width: 360px) {
   :deep(.filter-select .base-togglebutton) {
     font-size: 13px;
   }
 
   :deep(.filter-select .base-togglebutton-content) {
-    padding-inline: 6px;
+    padding-inline: 2px;
   }
 }
 
@@ -220,13 +231,35 @@ const filterId = useId();
   }
 
   .advanced-filter-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 極端に狭い画面では、選択肢を横に並べ切らず折り返して見切れさせない */
+@media screen and (max-width: 300px) {
+  :deep(.filter-select .base-selectbutton) {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  :deep(.filter-select .base-togglebutton) {
+    border-radius: var(--app-radius-md);
+  }
+
+  :deep(.filter-select .base-togglebutton-content) {
+    border-radius: var(--app-radius-md);
   }
 }
 
 @media screen and (max-width: 560px) {
   .advanced-filter-panel {
     padding: 10px;
+  }
+}
+
+@media screen and (max-width: 360px) {
+  .advanced-filter-panel {
+    padding: 8px;
   }
 }
 </style>

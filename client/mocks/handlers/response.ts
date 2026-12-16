@@ -283,6 +283,8 @@ export const responsesData: GatewayResponse[] = [
   ...generateAnonymousResponses(2000, 13),
 ];
 
+let nextResponseId = responsesData.reduce((max, response) => Math.max(max, response.response_id), 0) + 1;
+
 export const responsesSortFunc: Record<string, (a: GatewayResponse, b: GatewayResponse) => number> = {
   submitted_at: (a, b) => new Date(b.submitted_at).getTime() - new Date(a.submitted_at).getTime(),
   modified_at: (a, b) => new Date(b.modified_at).getTime() - new Date(a.modified_at).getTime(),
@@ -366,26 +368,12 @@ export const responseHandlers = [
       return HttpResponse.json({ message: 'Forbidden' }, { status: 403 });
     }
 
-    const mergedQuestionIds = [
-      ...new Set([
-        ...responsesData[responseIndex].body.map((a) => a.question_id),
-        ...(reqBody.body?.map((a) => a.question_id) ?? []),
-      ]),
-    ];
-    const mergedResponseBody = mergedQuestionIds.map((question_id) => {
-      const newAnswer = reqBody.body?.find((a) => a.question_id === question_id);
-      if (newAnswer) return newAnswer;
-
-      const existingAnswer = responsesData[responseIndex].body.find((a) => a.question_id === question_id);
-      if (existingAnswer) return existingAnswer;
-
-      throw new Error(`Question ID ${question_id} not found in existing or new body`);
-    });
-
+    // 実 API は既存の回答をすべて削除してからリクエストの body を登録する。
+    // そのため、リクエストから消えた回答 (未入力にした任意回答など) は保持しない。
     const updatedResponse = {
       ...responsesData[responseIndex],
       ...reqBody,
-      body: mergedResponseBody,
+      body: reqBody.body ?? [],
       modified_at: new Date().toISOString(),
     };
 
@@ -472,7 +460,7 @@ export const responseHandlers = [
     );
 
     const newResponse: GatewayResponse = {
-      response_id: responsesData.length + 1,
+      response_id: nextResponseId++,
       is_anonymous: questionnaire.is_anonymous,
       respondent: myUserId,
       questionnaire_id: Number(id),

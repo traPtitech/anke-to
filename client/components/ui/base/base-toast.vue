@@ -6,12 +6,16 @@ import { modalHost } from './use-modal-host';
 const { messages, remove } = useToast();
 
 const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconExclamationTriangle } as const;
+const hasTopPlacement = computed(() => messages.value.some((message) => message.placement === 'top'));
 </script>
 
 <template>
   <!-- モーダルが開いている間はその外側が操作も読み上げもできなくなるので、一番上のダイアログの中へ出す -->
   <Teleport :to="modalHost">
-    <div class="base-toast" :style="messages.length > 0 ? { zIndex: 1300 } : undefined">
+    <div
+      :class="['base-toast', { 'base-toast-top': hasTopPlacement }]"
+      :style="messages.length > 0 ? { zIndex: 1300 } : undefined"
+    >
       <TransitionGroup name="base-toast-message">
         <div
           v-for="message in messages"
@@ -51,6 +55,12 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   pointer-events: none;
 }
 
+/* 出力ダイアログのコピー結果など、ダイアログ内の下端にある操作ボタンを塞がないよう上端に出す */
+dialog > .base-toast-top {
+  top: calc(anchor(--dialog-header bottom, 0px) + 12px);
+  bottom: auto;
+}
+
 /* 狭い画面では下端にダイアログや回答フォームの操作ボタンが並ぶので、通知は上端に出して塞がない */
 @media (width <= 768px) {
   body > .base-toast {
@@ -76,6 +86,8 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
   border-radius: 6px;
   box-shadow: 0 1px 3px rgb(0 0 0 / 10%);
   backdrop-filter: blur(1.5px);
+  /* Vue の TransitionGroup が enter-active を外しても中断されないよう、表示時に入る動きは要素側で持つ */
+  animation: base-toast-enter 300ms ease-out;
 }
 
 .base-toast-message-icon {
@@ -191,10 +203,6 @@ const severityIcons = { success: iconCheck, error: iconTimesCircle, warn: iconEx
 
 .base-toast-message-warn .base-toast-close-button:hover {
   background: var(--app-yellow-100);
-}
-
-.base-toast-message-enter-active {
-  animation: base-toast-enter 300ms ease-out;
 }
 
 .base-toast-message-leave-active {

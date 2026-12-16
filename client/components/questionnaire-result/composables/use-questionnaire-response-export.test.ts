@@ -73,3 +73,66 @@ it('復帰文字だけの改行でもCSVの回答が別レコードに分かれ�
   });
   expect(createPreviewText({ target: 'responses', format: 'csv' })).toContain('"上\r下"');
 });
+
+it('未回答の任意設問があっても回答率の分母はその設問に回答した人数にする', () => {
+  const questionnaireWithOptionalChoice = sampleQuestionnaire({
+    questions: [
+      { ...base, question_id: 1, question_type: 'SingleChoice', title: '部屋', options: ['和室', '洋室'] },
+      { ...base, question_id: 2, question_type: 'Text', title: '備考' },
+    ],
+  });
+  const partialResponses = [
+    sampleResponse({
+      response_id: 1,
+      is_draft: false,
+      respondent: 'alice',
+      body: [{ question_id: 1, question_type: 'SingleChoice', answer: '和室' }],
+    }),
+    sampleResponse({
+      response_id: 2,
+      is_draft: false,
+      respondent: 'bob',
+      body: [{ question_id: 2, question_type: 'Text', answer: '未回答' }],
+    }),
+  ];
+  const { createPreviewText } = useQuestionnaireResponseExport({
+    questionnaire: questionnaireWithOptionalChoice,
+    responses: partialResponses,
+  });
+
+  expect(createPreviewText({ target: 'summary', format: 'md' })).toContain('| 和室 | 1 | 100.00% | alice |');
+  const { summary } = JSON.parse(createPreviewText({ target: 'summary', format: 'json' }));
+  expect(summary.response_count).toBe(2);
+  expect(summary.questions[0].response_count).toBe(1);
+});
+
+it('Markdown の表でバックスラッシュを含む回答のエスケープが壊れない', () => {
+  const { createPreviewText } = useQuestionnaireResponseExport({
+    questionnaire,
+    responses: [
+      sampleResponse({
+        is_draft: false,
+        body: [{ question_id: 1, question_type: 'Text', answer: 'a\\|b' }],
+      }),
+    ],
+  });
+  const row = String.raw`a\\\|b`;
+  expect(createPreviewText({ target: 'summary', format: 'md' })).toContain(row);
+  expect(createPreviewText({ target: 'responses', format: 'md' })).toContain(row);
+});
+
+it('回答が空でも各形式を出力でき、指定した出力日時をそのまま使う', () => {
+  const { createPreviewText } = useQuestionnaireResponseExport({ questionnaire, responses: [] });
+  const exportedAt = '2026-02-03T04:05:06.000Z';
+
+  expect(createPreviewText({ target: 'summary', format: 'md' })).toContain('| 回答なし | 0 | 0.00% | - |');
+  expect(createPreviewText({ target: 'summary', format: 'csv' })).toContain(
+    'question_id,title,question_type,response_count,metric_key,metric_value',
+  );
+  const summaryJson = JSON.parse(createPreviewText({ target: 'summary', format: 'json' }, exportedAt));
+  expect(summaryJson.exported_at).toBe(exportedAt);
+  expect(summaryJson.summary.response_count).toBe(0);
+
+  expect(createPreviewText({ target: 'responses', format: 'json' }, exportedAt)).toContain(exportedAt);
+  expect(createPreviewText({ target: 'responses', format: 'md' }, exportedAt)).toContain(`- 出力日時: ${exportedAt}`);
+});

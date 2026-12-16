@@ -1,7 +1,11 @@
 import fs from 'node:fs/promises';
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from '../fixtures/test';
-import { createQuestionnaireViaApi, postResponseViaApi, uniqueTag } from '../helpers/api';
+import { createQuestionnaireViaApi, getBaseUrl, postResponseViaApi, uniqueTag } from '../helpers/api';
+
+type Rect = { x: number; y: number; width: number; height: number };
+const overlaps = (a: Rect, b: Rect) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 
 const selectExportOption = async (page: Page, combobox: Locator, optionLabel: string) => {
   await combobox.click();
@@ -233,6 +237,135 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();
     await expect(page.getByRole('button', { name: '出力', exact: true })).toBeFocused();
+  });
+
+  test('export dialog copy notifications stay above the actions on desktop and mobile', async ({
+    asUser,
+    apiForUser,
+  }) => {
+    const aliceApi = await apiForUser('alice');
+    const bobApi = await apiForUser('bob');
+    const created = await createQuestionnaireViaApi(aliceApi, {
+      title: uniqueTag('CUJ04 出力通知'),
+      questions: [{ question_type: 'Text', title: '回答', description: '', is_required: true }],
+    });
+    await postResponseViaApi(bobApi, created.questionnaire_id, [
+      { question_id: created.questions[0]!.question_id, question_type: 'Text', answer: '確認用の回答' },
+    ]);
+
+    const { page, context } = await asUser('alice');
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
+      origin: new URL(getBaseUrl()).origin,
+    });
+
+    const settleAnimations = async (toast: Locator) => {
+      await expect(toast).toBeVisible();
+      await expect
+        .poll(() =>
+          toast.evaluate((element) => {
+            const animationsSettled = element
+              .getAnimations({ subtree: true })
+              .every((animation) => animation.playState !== 'running' && !animation.pending);
+            const transitionClassesCleared = Array.from(element.classList).every(
+              (className) => !className.endsWith('-enter-active') && !className.endsWith('-leave-active'),
+            );
+            return animationsSettled && transitionClassesCleared;
+          }),
+        )
+        .toBe(true);
+    };
+
+    for (const viewport of [
+      { width: 800, height: 720 },
+      { width: 1024, height: 768 },
+      { width: 1280, height: 720 },
+      { width: 375, height: 667 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await page.goto(`/questionnaires/${created.questionnaire_id}/result`);
+      await page.getByRole('button', { name: '出力', exact: true }).click();
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog).toBeVisible();
+      const header = dialog.locator('.base-dialog-header');
+      const actions = dialog.locator('.export-dialog-actions');
+      const copyButton = dialog.getByRole('button', { name: 'コピー' });
+      const downloadButton = dialog.getByRole('button', { name: /ダウンロード/ });
+
+      const expectToastAboveActions = async (toast: Locator) => {
+        await expect(toast).toBeVisible();
+        await settleAnimations(toast);
+        const [toastBox, headerBox, actionsBox] = await Promise.all([
+          toast.boundingBox(),
+          header.boundingBox(),
+          actions.boundingBox(),
+        ]);
+        expect(toastBox).not.toBeNull();
+        expect(headerBox).not.toBeNull();
+        expect(actionsBox).not.toBeNull();
+        expect(toastBox!.y).toBeGreaterThanOrEqual(headerBox!.y + headerBox!.height);
+        expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(actionsBox!.y);
+        expect(overlaps(toastBox!, actionsBox!)).toBe(false);
+        for (const button of [copyButton, downloadButton]) {
+          const buttonBox = await button.boundingBox();
+          expect(buttonBox).not.toBeNull();
+          expect(overlaps(toastBox!, buttonBox!)).toBe(false);
+        }
+        expect(toastBox!.x).toBeGreaterThanOrEqual(0);
+        expect(toastBox!.x + toastBox!.width).toBeLessThanOrEqual(viewport.width);
+        expect(toastBox!.y).toBeGreaterThanOrEqual(0);
+        expect(toastBox!.y + toastBox!.height).toBeLessThanOrEqual(viewport.height);
+      };
+
+      const expectDownloadWorks = async () => {
+        const [download] = await Promise.all([page.waitForEvent('download'), downloadButton.click()]);
+        expect(await download.path()).toBeTruthy();
+      };
+
+      await copyButton.click();
+      const successToast = page.locator('.base-toast-message-success');
+      await expect(successToast).toContainText('コピーしました');
+      await expectToastAboveActions(successToast);
+      await expectDownloadWorks();
+      await successToast.getByRole('button', { name: '閉じる' }).click();
+      await expect(successToast).toHaveCount(0);
+
+      await page.evaluate(() => {
+        Object.defineProperty(navigator.clipboard, 'writeText', {
+          configurable: true,
+          value: () => Promise.reject(new DOMException('Clipboard write denied', 'NotAllowedError')),
+        });
+      });
+      await copyButton.click();
+      const errorToast = page.locator('.base-toast-message-error');
+      await expect(errorToast).toContainText('コピーに失敗しました');
+      await expectToastAboveActions(errorToast);
+      await expectDownloadWorks();
+      await errorToast.getByRole('button', { name: '閉じる' }).click();
+      await expect(errorToast).toHaveCount(0);
+      await page.evaluate(() => {
+        delete (navigator.clipboard as unknown as Record<string, unknown>).writeText;
+      });
+
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+
+      // ダイアログ外の通常通知は元の位置のまま
+      await page.getByRole('button', { name: '回答済みのユーザーへのメンションをコピー' }).click();
+      const normalToast = page.locator('.base-toast-message-success');
+      await expect(normalToast).toContainText('回答者一覧をコピーしました');
+      await settleAnimations(normalToast);
+      const normalBox = (await normalToast.boundingBox())!;
+      const appHeaderBox = (await page.locator('header.header').boundingBox())!;
+      if (viewport.width > 768) {
+        expect(normalBox.y).toBeGreaterThan(viewport.height / 2);
+        expect(normalBox.x + normalBox.width).toBeGreaterThan(viewport.width - 40);
+      } else {
+        expect(normalBox.y).toBeGreaterThanOrEqual(appHeaderBox.y + appHeaderBox.height);
+        expect(normalBox.y).toBeLessThanOrEqual(appHeaderBox.y + appHeaderBox.height + 20);
+      }
+      await normalToast.getByRole('button', { name: '閉じる' }).click();
+      await expect(normalToast).toHaveCount(0);
+    }
   });
 
   test('anonymous questionnaire never leaks respondent IDs across APIs, UI, or exports', async ({

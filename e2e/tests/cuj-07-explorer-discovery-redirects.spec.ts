@@ -208,4 +208,118 @@ test.describe('CUJ-07: Explorer Discovery, Filtering, Tab Counts, Search, Sortin
     await page.goto(`/responses/new/${allRespSurvey.questionnaire_id}`);
     await expect(page).toHaveURL(new RegExp(`/questionnaires/${allRespSurvey.questionnaire_id}/responses/new$`));
   });
+
+  test('320px mobile explorer keeps header, pagination, active tab, long titles and advanced filters inside the viewport', async ({
+    asUser,
+    apiForUser,
+  }) => {
+    const aliceApi = await apiForUser('alice');
+    const prefix = uniqueTag('CUJ07-Mobile');
+    const longTitle = `${prefix}-${'W'.repeat(120)}`;
+    await Promise.all(
+      Array.from({ length: 81 }, (_, index) =>
+        createQuestionnaireViaApi(aliceApi, {
+          title: index === 0 ? longTitle : `${prefix}-${String(index).padStart(2, '0')}`,
+          response_due_date_time: futureIso(48),
+          target: { users: ['bob'], groups: [] },
+          admin: { users: ['alice'], groups: [] },
+        }),
+      ),
+    );
+
+    const { page } = await asUser('bob');
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(`/explorer?search=${encodeURIComponent(prefix)}&sort=title:desc`);
+    await expect(page.locator('.card-list .card')).toHaveCount(20);
+
+    // ヘッダーの新規作成ボタンとアイコンの高さが揃い、モバイル用の高さに収まる
+    const headerMetrics = await page.evaluate(() => {
+      const header = document.querySelector('.header')!.getBoundingClientRect();
+      const create = document.querySelector('.header-create-button')!.getBoundingClientRect();
+      const responses = document.querySelector('.header-action-responses')!.getBoundingClientRect();
+      return {
+        headerHeight: header.height,
+        createHeight: create.height,
+        createTop: create.top,
+        responsesTop: responses.top,
+      };
+    });
+    expect(headerMetrics.createHeight).toBeLessThanOrEqual(32.5);
+    expect(headerMetrics.headerHeight).toBeLessThanOrEqual(50);
+    expect(Math.abs(headerMetrics.createTop - headerMetrics.responsesTop)).toBeLessThanOrEqual(1);
+
+    // 5ページ分のページ送りが1行に収まり、横にはみ出さない
+    const paginator = page.locator('.base-paginator').first();
+    await expect(paginator.locator('.base-paginator-page')).toHaveCount(5);
+    const paginatorMetrics = await paginator.evaluate((element) => {
+      const buttons = [...element.querySelectorAll('button')];
+      return {
+        rows: new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size,
+        height: element.getBoundingClientRect().height,
+        clientWidth: element.clientWidth,
+        scrollWidth: element.scrollWidth,
+      };
+    });
+    expect(paginatorMetrics.rows).toBe(1);
+    expect(paginatorMetrics.height).toBeLessThanOrEqual(56.5);
+    expect(paginatorMetrics.scrollWidth).toBeLessThanOrEqual(paginatorMetrics.clientWidth);
+
+    // 長い連続文字のタイトルは2行の中に折り返し、横へあふれない
+    const title = page.locator('.card-list .card-title').first();
+    await expect(title).toHaveText(longTitle);
+    const titleMetrics = await title.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return {
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+        height: element.getBoundingClientRect().height,
+        lineHeight: Number.parseFloat(style.lineHeight),
+      };
+    });
+    expect(titleMetrics.scrollWidth).toBeLessThanOrEqual(titleMetrics.clientWidth + 1);
+    expect(titleMetrics.height).toBeGreaterThan(titleMetrics.lineHeight * 1.5);
+    expect(titleMetrics.height).toBeLessThanOrEqual(titleMetrics.lineHeight * 2.5);
+
+    // 末尾の選択中タブが横スクロール行の中で見切れずに見える
+    await page.goto(`/explorer?search=${encodeURIComponent(prefix)}&filter=draft&sort=title:desc`);
+    const activeTab = page.locator('.chip-row .chip-button.active');
+    await expect(activeTab).toContainText('下書き');
+    await expect(activeTab).toContainText('(0)');
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const row = document.querySelector('.chip-row')!.getBoundingClientRect();
+          const active = document.querySelector('.chip-button.active')!.getBoundingClientRect();
+          return active.left >= row.left && active.right <= row.right + 0.5;
+        }),
+      )
+      .toBe(true);
+
+    // 高度なフィルターを開いても、選択肢が各行1行・パネル内に収まり横スクロールを起こさない
+    await page.getByRole('button', { name: '高度なフィルタを開く' }).click();
+    await expect(page.locator('.advanced-filter-panel')).toBeVisible();
+    const filterMetrics = await page.evaluate(() => {
+      const panel = document.querySelector('.advanced-filter-panel')!.getBoundingClientRect();
+      const main = document.querySelector('main')!;
+      const blocks = [...document.querySelectorAll('.advanced-filter-block')].map((block) => {
+        const buttons = [...block.querySelectorAll('.base-togglebutton')];
+        return {
+          rows: new Set(buttons.map((button) => Math.round(button.getBoundingClientRect().top))).size,
+          maxRight: Math.max(...buttons.map((button) => button.getBoundingClientRect().right)),
+        };
+      });
+      return {
+        panelRight: panel.right,
+        blocks,
+        docOverflow: document.documentElement.scrollWidth - window.innerWidth,
+        mainOverflow: main.scrollWidth - main.clientWidth,
+      };
+    });
+    expect(filterMetrics.docOverflow).toBeLessThanOrEqual(0);
+    expect(filterMetrics.mainOverflow).toBeLessThanOrEqual(0);
+    for (const block of filterMetrics.blocks) {
+      expect(block.rows).toBe(1);
+      expect(block.maxRight).toBeLessThanOrEqual(filterMetrics.panelRight + 0.5);
+    }
+  });
 });

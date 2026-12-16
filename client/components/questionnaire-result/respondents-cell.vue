@@ -50,6 +50,18 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
   min-width: 0;
 }
 
+.respondents-chip-list :deep(.clickable-user-chip-link),
+.respondents-chip-list :deep(.ui-chip) {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.respondents-chip-list :deep(.user-chip-name) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 // 狭い画面では横スクロールしないとボタンに届かないのでチップの上に置く
 @media screen and (max-width: 640px) {
   .respondents-cell {

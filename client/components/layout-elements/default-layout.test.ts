@@ -58,3 +58,19 @@ it('一覧での検索は他の条件を保って先頭ページに戻し、画�
   await nextTick();
   expect(layout.get<HTMLInputElement>('input[type="search"]').element.value).toBe('履歴');
 });
+
+it('一覧でヘッダー検索を確定したら先頭に戻す', async () => {
+  Object.assign(route, { path: '/explorer', query: { filter: 'due', page: '4' } });
+  const layout = await mountSuspended(DefaultLayout, {
+    attachTo: document.body,
+    slots: { default: () => '本文' },
+    global: { stubs: { Icon: true } },
+  });
+  const scrollTo = vi.spyOn(layout.get('#app-main').element, 'scrollTo').mockImplementation(() => {});
+  replace.mockClear();
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  await layout.get('input[type="search"]').setValue(' 部会 ');
+  await vi.advanceTimersByTimeAsync(300);
+  expect(replace).toHaveBeenCalledExactlyOnceWith({ query: { filter: 'due', search: '部会' } });
+  expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 0, behavior: 'auto' });
+});

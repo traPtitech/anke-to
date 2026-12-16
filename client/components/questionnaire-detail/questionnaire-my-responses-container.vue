@@ -8,6 +8,7 @@ const props = defineProps<{
   responses: GatewayResponse[];
 }>();
 
+const toast = useToast();
 const deleting = ref<number | null>(null);
 const { isDueOver, refresh } = useResponseDeadline(() => props.detail.response_due_date_time);
 
@@ -19,7 +20,7 @@ const handleDelete = async (responseId: number) => {
   try {
     await deleteResponse(responseId, props.detail.questionnaire_id);
   } catch {
-    alert('削除に失敗しました');
+    toast.add({ summary: '回答の削除に失敗しました', severity: 'error', life: 3000 });
   } finally {
     deleting.value = null;
   }

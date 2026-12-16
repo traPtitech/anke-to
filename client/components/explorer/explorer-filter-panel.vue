@@ -44,8 +44,10 @@ const animateAdvancedFilter = (element: Element, opening: boolean, done: () => v
   }
 
   const measuredHeight = element.getBoundingClientRect().height;
-  if (opening) {
-    expandedFilterHeights.set(element, Math.max(expandedFilterHeights.get(element) ?? 0, measuredHeight));
+  // アニメーション中でなければ、今の高さがそのまま自然な高さ (リサイズ後もここで更新する)。
+  // 途中で開き直すときは、縮みかけの実測値ではなく展開時の自然な高さを目指す
+  if (!runningAnimation && !interruptedState) {
+    expandedFilterHeights.set(element, measuredHeight);
   }
   const naturalHeight = expandedFilterHeights.get(element) ?? measuredHeight;
   const fromHeight = interruptedState?.height ?? (opening ? 0 : naturalHeight);

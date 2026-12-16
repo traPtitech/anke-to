@@ -49,6 +49,18 @@ const isResponseDueDateTimeInvalidForDate = computed(() => {
 
 const getDefaultDueDate = () => addDays(today, 7);
 
+// 同じ日時を表す文字列 (タイムゾーン表記や小数秒の有無だけが違うもの) へ書き換えない。
+// 編集画面を開いただけで保存前の状態と文字列が変わり、未保存扱いになるのを防ぐ。
+const setResponseDueDateTime = (date: Date | undefined) => {
+  if (date === undefined) {
+    state.value.response_due_date_time = undefined;
+    return;
+  }
+  const current = state.value.response_due_date_time;
+  if (current !== undefined && new Date(current).getTime() === date.getTime()) return;
+  state.value.response_due_date_time = date.toISOString();
+};
+
 const useCustomDueTime = ref(state.value.response_due_date_time !== undefined);
 const responseDueDateTimeInput = ref<Date>(
   state.value.response_due_date_time === undefined ? getDefaultDueDate() : new Date(state.value.response_due_date_time),
@@ -70,7 +82,7 @@ const handleSelectDueDatePreset = (preset: DueDatePresetItem) => {
   useCustomDueTime.value = true;
   const presetDate = addDays(today, preset.days);
   responseDueDateTimeInput.value = presetDate;
-  state.value.response_due_date_time = presetDate.toISOString();
+  setResponseDueDateTime(presetDate);
 };
 
 const handleSelectDueDatePresetByValue = (value: string) => {
@@ -96,21 +108,13 @@ watch(
   },
 );
 
-watch(
-  useCustomDueTime,
-  (value) => {
-    if (value) {
-      state.value.response_due_date_time = responseDueDateTimeInput.value.toISOString();
-    } else {
-      state.value.response_due_date_time = undefined;
-    }
-  },
-  { immediate: true },
-);
+watch(useCustomDueTime, (value) => {
+  setResponseDueDateTime(value ? responseDueDateTimeInput.value : undefined);
+});
 
 watch(responseDueDateTimeInput, (value) => {
   if (!useCustomDueTime.value) return;
-  state.value.response_due_date_time = value.toISOString();
+  setResponseDueDateTime(value);
 });
 
 watch(hasTargets, (value) => {

@@ -58,7 +58,13 @@ const dueDateString = computed(() => {
     </div>
 
     <fieldset class="question-elements" :disabled="disabled" :inert="disabled">
-      <QuestionElement v-for="(_, i) in state.body" :key="i" v-model="state.body[i]" :mode="'edit'" />
+      <QuestionElement
+        v-for="(_, i) in state.body"
+        :key="i"
+        v-model="state.body[i]"
+        :mode="'edit'"
+        :notice="state.notices[i]"
+      />
     </fieldset>
 
     <div class="form-action-buttons-container">
@@ -137,9 +143,11 @@ const dueDateString = computed(() => {
   color: var(--app-text);
   margin: 0;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .response-form-description {
+  min-width: 0;
   font-size: 14px;
   color: var(--app-text-muted);
 }
@@ -192,6 +200,7 @@ const dueDateString = computed(() => {
 @media screen and (max-width: 700px) {
   .response-form-title-row {
     flex-direction: column;
+    align-items: stretch;
     padding: 20px;
   }
 

@@ -6,6 +6,8 @@ export type ToastMessageOptions = {
   detail?: string;
   /** 表示し続けるミリ秒。省略すると閉じるボタンを押すまで残る */
   life?: number;
+  /** 'top' にするとダイアログの上端 (見出しの下) に出す。省略時は通常の位置 */
+  placement?: 'default' | 'top';
 };
 
 export type ToastMessage = ToastMessageOptions & { id: number };

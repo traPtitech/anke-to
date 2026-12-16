@@ -51,12 +51,15 @@ const optionIds = question.value.options.map(() => useId());
   display: flex;
   flex-direction: row;
   align-items: center;
+  min-width: 0;
 }
 
 .question-element-single-choice-label {
   display: flex;
   align-items: center;
+  min-width: 0;
   min-height: 24px;
   padding-left: 8px;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -1,3 +1,10 @@
+<script lang="ts">
+import { preloadMarkdownIt } from './composables';
+
+// このコンポーネントを含むページの読み込み時に、本文が届くのと並行して本体を読み込む
+preloadMarkdownIt();
+</script>
+
 <script lang="ts" setup>
 import { useMarkdownRenderer } from './composables';
 
@@ -8,6 +15,14 @@ const props = defineProps<{
 const { initialize, isReadyFor, renderToHtml } = useMarkdownRenderer();
 
 const ready = computed(() => isReadyFor(props.content));
+// 描画前の代替表示も、Markdown の段落 (<p>) と同じ余白・行の折り返しにする。
+// 読み込みが本文の到着に間に合わなくても、描画後に質問欄がずれないようにする。
+const plainTextParagraphs = computed(() =>
+  props.content
+    .split(/\r?\n[ \t]*\r?\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter((paragraph) => paragraph !== ''),
+);
 const loadError = shallowRef<Error>();
 const load = async () => {
   loadError.value = undefined;
@@ -53,7 +68,9 @@ onBeforeUnmount(() => {
       <button type="button" class="markdown-retry" @click="void load()">再試行</button>
       <pre>{{ props.content }}</pre>
     </div>
-    <div v-else class="markdown-plain-text">{{ props.content }}</div>
+    <div v-else class="markdown-plain-text">
+      <p v-for="(paragraph, index) in plainTextParagraphs" :key="index">{{ paragraph }}</p>
+    </div>
   </div>
 </template>
 
@@ -157,7 +174,6 @@ onBeforeUnmount(() => {
 .markdown-plain-text {
   line-height: 1.6;
   overflow-wrap: anywhere;
-  white-space: pre-wrap;
 }
 
 .markdown-fallback p {

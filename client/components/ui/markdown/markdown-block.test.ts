@@ -3,6 +3,13 @@
 import { mount } from '@vue/test-utils';
 import { ref } from 'vue';
 import { describe, expect, it, vi } from 'vitest';
+
+const { preloadMarkdownIt } = vi.hoisted(() => ({ preloadMarkdownIt: vi.fn() }));
+vi.mock('./composables', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./composables')>();
+  return { ...actual, preloadMarkdownIt };
+});
+
 import MarkdownBlock from './markdown-block.vue';
 
 const createRenderer = (options?: { initialized?: boolean; error?: Error }) => {
@@ -28,6 +35,10 @@ const mountMarkdownBlock = (renderer: ReturnType<typeof createRenderer>) =>
   });
 
 describe('MarkdownBlock', () => {
+  it('starts loading the renderer before the content arrives', () => {
+    expect(preloadMarkdownIt).toHaveBeenCalledOnce();
+  });
+
   it('renders Markdown after initialization', async () => {
     const renderer = createRenderer({ initialized: true });
     const wrapper = mountMarkdownBlock(renderer);
@@ -41,6 +52,19 @@ describe('MarkdownBlock', () => {
     const wrapper = mountMarkdownBlock(renderer);
 
     expect(wrapper.get('.markdown-plain-text').text()).toBe('original markdown');
+  });
+
+  it('keeps paragraph structure in the fallback to avoid shifting content when rendered', () => {
+    const renderer = createRenderer();
+    const wrapper = mount(MarkdownBlock, {
+      props: { content: 'first paragraph\n\nsecond paragraph' },
+      global: { provide: { markdownRenderer: renderer } },
+    });
+
+    expect(wrapper.findAll('.markdown-plain-text p').map((p) => p.text())).toEqual([
+      'first paragraph',
+      'second paragraph',
+    ]);
   });
 
   it('shows the original content and allows retrying after initialization fails', async () => {

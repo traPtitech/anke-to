@@ -25,6 +25,7 @@ const { createPreviewText, downloadExportText } = useQuestionnaireResponseExport
 const isExportDialogVisible = ref(false);
 const exportTarget = ref<ExportTarget>('summary');
 const exportFormat = ref<ExportFormat>('md');
+const previewExportedAt = ref(new Date().toISOString());
 
 const exportTargetOptions: { value: ExportTarget; label: string }[] = [
   { value: 'summary', label: '集計結果' },
@@ -37,11 +38,19 @@ const exportFormatOptions: { value: ExportFormat; label: string }[] = [
   { value: 'json', label: 'JSON (.json)' },
 ];
 
+const openExportDialog = () => {
+  previewExportedAt.value = new Date().toISOString();
+  isExportDialogVisible.value = true;
+};
+
 const exportPreviewText = computed(() =>
-  createPreviewText({
-    target: exportTarget.value,
-    format: exportFormat.value,
-  }),
+  createPreviewText(
+    {
+      target: exportTarget.value,
+      format: exportFormat.value,
+    },
+    previewExportedAt.value,
+  ),
 );
 
 const handleCopyExportText = async () => {
@@ -52,6 +61,7 @@ const handleCopyExportText = async () => {
       summary: 'コピーしました',
       detail: '出力テキストをクリップボードへコピーしました。',
       life: 3000,
+      placement: 'top',
     });
   } catch {
     toast.add({
@@ -59,15 +69,19 @@ const handleCopyExportText = async () => {
       summary: 'コピーに失敗しました',
       detail: 'ブラウザの権限設定を確認してください。',
       life: 4000,
+      placement: 'top',
     });
   }
 };
 
 const handleDownloadExportText = () => {
-  downloadExportText({
-    target: exportTarget.value,
-    format: exportFormat.value,
-  });
+  downloadExportText(
+    {
+      target: exportTarget.value,
+      format: exportFormat.value,
+    },
+    exportPreviewText.value,
+  );
 };
 
 const exportTargetLabelId = useId();
@@ -76,7 +90,7 @@ const exportFormatLabelId = useId();
 
 <template>
   <div class="questionnaire-result-export-dialog">
-    <BaseButton class="result-export-trigger" severity="secondary" outlined @click="isExportDialogVisible = true">
+    <BaseButton class="result-export-trigger" severity="secondary" outlined @click="openExportDialog">
       <Icon name="mdi:file-export-outline" size="18px" />
       <span>出力</span>
     </BaseButton>

@@ -2,7 +2,7 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, expect, it, vi } from 'vitest';
 import { defineComponent, shallowRef } from 'vue';
-import { provideMarkdownRenderer } from './composables';
+import { preloadMarkdownIt, provideMarkdownRenderer } from './composables';
 
 const resource = (value: unknown) => {
   const data = shallowRef<unknown>();
@@ -45,6 +45,14 @@ function mountRenderer() {
   );
   return { renderer, wrapper };
 }
+
+it('本文が届く前に preload すると initialize を待たずに描画できる', async () => {
+  preloadMarkdownIt();
+  const { renderer, wrapper } = mountRenderer();
+  await vi.waitFor(() => expect(renderer.isReadyFor('**本文**')).toBe(true));
+  expect(renderer.renderToHtml('**本文**')).toContain('<strong>本文</strong>');
+  wrapper.unmount();
+});
 
 it('複数の本文で初期化を共有し、取得したスタンプを描画する', async () => {
   const { renderer, wrapper } = mountRenderer();

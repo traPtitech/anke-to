@@ -61,17 +61,21 @@ const name = `scale-input-${useId()}`;
   flex-direction: row;
   align-items: center;
   gap: 12px;
+  min-width: 0;
 }
 
 .scale-edge-label {
+  min-width: 0;
+  max-width: 100%;
   font-size: 13px;
   color: var(--app-text-muted);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .rating-wrapper {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
   align-items: center;
 }
 
@@ -94,6 +98,7 @@ const name = `scale-input-${useId()}`;
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
 }
 
 .scale-answer-star {

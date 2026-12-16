@@ -65,7 +65,12 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
     </div>
 
     <div v-if="props.showEditAction" class="response-detail-footer">
-      <ButtonLink v-if="!isDueOver" variant="primary" :to="`/responses/${response.response_id}/edit`">
+      <ButtonLink
+        v-if="!isDueOver"
+        variant="primary"
+        class="response-edit-button"
+        :to="`/responses/${response.response_id}/edit`"
+      >
         <Icon name="mdi:pencil" size="18px" />
         <span>{{ isDraft ? '回答を続ける' : '編集する' }}</span>
       </ButtonLink>
@@ -103,6 +108,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 
 .response-detail-title-area {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
@@ -140,6 +146,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
   color: var(--app-text);
   margin: 0;
   line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .response-detail-respondent-row {
@@ -183,6 +190,7 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 @media screen and (max-width: 600px) {
   .response-detail-title-row {
     flex-direction: column;
+    align-items: stretch;
     padding: 20px;
   }
 

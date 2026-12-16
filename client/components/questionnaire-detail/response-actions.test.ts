@@ -9,11 +9,11 @@ import MyResponses from './questionnaire-my-responses-container.vue';
 import NewResponsePage from '~/pages/questionnaires/[questionnaireId]/responses/new.vue';
 import type { GatewayResponse } from '~/models/response';
 
-const { remove, remind } = vi.hoisted(() => ({ remove: vi.fn(), remind: vi.fn() }));
+const { remove, remind, toast } = vi.hoisted(() => ({ remove: vi.fn(), remind: vi.fn(), toast: vi.fn() }));
 const detail = ref(sampleQuestionnaire());
 const responses = ref<GatewayResponse[]>([]);
 mockNuxtImport('useRouteQuestionnaireId', () => () => 10);
-vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: vi.fn() }) }));
+vi.mock('~/composables/use-toast', () => ({ useToast: () => ({ add: toast }) }));
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({
   useGetQuestionnaire: () => ({ data: detail, error: ref() }),
   useGetQuestionnaireResponses: () => ({ data: responses, error: ref() }),
@@ -101,6 +101,27 @@ it('削除確認が終わるまでに締切を過ぎたら削除リクエスト�
   });
   await list.get('button[aria-label="削除する"]').trigger('click');
   expect(remove).not.toHaveBeenCalled();
+  list.unmount();
+});
+
+it('削除に失敗したら画面に留まり、トーストで失敗を知らせる', async () => {
+  vi.stubGlobal(
+    'confirm',
+    vi.fn(() => true),
+  );
+  remove.mockRejectedValue(new Error('500'));
+  const list = await mountSuspended(MyResponses, {
+    props: { detail: detail.value, responses: responses.value },
+    global,
+  });
+  await list.get('button[aria-label="削除する"]').trigger('click');
+  await flushPromises();
+  expect(toast).toHaveBeenCalledWith({
+    summary: '回答の削除に失敗しました',
+    severity: 'error',
+    life: 3000,
+  });
+  expect(list.findAll('.response-item')).toHaveLength(3);
   list.unmount();
 });
 

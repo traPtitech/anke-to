@@ -16,21 +16,33 @@ const props = withDefaults(
     prefixAt: true,
   },
 );
+
+const avatarFailed = ref(false);
+watch(
+  () => props.username,
+  () => {
+    avatarFailed.value = false;
+  },
+);
 </script>
 
 <template>
   <Chip :highlighted="props.highlighted">
-    <img
-      v-if="props.showAvatar"
-      class="user-chip-avatar"
-      :src="getUserAvatarUrl(props.username)"
-      width="18"
-      height="18"
-      loading="lazy"
-      decoding="async"
-      alt=""
-      aria-hidden="true"
-    />
+    <template v-if="props.showAvatar">
+      <img
+        v-if="!avatarFailed"
+        class="user-chip-avatar"
+        :src="getUserAvatarUrl(props.username)"
+        width="18"
+        height="18"
+        loading="lazy"
+        decoding="async"
+        alt=""
+        aria-hidden="true"
+        @error="avatarFailed = true"
+      />
+      <Icon v-else name="mdi:account" size="18px" class="user-chip-avatar" aria-hidden="true" />
+    </template>
     <span class="user-chip-name">
       {{ props.prefixAt ? '@' + props.username : props.username }}
     </span>

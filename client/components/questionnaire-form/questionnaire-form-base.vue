@@ -39,7 +39,7 @@ const handleRemoveQuestion = async (index: number) => {
 
 <template>
   <form ref="form" class="questionnaire-form-container" @submit.prevent>
-    <fieldset :disabled="props.disabled" class="questionnaire-form-fieldset">
+    <fieldset :disabled="props.disabled" :inert="props.disabled" class="questionnaire-form-fieldset">
       <QuestionnaireMetadataInput v-model="state" :disable-anonymous-option="props.disableAnonymousOption" />
       <Container
         class="questions-container"
@@ -51,8 +51,12 @@ const handleRemoveQuestion = async (index: number) => {
           <div class="question-card">
             <div class="question-card-number">{{ i + 1 }} 問目</div>
             <div class="question-card-required-switch">
-              <label>必須</label>
-              <BaseToggleSwitch v-model="question.is_required" :aria-label="`${i + 1} 問目を必須にする`" />
+              <label :for="`question-required-${question.question_id}`">必須</label>
+              <BaseToggleSwitch
+                v-model="question.is_required"
+                :input-id="`question-required-${question.question_id}`"
+                :aria-label="`${i + 1} 問目を必須にする`"
+              />
             </div>
             <div class="question-card-body">
               <div class="question-side-buttons">
@@ -163,6 +167,12 @@ const handleRemoveQuestion = async (index: number) => {
   display: flex;
   gap: 8px;
   padding-top: 32px;
+}
+
+/* 送信中は fieldset の disabled が効いている間、ドラッグハンドルへの操作を止める */
+.questionnaire-form-fieldset:disabled :deep(.drag-handle) {
+  pointer-events: none;
+  cursor: default;
 }
 
 @media screen and (max-width: variables.$breakpoint-sm) {

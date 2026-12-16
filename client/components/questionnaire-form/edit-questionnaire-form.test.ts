@@ -2,7 +2,8 @@
 
 import { mockNuxtImport, mountSuspended } from '@nuxt/test-utils/runtime';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { defineComponent, h, nextTick } from 'vue';
+import { isNavigationFailure, NavigationFailureType, RouterView } from 'vue-router';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import EditQuestionnaireForm from './edit-questionnaire-form.vue';
 
@@ -117,6 +118,23 @@ describe('EditQuestionnaireForm 保存中のロックと再取得分岐', () => 
     expect(mockAddToast).toHaveBeenCalledWith(expect.objectContaining({ severity: 'warn' }));
     expect(wrapper.findAll('.question-container')).toHaveLength(1);
   });
+
+  it('サーバー形式の回答期限を開いただけでは未保存として扱わない', async () => {
+    const wrapper = await mountSuspended(EditQuestionnaireForm, {
+      props: {
+        questionnaire: {
+          ...baseQuestionnaire(),
+          response_due_date_time: '2099-01-01T00:00:00Z',
+        },
+      },
+      global: { stubs: { Icon: true, UserSpecifierInput: true } },
+    });
+    await flushAsync();
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    wrapper.unmount();
+  });
 });
 
 describe('EditQuestionnaireForm の送信と失敗時の扱い', () => {
@@ -177,6 +195,40 @@ describe('EditQuestionnaireForm の送信と失敗時の扱い', () => {
     );
     expect(wrapper.text()).toContain('下書きに戻す');
     wrapper.unmount();
+  });
+
+  it('未保存の変更がある状態で確認をキャンセルすると遷移を中断して画面に留まる', async () => {
+    const confirmSpy = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmSpy);
+    const router = useRouter();
+    const originalPath = router.currentRoute.value.fullPath;
+    const routePath = '/__edit-questionnaire-form-leave-test';
+    const removeRoute = router.addRoute({
+      path: routePath,
+      component: defineComponent({
+        setup: () => () => h(EditQuestionnaireForm, { questionnaire: baseQuestionnaire() }),
+      }),
+    });
+    const wrapper = await mountSuspended(defineComponent({ setup: () => () => h(RouterView) }), {
+      global: { stubs: { Icon: true, QuestionnaireMetadataInput: true } },
+    });
+    try {
+      await router.push(routePath);
+      await flushAsync();
+      const title = wrapper.get<HTMLInputElement>('input[placeholder="質問 (必須)"]');
+      await title.setValue('変更した設問');
+      const currentPath = router.currentRoute.value.fullPath;
+      const result = await router.push('/questionnaires/1');
+      expect(confirmSpy).toHaveBeenCalledWith('保存していない変更は破棄されます。ページを離れますか？');
+      expect(isNavigationFailure(result, NavigationFailureType.aborted)).toBe(true);
+      expect(router.currentRoute.value.fullPath).toBe(currentPath);
+    } finally {
+      wrapper.unmount();
+      removeRoute();
+      await router.replace(originalPath);
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('タイトルが空ならアンケートを保存も送信もしない', async () => {

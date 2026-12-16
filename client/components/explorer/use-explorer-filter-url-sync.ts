@@ -27,7 +27,7 @@ export const useExplorerFilterUrlSync = () => {
         [explorerQueryKeys.page]: undefined,
         [explorerQueryKeys.filter]: serializeFilterSet(normalizeFilterSet(nextSet)),
       },
-      options,
+      { ...options, scrollToTop: true },
     );
   };
 
@@ -41,10 +41,13 @@ export const useExplorerFilterUrlSync = () => {
   const setSearchQuery = async (value: string) => {
     const normalized = value.trim();
 
-    await setQueryParams({
-      [explorerQueryKeys.search]: normalized || undefined,
-      [explorerQueryKeys.page]: undefined,
-    });
+    await setQueryParams(
+      {
+        [explorerQueryKeys.search]: normalized || undefined,
+        [explorerQueryKeys.page]: undefined,
+      },
+      { scrollToTop: true },
+    );
   };
 
   const setTab = async (tab: TabKey) => {

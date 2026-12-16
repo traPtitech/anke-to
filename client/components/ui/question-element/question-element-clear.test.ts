@@ -127,6 +127,28 @@ describe('選択の解除', () => {
     expect(wrapper.get(clearButton).classes()).not.toContain(hiddenClass);
   });
 
+  it.each([
+    ['単一選択', singleChoice],
+    ['評価', scale],
+  ])('任意の%sは解除後も同じ設問の先頭の選択肢へフォーカスを戻す', async (_, create) => {
+    const question = create();
+    const wrapper = await mountSuspended(QuestionElement, {
+      props: { modelValue: question, mode: 'edit' },
+      attachTo: document.body,
+      global: { stubs: { Icon: true, MarkdownBlock: true } },
+    });
+    const button = wrapper.get<HTMLButtonElement>(clearButton);
+    button.element.focus();
+    expect(document.activeElement).toBe(button.element);
+
+    await button.trigger('click');
+    await nextTick();
+
+    expect(question.answer).toBeUndefined();
+    expect(document.activeElement).toBe(wrapper.findAll<HTMLInputElement>('input[type="radio"]')[0]!.element);
+    wrapper.unmount();
+  });
+
   it('min_value と max_value が同一でも 1 つの星として選択・解除できる', async () => {
     const question = scale({ min_value: 3, max_value: 3, answer: undefined });
     const wrapper = await mountQuestion(question);
