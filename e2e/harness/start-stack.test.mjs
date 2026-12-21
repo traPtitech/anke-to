@@ -28,6 +28,7 @@ const CI_ENV = {
 
 test('通常の E2E は CI 向けの E2E_ 環境変数を使う', () => {
   assert.deepEqual(resolveStackOptions(CI_ENV, { dev: false }), {
+    backendEnv: 'test',
     skipBuild: true,
     skipClientBuild: true,
     useExternalDb: true,
@@ -38,6 +39,7 @@ test('通常の E2E は CI 向けの E2E_ 環境変数を使う', () => {
 
 test('dev は E2E_ 環境変数を無視して新規ビルドと使い捨て DB を使う', () => {
   assert.deepEqual(resolveStackOptions(CI_ENV, { dev: true }), {
+    backendEnv: 'dev',
     skipBuild: false,
     skipClientBuild: false,
     useExternalDb: false,

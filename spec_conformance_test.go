@@ -277,7 +277,7 @@ func newTestServer(t *testing.T) (*echo.Echo, *specRecordingWebhook) {
 	api := handler.NewHandler(query, command, controller.NewRemindStatus(qRepo, targetRepo, reminderTargetRepo), respCtrl, remCtrl, mw, traqClient)
 
 	e := echo.New()
-	configureBaseMiddlewares(e)
+	configureBaseMiddlewares(e, "test")
 	e.Use(mw.SetUserIDMiddleware)
 	e.Use(newMiddlewareSwitcher(mw).ApplyMiddlewares)
 	openapi.RegisterHandlersWithBaseURL(e, api, "/api")

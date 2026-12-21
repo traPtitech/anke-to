@@ -55,7 +55,7 @@ func tracedServer(t *testing.T, logs *bytes.Buffer) (http.Handler, *tracetest.Sp
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
 	e := echo.New()
-	e.Use(newRequestLogger(newLogger("production", logs)))
+	e.Use(newRequestLogger(newLogger("production", logs), "production"))
 	e.Use(traceRouteMiddleware())
 	e.GET("/api/questionnaires/:questionnaireID", func(c *echo.Context) error {
 		switch c.Param("questionnaireID") {
@@ -163,6 +163,35 @@ func TestRequestLogCarriesTraceID(t *testing.T) {
 	assert.Equal(t, float64(http.StatusInternalServerError), entry["status"])
 	assert.Equal(t, "ERROR", entry["level"])
 	assert.Equal(t, "database is down", entry["error"])
+	assert.Contains(t, entry, "latency_ms")
+	assert.Contains(t, entry, "remote_ip")
+	assert.Contains(t, entry, "user_agent")
+}
+
+func TestRequestLogInTestEnvironment(t *testing.T) {
+	t.Parallel()
+	var logs bytes.Buffer
+	e := echo.New()
+	e.Use(newRequestLogger(newLogger("test", &logs), "test"))
+	e.GET("/items/:id", func(c *echo.Context) error {
+		if c.Param("id") == "broken" {
+			return errors.New("database is down")
+		}
+		return c.NoContent(http.StatusOK)
+	})
+	headers := http.Header{"User-Agent": {"test-browser"}}
+	for _, tc := range []struct {
+		id     string
+		status int
+		want   string
+	}{
+		{"42", http.StatusOK, `level=INFO msg=request method=GET uri="/items/42?page=2" status=200`},
+		{"broken", http.StatusInternalServerError, `level=ERROR msg=request method=GET uri="/items/broken?page=2" status=500 error="database is down"`},
+	} {
+		logs.Reset()
+		require.Equal(t, tc.status, serve(e, "http://example.test/items/"+tc.id+"?page=2", headers))
+		assert.True(t, strings.HasSuffix(strings.TrimSpace(logs.String()), tc.want), logs.String())
+	}
 }
 
 func TestLoggerFormat(t *testing.T) {

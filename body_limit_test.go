@@ -46,7 +46,7 @@ func TestRequestBodyLimitWithOpenAPIValidator(t *testing.T) {
 
 	newTestEcho := func() *echo.Echo {
 		e := echo.New()
-		configureBaseMiddlewares(e)
+		configureBaseMiddlewares(e, "test")
 		e.POST("/api/questionnaires", func(c *echo.Context) error {
 			body, err := io.ReadAll(c.Request().Body)
 			if err != nil {

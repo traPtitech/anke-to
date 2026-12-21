@@ -34,8 +34,8 @@ const responseGzipLevel = gzip.BestSpeed
 // これより小さいレスポンスは圧縮しても通信量がほとんど減らないので、そのまま返す
 const responseGzipMinLength = 1024
 
-func configureBaseMiddlewares(e *echo.Echo) {
-	e.Use(newRequestLogger(slog.Default()))
+func configureBaseMiddlewares(e *echo.Echo, env string) {
+	e.Use(newRequestLogger(slog.Default(), env))
 	// Recover より外側に置き、panic も 500 としてスパンに記録する
 	e.Use(traceRouteMiddleware())
 	e.Use(middleware.Recover())
@@ -199,7 +199,7 @@ func run(ctx context.Context, cfg config) (err error) {
 	}
 
 	api := InjectAPIServer()
-	configureBaseMiddlewares(e)
+	configureBaseMiddlewares(e, cfg.env)
 	e.Use(api.Middleware.SetUserIDMiddleware)
 	e.Use(newMiddlewareSwitcher(api.Middleware).ApplyMiddlewares)
 	openapi.RegisterHandlersWithBaseURL(e, api, "/api")
