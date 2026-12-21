@@ -2,10 +2,23 @@
 // DB・Echo・OpenAPI には依存しない。
 package usecase
 
+// QuestionnaireSort のゼロ値はアンケートIDの降順。
+type QuestionnaireSort uint8
+
+const (
+	QuestionnaireSortDefault QuestionnaireSort = iota
+	QuestionnaireCreatedAtAsc
+	QuestionnaireCreatedAtDesc
+	QuestionnaireModifiedAtAsc
+	QuestionnaireModifiedAtDesc
+	QuestionnaireTitleAsc
+	QuestionnaireTitleDesc
+)
+
 // QuestionnaireSearch アンケート一覧の検索条件
 type QuestionnaireSearch struct {
 	UserID                string
-	Sort                  string
+	Sort                  QuestionnaireSort
 	Search                string
 	PageNum               int
 	OnlyTargetingMe       bool
@@ -39,11 +52,26 @@ func NormalizePage(page int) int {
 	return page
 }
 
+// ResponseSort のゼロ値は回答IDの昇順。
+type ResponseSort uint8
+
+const (
+	ResponseSortDefault ResponseSort = iota
+	ResponseSubmittedAtAsc
+	ResponseSubmittedAtDesc
+	ResponseModifiedAtAsc
+	ResponseModifiedAtDesc
+	ResponseTraQIDAsc
+	ResponseTraQIDDesc
+)
+
 // ResponseFilter アンケートの回答一覧の絞り込み
 type ResponseFilter struct {
-	Sort           string
+	Sort           ResponseSort
 	OnlyMyResponse bool
 	IsDraft        *bool
+	// 内部で回答内容を使って並べ替える場合の設問番号。1始まりで、負なら降順、0なら並べ替えない。
+	SortByAnswer int
 }
 
 // NormalizeResponseFilter 下書きは自分のものに限り、どちらの指定もなければ提出済みだけにする

@@ -17,6 +17,20 @@ import (
 	"go.uber.org/mock/gomock"
 )
 
+func TestPublicResponseSortKeys(t *testing.T) {
+	t.Parallel()
+	e := echo.New()
+	configureBaseMiddlewares(e, "test")
+	e.GET("/api/questionnaires/:questionnaireID/responses", func(c *echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+	const path = "/api/questionnaires/1/responses?sort="
+	assert.Equal(t, http.StatusOK, serve(e, path+"-submitted_at", nil))
+	// 設問番号による並べ替えは内部処理に限る。
+	assert.Equal(t, http.StatusBadRequest, serve(e, path+"1", nil))
+	assert.Equal(t, http.StatusBadRequest, serve(e, path+"-1", nil))
+}
+
 func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 	t.Parallel()
 
