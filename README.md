@@ -42,7 +42,7 @@ Dependabot の PR は CI と E2E がすべて通り、更新がすべて minor �
 
 手動リリースでも `v*.*.*` タグの直接 push でも、両イメージに Git と同じタグを付けます。たとえば `v3.6.2` なら `ghcr.io/traptitech/anke-to:v3.6.2` と `ghcr.io/traptitech/anke-to-ui:v3.6.2` を公開します。`main` の更新時は変更のあった側の `main` と `latest` を更新します。
 
-**安定版タグを直接 push した場合も本番に反映されます。** Release の成功後に [Deploy](.github/workflows/deploy.yml) が `main` 上で動き、[manifest](https://github.com/traPtitech/manifest) に環境ごとの更新 PR を作ります。検証と自動承認を通過した PR がマージされると Argo CD が反映します。
+**安定版タグを直接 push した場合も本番に反映されます。** Release の成功後に [Deploy](.github/workflows/deploy.yml) が `main` 上で動き、[manifest](https://github.com/traPtitech/manifest) の再利用 workflow を呼びます。専用の GitHub App が検証したイメージの差分を manifest の `main` に直接コミットし、Argo CD が反映します。
 
 - 開発環境では `main` の最新イメージの digest を反映します。
 - 本番では `v3.6.1` より新しい最新の安定版について、両イメージを同じタグに更新します。プレリリースは公開のみです。
