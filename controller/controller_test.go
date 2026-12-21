@@ -148,8 +148,6 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 
-	setupSampleQuestionnaire()
-
 	code := m.Run()
 	os.Exit(code)
 }

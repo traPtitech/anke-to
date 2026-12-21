@@ -1,15 +1,11 @@
-// todo: set up the mock server for user group and add testCases for user group
-
 package controller
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
@@ -36,25 +32,6 @@ const (
 	userFive  = "userFive"
 )
 
-var (
-	// groupOne   = uuid.MustParse("3d123d8d-509b-4221-bc1d-82e94deac563") // userOne, userTwo
-	// groupTwo   = uuid.MustParse("c9e3766a-a307-4100-9df1-24943de026c2") // userThree, userFour
-	// groupThree = uuid.MustParse("313e4211-715c-4ae6-a247-79a204c50382")
-	// groupFour  = uuid.MustParse("8564a706-f9d4-46f5-852c-3d44a474902a")
-	// groupFive  = uuid.MustParse("db7f3c13-eb4f-4890-9773-286dde024d4c")
-
-	sampleAdmin                          = openapi.UsersAndGroups{}
-	sampleTarget                         = openapi.UsersAndGroups{}
-	sampleQuestionSettingsText           = openapi.NewQuestion{}
-	sampleQuestionSettingsTextLong       = openapi.NewQuestion{}
-	sampleQuestionSettingsNumber         = openapi.NewQuestion{}
-	sampleQuestionSettingsSingleChoice   = openapi.NewQuestion{}
-	sampleQuestionSettingsMultipleChoice = openapi.NewQuestion{}
-	sampleQeustionsettingsScale          = openapi.NewQuestion{}
-	sampleQuestionnaire                  = openapi.PostQuestionnaireJSONRequestBody{}
-	sampleQuestionnaireOnce              sync.Once
-)
-
 type recordingWebhook struct {
 	messages []string
 }
@@ -70,159 +47,49 @@ func newTestQuestionnaireWithWebhook(webhook traq.IWebhook) *questionnaireAPI {
 	return newQuestionnaireAPI(repos)
 }
 
-func setupSampleQuestionnaire() {
-	sampleQuestionnaireOnce.Do(func() {
-		sampleQuestionSettingsText = openapi.NewQuestion{
-			Title:      "質問（テキスト）",
-			IsRequired: true,
-		}
-		sampleQuestionSettingsTextMaxLength := 100
-		err := sampleQuestionSettingsText.FromQuestionSettingsText(openapi.QuestionSettingsText{
-			MaxLength:    &sampleQuestionSettingsTextMaxLength,
-			QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQuestionSettingsText: %v", err))
-		}
-		sampleQuestionSettingsTextLong = openapi.NewQuestion{
-			Title:      "質問（ロングテキスト）",
-			IsRequired: true,
-		}
-		sampleQuestionSettingsTextLongMaxLength := 500
-		err = sampleQuestionSettingsTextLong.FromQuestionSettingsTextLong(openapi.QuestionSettingsTextLong{
-			MaxLength:    &sampleQuestionSettingsTextLongMaxLength,
-			QuestionType: openapi.QuestionSettingsTextLongQuestionTypeTextLong,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQuestionSettingsTextLong: %v", err))
-		}
-		sampleQuestionSettingsNumber = openapi.NewQuestion{
-			Title:      "質問（数値）",
-			IsRequired: true,
-		}
-		sampleQuestionSettingsNumberMaxValue := 100.5
-		sampleQuestionSettingsNumberMinValue := 0.5
-		err = sampleQuestionSettingsNumber.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
-			MaxValue:     &sampleQuestionSettingsNumberMaxValue,
-			MinValue:     &sampleQuestionSettingsNumberMinValue,
-			QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQuestionSettingsNumber: %v", err))
-		}
-		sampleQuestionSettingsSingleChoice = openapi.NewQuestion{
-			Title:      "質問（単一選択）",
-			IsRequired: true,
-		}
-		err = sampleQuestionSettingsSingleChoice.FromQuestionSettingsSingleChoice(openapi.QuestionSettingsSingleChoice{
-			Options:      []string{"選択肢A", "選択肢B", "選択肢C", "選択肢D"},
-			QuestionType: openapi.QuestionSettingsSingleChoiceQuestionTypeSingleChoice,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQuestionSettingsSingleChoice: %v", err))
-		}
-		sampleQuestionSettingsMultipleChoice = openapi.NewQuestion{
-			Title:      "質問（複数選択）",
-			IsRequired: true,
-		}
-		err = sampleQuestionSettingsMultipleChoice.FromQuestionSettingsMultipleChoice(openapi.QuestionSettingsMultipleChoice{
-			Options:      []string{"選択肢A", "選択肢B", "選択肢C", "選択肢D"},
-			QuestionType: openapi.QuestionSettingsMultipleChoiceQuestionTypeMultipleChoice,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQuestionSettingsMultipleChoice: %v", err))
-		}
-		sampleQeustionsettingsScale = openapi.NewQuestion{
-			Title:      "質問（スケール）",
-			IsRequired: true,
-		}
-		sampleQeustionsettingsScaleMaxLabel := "最大値"
-		sampleQeustionsettingsScaleMinLabel := "最小値"
-		err = sampleQeustionsettingsScale.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
-			MaxLabel:     &sampleQeustionsettingsScaleMaxLabel,
-			MaxValue:     10,
-			MinLabel:     &sampleQeustionsettingsScaleMinLabel,
-			MinValue:     1,
-			QuestionType: openapi.QuestionSettingsScaleQuestionTypeScale,
-		})
-		if err != nil {
-			panic(fmt.Sprintf("failed to setup sampleQeustionsettingsScale: %v", err))
-		}
-
-		sampleAdmin = openapi.UsersAndGroups{
-			Users:  []string{userOne},
-			Groups: []uuid.UUID{},
-		}
-
-		sampleTarget = openapi.UsersAndGroups{
-			Users:  []string{userThree},
-			Groups: []uuid.UUID{},
-		}
-
-		sampleQuestionnaire = openapi.PostQuestionnaireJSONRequestBody{
-			Admin:                    sampleAdmin,
-			Description:              "第1回集会らん☆ぷろ参加者募集",
-			IsDuplicateAnswerAllowed: true,
-			IsAnonymous:              false,
-			IsPublished:              true,
-			Questions: []openapi.NewQuestion{
-				sampleQuestionSettingsText,
-				sampleQuestionSettingsTextLong,
-				sampleQuestionSettingsNumber,
-				sampleQuestionSettingsSingleChoice,
-				sampleQuestionSettingsMultipleChoice,
-				sampleQeustionsettingsScale,
-			},
-			ResponseDueDateTime: nil,
-			ResponseViewableBy:  "anyone",
-			Target:              sampleTarget,
-			Title:               "第1回集会らん☆ぷろ募集アンケート",
-		}
-	})
+func sampleMembers(user string) openapi.UsersAndGroups {
+	return openapi.UsersAndGroups{Users: []string{user}, Groups: []uuid.UUID{}}
 }
 
-func newSampleQuestionnaire() openapi.PostQuestionnaireJSONRequestBody {
-	setupSampleQuestionnaire()
-
-	// Deep-copy test fixtures so parallel tests do not share slice-backed state.
-	b, err := json.Marshal(sampleQuestionnaire)
-	if err != nil {
-		panic(fmt.Sprintf("failed to marshal sampleQuestionnaire: %v", err))
+func newSampleQuestionnaire() openapi.NewQuestionnaire {
+	questions := []openapi.NewQuestion{
+		{Title: "質問（テキスト）", IsRequired: true},
+		{Title: "質問（ロングテキスト）", IsRequired: true},
+		{Title: "質問（数値）", IsRequired: true},
+		{Title: "質問（単一選択）", IsRequired: true},
+		{Title: "質問（複数選択）", IsRequired: true},
+		{Title: "質問（スケール）", IsRequired: true},
 	}
-
-	var questionnaire openapi.PostQuestionnaireJSONRequestBody
-	if err := json.Unmarshal(b, &questionnaire); err != nil {
-		panic(fmt.Sprintf("failed to unmarshal sampleQuestionnaire: %v", err))
+	must := func(err error) {
+		if err != nil {
+			panic(err)
+		}
 	}
-
-	return questionnaire
+	options := []string{"選択肢A", "選択肢B", "選択肢C", "選択肢D"}
+	must(questions[0].FromQuestionSettingsText(openapi.QuestionSettingsText{QuestionType: "Text", MaxLength: new(100)}))
+	must(questions[1].FromQuestionSettingsTextLong(openapi.QuestionSettingsTextLong{QuestionType: "TextLong", MaxLength: new(500)}))
+	must(questions[2].FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{QuestionType: "Number", MinValue: new(0.5), MaxValue: new(100.5)}))
+	must(questions[3].FromQuestionSettingsSingleChoice(openapi.QuestionSettingsSingleChoice{QuestionType: "SingleChoice", Options: options}))
+	must(questions[4].FromQuestionSettingsMultipleChoice(openapi.QuestionSettingsMultipleChoice{QuestionType: "MultipleChoice", Options: options}))
+	must(questions[5].FromQuestionSettingsScale(openapi.QuestionSettingsScale{QuestionType: "Scale", MinValue: 1, MaxValue: 10, MinLabel: new("最小値"), MaxLabel: new("最大値")}))
+	return openapi.NewQuestionnaire{
+		Admin: sampleMembers(userOne), Target: sampleMembers(userThree),
+		Title: "第1回集会らん☆ぷろ募集アンケート", Description: "第1回集会らん☆ぷろ参加者募集",
+		IsDuplicateAnswerAllowed: true, IsPublished: true, ResponseViewableBy: "anyone", Questions: questions,
+	}
 }
 
 func newQuestion2Question(questionID *int, createdAt *time.Time, newQuestion openapi.NewQuestion) (openapi.Question, error) {
-	b, err := newQuestion.MarshalJSON()
-	if err != nil {
-		return openapi.Question{}, err
-	}
-	var questionParsed map[string]interface{}
-	err = json.Unmarshal([]byte(b), &questionParsed)
-	if err != nil {
-		return openapi.Question{}, err
-	}
-	if questionID != nil {
-		questionParsed["question_id"] = questionID
-	}
-	if createdAt != nil {
-		questionParsed["created_at"] = createdAt
-	}
-	b, err = json.Marshal(questionParsed)
+	data, err := json.Marshal(newQuestion)
 	if err != nil {
 		return openapi.Question{}, err
 	}
 	var question openapi.Question
-	err = question.UnmarshalJSON(b)
-	if err != nil {
+	if err := json.Unmarshal(data, &question); err != nil {
 		return openapi.Question{}, err
 	}
+	question.QuestionId = questionID
+	question.CreatedAt = createdAt
 	return question, nil
 }
 
@@ -252,7 +119,8 @@ type questionnaireCase struct {
 func questionnaireCases(t *testing.T) []questionnaireCase {
 	t.Helper()
 	future := time.Now().Add(24 * time.Hour).Truncate(time.Second)
-	invalidNumber, invalidScale := newSampleQuestionnaire().Questions[2], newSampleQuestionnaire().Questions[5]
+	questions := newSampleQuestionnaire().Questions
+	invalidNumber, invalidScale := questions[2], questions[5]
 	require.NoError(t, invalidNumber.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{QuestionType: "Number", MinValue: new(100.5), MaxValue: new(0.5)}))
 	require.NoError(t, invalidScale.FromQuestionSettingsScale(openapi.QuestionSettingsScale{QuestionType: "Scale", MinValue: 10, MaxValue: 1, MinLabel: new("最小値"), MaxLabel: new("最大値")}))
 	type form = openapi.NewQuestionnaire
@@ -336,13 +204,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	post := func(t *testing.T, questionnaireController *questionnaireAPI, params openapi.PostQuestionnaireJSONRequestBody) openapi.QuestionnaireDetail {
 		t.Helper()
 
-		e := echo.New()
-		body, err := json.Marshal(params)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
+		ctx := newTestEchoContext()
 		detail, err := questionnaireController.PostQuestionnaire(ctx, params)
 		require.NoError(t, err)
 		return detail
@@ -352,21 +214,15 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 		t.Helper()
 
 		editParams := postQuestionnaireParams2EditQuestionnaireParams(detail.QuestionnaireId, detail.Questions, params)
-		e := echo.New()
-		body, err := json.Marshal(editParams)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		err = questionnaireController.EditQuestionnaire(ctx, detail.QuestionnaireId, editParams)
+		ctx := newTestEchoContext()
+		err := questionnaireController.EditQuestionnaire(ctx, detail.QuestionnaireId, editParams)
 		require.NoError(t, err)
 	}
 
 	t.Run("not published on create does not notify", func(t *testing.T) {
 		webhook := &recordingWebhook{}
 		questionnaireController := newTestQuestionnaireWithWebhook(webhook)
-		params := sampleQuestionnaire
+		params := newSampleQuestionnaire()
 		params.IsPublished = false
 
 		post(t, questionnaireController, params)
@@ -377,7 +233,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	t.Run("published on create notifies", func(t *testing.T) {
 		webhook := &recordingWebhook{}
 		questionnaireController := newTestQuestionnaireWithWebhook(webhook)
-		params := sampleQuestionnaire
+		params := newSampleQuestionnaire()
 		params.IsPublished = true
 
 		post(t, questionnaireController, params)
@@ -388,7 +244,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	t.Run("draft to published notifies", func(t *testing.T) {
 		webhook := &recordingWebhook{}
 		questionnaireController := newTestQuestionnaireWithWebhook(webhook)
-		params := sampleQuestionnaire
+		params := newSampleQuestionnaire()
 		params.IsPublished = false
 		detail := post(t, questionnaireController, params)
 
@@ -401,7 +257,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	t.Run("published to published edit does not notify", func(t *testing.T) {
 		webhook := &recordingWebhook{}
 		questionnaireController := newTestQuestionnaireWithWebhook(webhook)
-		params := sampleQuestionnaire
+		params := newSampleQuestionnaire()
 		params.IsPublished = true
 		detail := post(t, questionnaireController, params)
 		webhook.messages = nil
@@ -415,7 +271,7 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	t.Run("republish notifies each time", func(t *testing.T) {
 		webhook := &recordingWebhook{}
 		questionnaireController := newTestQuestionnaireWithWebhook(webhook)
-		params := sampleQuestionnaire
+		params := newSampleQuestionnaire()
 		params.IsPublished = false
 		detail := post(t, questionnaireController, params)
 
@@ -450,143 +306,57 @@ func TestGetQuestionnaire(t *testing.T) {
 func TestGetQuestionnaireRespondentsWithAnonymous(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := sampleQuestionnaire
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaireAnonymous := sampleQuestionnaire
-	questionnaireAnonymous.IsAnonymous = true
-	body, err = json.Marshal(questionnaireAnonymous)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
-	require.NoError(t, err)
-
-	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleAnswersFor(t, questionnaireAnonymousDetail.QuestionnaireId, false)
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userTwo)
-	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaire/%d", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	questionnaireDetail, err = q.GetQuestionnaire(ctx, questionnaireDetail.QuestionnaireId)
-	require.NoError(t, err)
-	assertion.Equal([]string{userOne}, questionnaireDetail.Respondents, "non-anonymous questionnaire respondents")
-
-	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaire/%d", questionnaireAnonymousDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	questionnaireAnonymousDetail, err = q.GetQuestionnaire(ctx, questionnaireAnonymousDetail.QuestionnaireId)
-	require.NoError(t, err)
-	assertion.NotNil(questionnaireAnonymousDetail.Respondents, "anonymous questionnaire respondents should be an empty array")
-	assertion.Empty(questionnaireAnonymousDetail.Respondents, "anonymous questionnaire respondents")
-	body, err = json.Marshal(questionnaireAnonymousDetail)
-	require.NoError(t, err)
-	assertion.Contains(string(body), `"respondents":[]`, "anonymous questionnaire respondents JSON")
+	for _, anonymous := range []bool{false, true} {
+		t.Run(fmt.Sprintf("anonymous=%t", anonymous), func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			p.IsAnonymous = anonymous
+			id := createSampleQuestionnaire(t, p).QuestionnaireId
+			postSampleResponse(t, id, userOne, false)
+			got, err := q.GetQuestionnaire(newTestEchoContext(), id)
+			require.NoError(t, err)
+			if !anonymous {
+				assert.Equal(t, []string{userOne}, got.Respondents)
+				return
+			}
+			assert.NotNil(t, got.Respondents)
+			assert.Empty(t, got.Respondents)
+			data, err := json.Marshal(got)
+			require.NoError(t, err)
+			assert.Contains(t, string(data), `"respondents":[]`)
+		})
+	}
 }
 
 func TestGetQuestionnaireRespondentCountAndResponseCount(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-	e := echo.New()
-
-	postQuestionnaire := func(isAnonymous bool) openapi.QuestionnaireDetail {
-		params := newSampleQuestionnaire()
-		params.IsAnonymous = isAnonymous
-		body, err := json.Marshal(params)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		detail, err := q.PostQuestionnaire(e.NewContext(req, rec), params)
-		require.NoError(t, err)
-		return detail
-	}
-
-	publicDetail := postQuestionnaire(false)
-	anonDetail := postQuestionnaire(true)
-	emptyDetail := postQuestionnaire(false)
-
-	postResponse := func(questionnaireID int, user string, isDraft bool) {
-		resp := sampleAnswersFor(t, questionnaireID, isDraft)
-		body, err := json.Marshal(resp)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireID), bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		_, err = q.PostQuestionnaireResponse(e.NewContext(req, rec), questionnaireID, resp, user)
-		require.NoError(t, err)
-	}
-
-	// userOne submits twice (duplicate allowed), userTwo submits once,
-	// userThree leaves only a draft -- drafts must NOT be counted.
-	for _, qid := range []int{publicDetail.QuestionnaireId, anonDetail.QuestionnaireId} {
-		postResponse(qid, userOne, false)
-		postResponse(qid, userOne, false)
-		postResponse(qid, userTwo, false)
-		postResponse(qid, userThree, true)
-	}
-
-	getDetail := func(questionnaireID int) openapi.QuestionnaireDetail {
-		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaire/%d", questionnaireID), nil)
-		rec := httptest.NewRecorder()
-		d, err := q.GetQuestionnaire(e.NewContext(req, rec), questionnaireID)
-		require.NoError(t, err)
-		return d
-	}
-
-	pub := getDetail(publicDetail.QuestionnaireId)
-	if assertion.NotNil(pub.RespondentCount, "public RespondentCount must be set") {
-		assertion.Equal(2, *pub.RespondentCount, "public respondent_count (unique submitters; drafts excluded)")
-	}
-	if assertion.NotNil(pub.ResponseCount, "public ResponseCount must be set") {
-		assertion.Equal(3, *pub.ResponseCount, "public response_count (total submitted; drafts excluded)")
-	}
-
-	anon := getDetail(anonDetail.QuestionnaireId)
-	assertion.Empty(anon.Respondents, "anonymous Respondents must stay empty")
-	if assertion.NotNil(anon.RespondentCount, "anonymous RespondentCount must be set") {
-		assertion.Equal(2, *anon.RespondentCount, "anonymous respondent_count reflects real unique submitters")
-	}
-	if assertion.NotNil(anon.ResponseCount, "anonymous ResponseCount must be set") {
-		assertion.Equal(3, *anon.ResponseCount, "anonymous response_count reflects real total submissions")
-	}
-
-	empty := getDetail(emptyDetail.QuestionnaireId)
-	if assertion.NotNil(empty.RespondentCount, "no-response RespondentCount must be set") {
-		assertion.Equal(0, *empty.RespondentCount, "no-response respondent_count is 0")
-	}
-	if assertion.NotNil(empty.ResponseCount, "no-response ResponseCount must be set") {
-		assertion.Equal(0, *empty.ResponseCount, "no-response response_count is 0")
+	for _, tc := range []struct {
+		name             string
+		anonymous        bool
+		users, responses int
+	}{
+		{"public", false, 2, 3}, {"anonymous", true, 2, 3}, {"empty", false, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			p.IsAnonymous = tc.anonymous
+			id := createSampleQuestionnaire(t, p).QuestionnaireId
+			if tc.responses > 0 {
+				postSampleResponse(t, id, userOne, false)
+				postSampleResponse(t, id, userOne, false)
+				postSampleResponse(t, id, userTwo, false)
+				postSampleResponse(t, id, userThree, true)
+			}
+			got, err := q.GetQuestionnaire(newTestEchoContext(), id)
+			require.NoError(t, err)
+			require.NotNil(t, got.RespondentCount)
+			require.NotNil(t, got.ResponseCount)
+			assert.Equal(t, tc.users, *got.RespondentCount)
+			assert.Equal(t, tc.responses, *got.ResponseCount)
+			if tc.anonymous {
+				assert.Empty(t, got.Respondents)
+			}
+		})
 	}
 }
 
@@ -691,36 +461,11 @@ func TestDeleteQuestionnaire(t *testing.T) {
 func TestDeleteQuestionnaireWithResponses(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/questionnaires/%d", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-
-	err = q.DeleteQuestionnaire(ctx, questionnaireDetail.QuestionnaireId)
-	assertion.NoError(err)
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	responseID := postSampleResponse(t, id, userOne, false)
+	require.NoError(t, q.DeleteQuestionnaire(newTestEchoContext(), id))
+	_, err := r.GetResponse(newTestEchoContext(), responseID)
+	requireHTTPStatus(t, err, http.StatusNotFound)
 }
 
 func TestCloseQuestionnaire(t *testing.T) {
@@ -745,14 +490,9 @@ func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
 	repos.reminder = re
 	qWithHook := newQuestionnaireAPI(repos)
 
-	e := echo.New()
 	draft := newSampleQuestionnaire()
 	draft.IsPublished = false
-	body, err := json.Marshal(draft)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	detail, err := qWithHook.PostQuestionnaire(e.NewContext(req, httptest.NewRecorder()), draft)
+	detail, err := qWithHook.PostQuestionnaire(newTestEchoContext(), draft)
 	require.NoError(t, err)
 
 	makeEditBody := func(published bool) openapi.EditQuestionnaireJSONRequestBody {
@@ -774,20 +514,13 @@ func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	start := make(chan struct{})
-	for i := 0; i < 2; i++ {
+	for range 2 {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			<-start
 			editParams := makeEditBody(true)
-			b, marshalErr := json.Marshal(editParams)
-			if marshalErr != nil {
-				errs <- marshalErr
-				return
-			}
-			r := httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
-			r.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			errs <- qWithHook.EditQuestionnaire(e.NewContext(r, httptest.NewRecorder()), detail.QuestionnaireId, editParams)
+			errs <- qWithHook.EditQuestionnaire(newTestEchoContext(), detail.QuestionnaireId, editParams)
 		}()
 	}
 	close(start)
@@ -798,100 +531,36 @@ func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
 	}
 
 	revertParams := makeEditBody(false)
-	b, err := json.Marshal(revertParams)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	require.NoError(t, qWithHook.EditQuestionnaire(e.NewContext(req, httptest.NewRecorder()), detail.QuestionnaireId, revertParams))
+	require.NoError(t, qWithHook.EditQuestionnaire(newTestEchoContext(), detail.QuestionnaireId, revertParams))
 
 	mockWebhook.EXPECT().PostMessage(gomock.Any()).Return(nil).Times(1)
 	republishParams := makeEditBody(true)
-	b, err = json.Marshal(republishParams)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", detail.QuestionnaireId), bytes.NewReader(b))
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	require.NoError(t, qWithHook.EditQuestionnaire(e.NewContext(req, httptest.NewRecorder()), detail.QuestionnaireId, republishParams))
+	require.NoError(t, qWithHook.EditQuestionnaire(newTestEchoContext(), detail.QuestionnaireId, republishParams))
 }
 
 func TestDeleteQuestionnaireWithEmptyDraft(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	draft, err := q.PostQuestionnaireResponse(newTestEchoContext(), id, openapi.NewResponse{Body: []openapi.NewResponseBody{}, IsDraft: true}, userOne)
 	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	emptyDraft := openapi.PostQuestionnaireResponseJSONRequestBody{
-		Body:    []openapi.NewResponseBody{},
-		IsDraft: true,
-	}
-	body, err = json.Marshal(emptyDraft)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, emptyDraft, userOne)
-	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/questionnaires/%d", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-
-	err = q.DeleteQuestionnaire(ctx, questionnaireDetail.QuestionnaireId)
-	assertion.NoError(err)
+	require.NoError(t, q.DeleteQuestionnaire(newTestEchoContext(), id))
+	_, err = r.GetResponse(newTestEchoContext(), draft.ResponseId)
+	requireHTTPStatus(t, err, http.StatusNotFound)
 }
 
 func TestGetQuestionnaireMyRemindStatus(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	testCases := []struct {
-		description string
-		userID      string
-		expected    bool
-	}{
-		{
-			description: "target user returns true by default",
-			userID:      userThree,
-			expected:    true,
-		},
-		{
-			description: "non target user returns false",
-			userID:      userOne,
-			expected:    false,
-		},
-	}
-
-	for _, testCase := range testCases {
-		t.Run(testCase.description, func(*testing.T) {
-			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaires/%d/myRemindStatus", questionnaireDetail.QuestionnaireId), nil)
-			rec := httptest.NewRecorder()
-			ctx := e.NewContext(req, rec)
-
-			status, err := q.GetQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, testCase.userID)
-			assertion.NoError(err, testCase.description, "no error")
-			assertion.Equal(testCase.expected, status, testCase.description, "status")
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	for _, tc := range []struct {
+		user    string
+		enabled bool
+	}{{userThree, true}, {userOne, false}} {
+		t.Run(tc.user, func(t *testing.T) {
+			enabled, err := q.GetQuestionnaireMyRemindStatus(newTestEchoContext(), id, tc.user)
+			require.NoError(t, err)
+			assert.Equal(t, tc.enabled, enabled)
 		})
 	}
 }
@@ -899,86 +568,37 @@ func TestGetQuestionnaireMyRemindStatus(t *testing.T) {
 func TestEditQuestionnaireMyRemindStatus(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d/myRemindStatus", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	err = q.EditQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userOne, true)
-	require.NoError(t, err)
-
-	status, err := q.GetQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userOne)
-	require.NoError(t, err)
-	assertion.True(status, "non target user can opt in")
-
-	err = q.EditQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userThree, false)
-	require.NoError(t, err)
-
-	status, err = q.GetQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userThree)
-	require.NoError(t, err)
-	assertion.False(status, "target user can opt out via override")
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	for _, tc := range []struct {
+		user    string
+		enabled bool
+	}{{userOne, true}, {userThree, false}} {
+		t.Run(tc.user, func(t *testing.T) {
+			require.NoError(t, q.EditQuestionnaireMyRemindStatus(newTestEchoContext(), id, tc.user, tc.enabled))
+			enabled, err := q.GetQuestionnaireMyRemindStatus(newTestEchoContext(), id, tc.user)
+			require.NoError(t, err)
+			assert.Equal(t, tc.enabled, enabled)
+		})
+	}
 }
 
 func TestEditQuestionnaireMyRemindStatusPersistsExplicitSubscriptionAfterTargetRemoval(t *testing.T) {
 	t.Parallel()
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	questionnaire.Target = openapi.UsersAndGroups{
-		Users:  []string{userThree, userFour},
-		Groups: []uuid.UUID{},
-	}
-
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
+	p := newSampleQuestionnaire()
+	p.Target.Users = []string{userThree, userFour}
+	detail := createSampleQuestionnaire(t, p)
+	id := detail.QuestionnaireId
+	require.NoError(t, q.EditQuestionnaireMyRemindStatus(newTestEchoContext(), id, userThree, true))
+	edit := postQuestionnaireParams2EditQuestionnaireParams(id, detail.Questions, p)
+	edit.Target = &openapi.UsersAndGroups{Users: []string{}, Groups: []uuid.UUID{}}
+	require.NoError(t, q.EditQuestionnaire(newTestEchoContext(), id, edit))
+	optedIn, err := q.GetQuestionnaireMyRemindStatus(newTestEchoContext(), id, userThree)
 	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
+	assert.True(t, optedIn, "explicit subscription survives target removal")
+	defaultStatus, err := q.GetQuestionnaireMyRemindStatus(newTestEchoContext(), id, userFour)
 	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d/myRemindStatus", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	err = q.EditQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userThree, true)
-	require.NoError(t, err)
-
-	editParams := postQuestionnaireParams2EditQuestionnaireParams(questionnaireDetail.QuestionnaireId, questionnaireDetail.Questions, questionnaire)
-	editParams.Target = &openapi.UsersAndGroups{
-		Users:  []string{},
-		Groups: []uuid.UUID{},
-	}
-
-	req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaires/%d", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	err = q.EditQuestionnaire(ctx, questionnaireDetail.QuestionnaireId, editParams)
-	require.NoError(t, err)
-
-	req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaires/%d/myRemindStatus", questionnaireDetail.QuestionnaireId), nil)
-	rec = httptest.NewRecorder()
-	ctx = e.NewContext(req, rec)
-	status, err := q.GetQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userThree)
-	require.NoError(t, err)
-	assertion.True(status, "explicitly opted-in user remains a reminder target after target removal")
-
-	status, err = q.GetQuestionnaireMyRemindStatus(ctx, questionnaireDetail.QuestionnaireId, userFour)
-	require.NoError(t, err)
-	assertion.False(status, "removed target without an explicit reminder subscription is not reminded")
+	assert.False(t, defaultStatus, "implicit subscription ends with target removal")
 }
 
 func TestPostQuestionnaireResponse(t *testing.T) {
@@ -1582,9 +1202,6 @@ func TestCreateMessagesFromTargets(t *testing.T) {
 func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 	t.Parallel()
 
-	e := echo.New()
-	setupSampleQuestionnaire()
-
 	makeRequest := func(textMax *int, textLongMax *int) openapi.PostQuestionnaireJSONRequestBody {
 		qText := openapi.NewQuestion{Title: "短文", IsRequired: false}
 		require.NoError(t, qText.FromQuestionSettingsText(openapi.QuestionSettingsText{
@@ -1615,13 +1232,9 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 		overInt32 := 2147483648
 		for _, bad := range []*int{&zero, &neg, &overInt32} {
 			reqBody := makeRequest(bad, nil)
-			body, err := json.Marshal(reqBody)
-			require.NoError(t, err)
-			req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			ctx := e.NewContext(req, httptest.NewRecorder())
+			ctx := newTestEchoContext()
 
-			_, err = q.PostQuestionnaire(ctx, reqBody)
+			_, err := q.PostQuestionnaire(ctx, reqBody)
 			var httpErr *echo.HTTPError
 			require.ErrorAs(t, err, &httpErr)
 			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
@@ -1632,11 +1245,7 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 		textMax := 1200
 		longMax := 2500
 		createBody := makeRequest(&textMax, &longMax)
-		body, err := json.Marshal(createBody)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, httptest.NewRecorder())
+		ctx := newTestEchoContext()
 
 		detail, err := q.PostQuestionnaire(ctx, createBody)
 		require.NoError(t, err)
@@ -1676,11 +1285,7 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 			IsAnonymous:              false,
 			IsDuplicateAnswerAllowed: false,
 		}
-		editOKJSON, err := json.Marshal(editOK)
-		require.NoError(t, err)
-		editOKReq := httptest.NewRequest(http.MethodPatch, "/questionnaires", bytes.NewReader(editOKJSON))
-		editOKReq.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		require.NoError(t, q.EditQuestionnaire(e.NewContext(editOKReq, httptest.NewRecorder()), detail.QuestionnaireId, editOK))
+		require.NoError(t, q.EditQuestionnaire(newTestEchoContext(), detail.QuestionnaireId, editOK))
 
 		gotVals, err := model.NewValidation().GetValidations(t.Context(), []int{q0ID})
 		require.NoError(t, err)
@@ -1707,11 +1312,7 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 				IsAnonymous:              false,
 				IsDuplicateAnswerAllowed: false,
 			}
-			editJSON, err := json.Marshal(editBody)
-			require.NoError(t, err)
-			editReq := httptest.NewRequest(http.MethodPatch, "/questionnaires", bytes.NewReader(editJSON))
-			editReq.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			editCtx := e.NewContext(editReq, httptest.NewRecorder())
+			editCtx := newTestEchoContext()
 
 			err = q.EditQuestionnaire(editCtx, detail.QuestionnaireId, editBody)
 			var httpErr *echo.HTTPError
@@ -1746,11 +1347,7 @@ func TestPostAndEditQuestionnaireMaxLengthConstraints(t *testing.T) {
 			IsAnonymous:              false,
 			IsDuplicateAnswerAllowed: false,
 		}
-		body, err := json.Marshal(reqBody)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		detail, err := q.PostQuestionnaire(e.NewContext(req, httptest.NewRecorder()), reqBody)
+		detail, err := q.PostQuestionnaire(newTestEchoContext(), reqBody)
 		require.NoError(t, err)
 		require.Len(t, detail.Questions, 2)
 
@@ -1782,7 +1379,6 @@ func (c *countingTransaction) Do(ctx context.Context, opts *sql.TxOptions, fn fu
 }
 
 func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t *testing.T) {
-	setupSampleQuestionnaire()
 	txSpy := &countingTransaction{ITransaction: ITransaction}
 	repos := dbRepos()
 	repos.transaction = txSpy
@@ -1807,7 +1403,6 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 	var unknownTypeNew openapi.NewQuestion
 	require.NoError(t, json.Unmarshal([]byte(`{"title":"unknown","description":"","is_required":false,"question_type":"UnknownType"}`), &unknownTypeNew))
 
-	e := echo.New()
 	for _, tc := range []struct {
 		name     string
 		question openapi.NewQuestion
@@ -1819,14 +1414,14 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 		t.Run("PostQuestionnaire/"+tc.name, func(t *testing.T) {
 			txSpy.calls = 0
 			params := openapi.PostQuestionnaireJSONRequestBody{
-				Admin:              sampleAdmin,
+				Admin:              sampleMembers(userOne),
 				Description:        "desc",
 				ResponseViewableBy: openapi.Anyone,
-				Target:             sampleTarget,
+				Target:             sampleMembers(userThree),
 				Title:              "invalid question test",
 				Questions:          []openapi.NewQuestion{tc.question},
 			}
-			_, err := qSpy.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), params)
+			_, err := qSpy.PostQuestionnaire(newTestEchoContext(), params)
 			var httpErr *echo.HTTPError
 			require.ErrorAs(t, err, &httpErr)
 			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
@@ -1834,13 +1429,13 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 		})
 	}
 
-	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
-		Admin:              sampleAdmin,
+	created, err := q.PostQuestionnaire(newTestEchoContext(), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:              sampleMembers(userOne),
 		Description:        "desc",
 		ResponseViewableBy: openapi.Anyone,
-		Target:             sampleTarget,
+		Target:             sampleMembers(userThree),
 		Title:              "valid before invalid edit",
-		Questions:          []openapi.NewQuestion{sampleQuestionSettingsText},
+		Questions:          []openapi.NewQuestion{newSampleQuestionnaire().Questions[0]},
 	})
 	require.NoError(t, err)
 
@@ -1877,7 +1472,7 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 				Title:              "still valid title",
 				Questions:          []openapi.Question{tc.question},
 			}
-			err := qSpy.EditQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()), created.QuestionnaireId, params)
+			err := qSpy.EditQuestionnaire(newTestEchoContext(), created.QuestionnaireId, params)
 			var httpErr *echo.HTTPError
 			require.ErrorAs(t, err, &httpErr)
 			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
@@ -1887,20 +1482,18 @@ func TestPostAndEditQuestionnaireInvalidQuestionsReturnBadRequestBeforeDBWrite(t
 }
 
 func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
-	setupSampleQuestionnaire()
-	e := echo.New()
 	textQ := openapi.NewQuestion{Title: "Required Text", IsRequired: true}
 	require.NoError(t, textQ.FromQuestionSettingsText(openapi.QuestionSettingsText{
 		QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
 	}))
 
-	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
-		Admin:                    sampleAdmin,
+	created, err := q.PostQuestionnaire(newTestEchoContext(), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:                    sampleMembers(userOne),
 		Description:              "desc",
 		IsPublished:              true,
 		IsDuplicateAnswerAllowed: false,
 		ResponseViewableBy:       openapi.Anyone,
-		Target:                   sampleTarget,
+		Target:                   sampleMembers(userThree),
 		Title:                    "whitespace & duplicate policy test",
 		Questions:                []openapi.NewQuestion{textQ},
 	})
@@ -1914,7 +1507,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 		Answer:       "   \t ",
 	}))
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: false,
@@ -1932,7 +1525,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 		Answer:       "valid answer",
 	}))
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: false,
@@ -1943,7 +1536,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	require.NoError(t, err)
 
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: false,
@@ -1955,7 +1548,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, httpErr.Code)
 
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: true,
@@ -1965,7 +1558,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	)
 	require.NoError(t, err)
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: false,
@@ -1977,7 +1570,7 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	assert.Equal(t, http.StatusConflict, httpErr.Code)
 
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: false,
@@ -1988,18 +1581,18 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 	require.ErrorAs(t, err, &httpErr)
 	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
 
-	unpub, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
-		Admin:              sampleAdmin,
+	unpub, err := q.PostQuestionnaire(newTestEchoContext(), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:              sampleMembers(userOne),
 		Description:        "desc",
 		IsPublished:        false,
 		ResponseViewableBy: openapi.Anyone,
-		Target:             sampleTarget,
+		Target:             sampleMembers(userThree),
 		Title:              "unpublished post response rejected",
 		Questions:          []openapi.NewQuestion{textQ},
 	})
 	require.NoError(t, err)
 	_, err = q.PostQuestionnaireResponse(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		unpub.QuestionnaireId,
 		openapi.PostQuestionnaireResponseJSONRequestBody{
 			IsDraft: true,
@@ -2012,12 +1605,10 @@ func TestPostQuestionnaireResponseValidationAndDuplicatePolicy(t *testing.T) {
 }
 
 func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing.T) {
-	setupSampleQuestionnaire()
-	e := echo.New()
 
 	var httpErr *echo.HTTPError
 	_, err := q.PostQuestionnaire(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		openapi.PostQuestionnaireJSONRequestBody{
 			Admin:              openapi.UsersAndGroups{Users: []string{userOne, "traP"}, Groups: []uuid.UUID{}},
 			Description:        "desc",
@@ -2033,9 +1624,9 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 
 	due := time.Now().Add(24 * time.Hour)
 	created, err := q.PostQuestionnaire(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		openapi.PostQuestionnaireJSONRequestBody{
-			Admin:               sampleAdmin,
+			Admin:               sampleMembers(userOne),
 			Description:         "desc",
 			IsPublished:         true,
 			ResponseDueDateTime: &due,
@@ -2051,7 +1642,7 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 	})
 
 	err = q.EditQuestionnaire(
-		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		openapi.EditQuestionnaireJSONRequestBody{
 			Title:                    created.Title,
@@ -2069,7 +1660,7 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
 
 	status, err := q.GetQuestionnaireMyRemindStatus(
-		e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		userTwo,
 	)
@@ -2077,13 +1668,13 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 	assert.True(t, status)
 
 	require.NoError(t, q.EditQuestionnaireMyRemindStatus(
-		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		userTwo,
 		false,
 	))
 	status, err = q.GetQuestionnaireMyRemindStatus(
-		e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		created.QuestionnaireId,
 		userTwo,
 	)
@@ -2091,9 +1682,9 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 	assert.False(t, status)
 
 	anonCreated, err := q.PostQuestionnaire(
-		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		openapi.PostQuestionnaireJSONRequestBody{
-			Admin:               sampleAdmin,
+			Admin:               sampleMembers(userOne),
 			Description:         "desc",
 			IsAnonymous:         true,
 			IsPublished:         false,
@@ -2110,7 +1701,7 @@ func TestAllMentionAdministratorRejectedAndMyRemindStatusDefaultsTrue(t *testing
 	})
 
 	err = q.EditQuestionnaire(
-		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		newTestEchoContext(),
 		anonCreated.QuestionnaireId,
 		openapi.EditQuestionnaireJSONRequestBody{
 			Title:                    anonCreated.Title,

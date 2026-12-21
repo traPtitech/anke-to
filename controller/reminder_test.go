@@ -576,7 +576,7 @@ func TestPop(t *testing.T) {
 func TestReminderActionUnpublished(t *testing.T) {
 	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
 	params := openapi.PostQuestionnaireJSONRequestBody{
-		Admin:                    sampleAdmin,
+		Admin:                    sampleMembers(userOne),
 		Description:              "リマインダーテスト用アンケート",
 		IsDuplicateAnswerAllowed: false,
 		IsAnonymous:              false,
@@ -584,7 +584,7 @@ func TestReminderActionUnpublished(t *testing.T) {
 		Questions:                []openapi.NewQuestion{},
 		ResponseDueDateTime:      &responseDueDateTimePlus,
 		ResponseViewableBy:       "anyone",
-		Target:                   sampleTarget,
+		Target:                   sampleMembers(userThree),
 		Title:                    "未公開リマインダーテスト",
 	}
 
