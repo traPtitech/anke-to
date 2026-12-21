@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+#MISE description="OpenAPI と Wire の生成コード、Go のモック、クライアントの型を更新する"
+#MISE depends=["generate:server", "generate:mocks", "generate:client"]

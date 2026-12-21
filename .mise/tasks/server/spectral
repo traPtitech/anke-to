@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE hide=true
+set -euo pipefail
+spectral lint docs/swagger/*.yaml

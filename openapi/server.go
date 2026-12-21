@@ -18,7 +18,7 @@ type ServerInterface interface {
 	GetQuestionnaires(ctx echo.Context, params GetQuestionnairesParams) error
 
 	// (POST /questionnaires)
-	PostQuestionnaire(ctx echo.Context) error
+	PostQuestionnaire(ctx echo.Context, params PostQuestionnaireParams) error
 
 	// (DELETE /questionnaires/{questionnaireID})
 	DeleteQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
@@ -28,6 +28,9 @@ type ServerInterface interface {
 
 	// (PATCH /questionnaires/{questionnaireID})
 	EditQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+
+	// (POST /questionnaires/{questionnaireID}/close)
+	CloseQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (GET /questionnaires/{questionnaireID}/myRemindStatus)
 	GetQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
@@ -39,7 +42,7 @@ type ServerInterface interface {
 	GetQuestionnaireResponses(ctx echo.Context, questionnaireID QuestionnaireIDInPath, params GetQuestionnaireResponsesParams) error
 
 	// (POST /questionnaires/{questionnaireID}/responses)
-	PostQuestionnaireResponse(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	PostQuestionnaireResponse(ctx echo.Context, questionnaireID QuestionnaireIDInPath, params PostQuestionnaireResponseParams) error
 
 	// (GET /responses/myResponses)
 	GetMyResponses(ctx echo.Context, params GetMyResponsesParams) error
@@ -159,8 +162,28 @@ func (w *ServerInterfaceWrapper) GetQuestionnaires(ctx echo.Context) error {
 func (w *ServerInterfaceWrapper) PostQuestionnaire(ctx echo.Context) error {
 	var err error
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostQuestionnaireParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKeyInHeader
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Idempotency-Key, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Idempotency-Key: %s", err))
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+	}
+
 	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.PostQuestionnaire(ctx)
+	err = w.Handler.PostQuestionnaire(ctx, params)
 	return err
 }
 
@@ -209,6 +232,22 @@ func (w *ServerInterfaceWrapper) EditQuestionnaire(ctx echo.Context) error {
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.EditQuestionnaire(ctx, questionnaireID)
+	return err
+}
+
+// CloseQuestionnaire converts echo context to params.
+func (w *ServerInterfaceWrapper) CloseQuestionnaire(ctx echo.Context) error {
+	var err error
+	// ------------- Path parameter "questionnaireID" -------------
+	var questionnaireID QuestionnaireIDInPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "questionnaireID", ctx.Param("questionnaireID"), &questionnaireID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter questionnaireID: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.CloseQuestionnaire(ctx, questionnaireID)
 	return err
 }
 
@@ -294,8 +333,28 @@ func (w *ServerInterfaceWrapper) PostQuestionnaireResponse(ctx echo.Context) err
 		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter questionnaireID: %s", err))
 	}
 
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostQuestionnaireResponseParams
+
+	headers := ctx.Request().Header
+	// ------------- Optional header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKeyInHeader
+		n := len(valueList)
+		if n != 1 {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Expected one value for Idempotency-Key, got %d", n))
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false})
+		if err != nil {
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter Idempotency-Key: %s", err))
+		}
+
+		params.IdempotencyKey = &IdempotencyKey
+	}
+
 	// Invoke the callback with all the unmarshaled arguments
-	err = w.Handler.PostQuestionnaireResponse(ctx, questionnaireID)
+	err = w.Handler.PostQuestionnaireResponse(ctx, questionnaireID, params)
 	return err
 }
 
@@ -457,6 +516,7 @@ func RegisterHandlersWithBaseURL(router EchoRouter, si ServerInterface, baseURL 
 	router.DELETE(baseURL+"/questionnaires/:questionnaireID", wrapper.DeleteQuestionnaire)
 	router.GET(baseURL+"/questionnaires/:questionnaireID", wrapper.GetQuestionnaire)
 	router.PATCH(baseURL+"/questionnaires/:questionnaireID", wrapper.EditQuestionnaire)
+	router.POST(baseURL+"/questionnaires/:questionnaireID/close", wrapper.CloseQuestionnaire)
 	router.GET(baseURL+"/questionnaires/:questionnaireID/myRemindStatus", wrapper.GetQuestionnaireMyRemindStatus)
 	router.PATCH(baseURL+"/questionnaires/:questionnaireID/myRemindStatus", wrapper.EditQuestionnaireMyRemindStatus)
 	router.GET(baseURL+"/questionnaires/:questionnaireID/responses", wrapper.GetQuestionnaireResponses)

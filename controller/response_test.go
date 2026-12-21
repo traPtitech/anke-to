@@ -94,7 +94,7 @@ func setupSampleResponse() {
 
 // sampleResponseのResponseBodyでquestionnaireIDに基づいてquestionIDを設定する
 func AddQuestionID2SampleResponse(questionnaireID int) {
-	questions, err := q.IQuestion.GetQuestions(context.Background(), questionnaireID)
+	questions, err := IQuestion.GetQuestions(context.Background(), questionnaireID)
 	if err != nil {
 		panic(fmt.Sprintf("failed to get questions: %v", err))
 	}
@@ -125,7 +125,7 @@ func TestGetMyResponses(t *testing.T) {
 
 	assertion := assert.New(t)
 
-	questionnaire := sampleQuestionnaire
+	questionnaire := newSampleQuestionnaire()
 	e := echo.New()
 	body, err := json.Marshal(questionnaire)
 	require.NoError(t, err)
@@ -196,7 +196,7 @@ func TestGetMyResponses(t *testing.T) {
 	response4, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, "myResponsesSpecialUser")
 	require.NoError(t, err)
 
-	questionnaireAnonymous := sampleQuestionnaire
+	questionnaireAnonymous := newSampleQuestionnaire()
 	questionnaireAnonymous.IsAnonymous = true
 	e = echo.New()
 	body, err = json.Marshal(questionnaireAnonymous)
@@ -425,7 +425,7 @@ func TestGetResponse(t *testing.T) {
 
 	assertion := assert.New(t)
 
-	questionnaire := sampleQuestionnaire
+	questionnaire := newSampleQuestionnaire()
 	e := echo.New()
 	body, err := json.Marshal(questionnaire)
 	require.NoError(t, err)
@@ -451,7 +451,7 @@ func TestGetResponse(t *testing.T) {
 	response0, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
 	require.NoError(t, err)
 
-	questionnaireAnonymous := sampleQuestionnaire
+	questionnaireAnonymous := newSampleQuestionnaire()
 	questionnaireAnonymous.IsAnonymous = true
 	e = echo.New()
 	body, err = json.Marshal(questionnaireAnonymous)
@@ -627,7 +627,7 @@ func TestDeleteResponse(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		questionnaire := sampleQuestionnaire
+		questionnaire := newSampleQuestionnaire()
 		e := echo.New()
 		body, err := json.Marshal(questionnaire)
 		require.NoError(t, err)
@@ -705,7 +705,7 @@ func TestEditResponse(t *testing.T) {
 
 	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
 
-	questionnaire := sampleQuestionnaire
+	questionnaire := newSampleQuestionnaire()
 	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
 	e := echo.New()
 	body, err := json.Marshal(questionnaire)
@@ -717,7 +717,7 @@ func TestEditResponse(t *testing.T) {
 	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
 	require.NoError(t, err)
 
-	questionnaire = sampleQuestionnaire
+	questionnaire = newSampleQuestionnaire()
 	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
 	questionnaire.IsAnonymous = true
 	e = echo.New()
@@ -730,7 +730,7 @@ func TestEditResponse(t *testing.T) {
 	questionnaireDetailAnonymous, err := q.PostQuestionnaire(ctx, questionnaire)
 	require.NoError(t, err)
 
-	questionnaire = sampleQuestionnaire
+	questionnaire = newSampleQuestionnaire()
 	e = echo.New()
 	body, err = json.Marshal(questionnaire)
 	require.NoError(t, err)
@@ -1182,4 +1182,240 @@ func TestEditResponse(t *testing.T) {
 		assertion.Equal(responseEditPost.IsDraft, responseEdited.IsDraft, testCase.description, "response isDraft")
 
 	}
+}
+
+func TestEditResponseWhitespaceRequiredAndSubmittedToDraftBadRequest(t *testing.T) {
+	setupSampleQuestionnaire()
+	e := echo.New()
+	textLongQ := openapi.NewQuestion{Title: "Required TextLong", IsRequired: true}
+	require.NoError(t, textLongQ.FromQuestionSettingsTextLong(openapi.QuestionSettingsTextLong{
+		QuestionType: openapi.QuestionSettingsTextLongQuestionTypeTextLong,
+	}))
+
+	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:                    sampleAdmin,
+		Description:              "desc",
+		IsPublished:              true,
+		IsDuplicateAnswerAllowed: true,
+		ResponseViewableBy:       openapi.Anyone,
+		Target:                   sampleTarget,
+		Title:                    "edit response validation test",
+		Questions:                []openapi.NewQuestion{textLongQ},
+	})
+	require.NoError(t, err)
+	require.Len(t, created.Questions, 1)
+	questionID := *created.Questions[0].QuestionId
+
+	draftBody := openapi.NewResponseBody{QuestionId: questionID}
+	require.NoError(t, draftBody.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
+		QuestionType: "TextLong",
+		Answer:       "initial draft",
+	}))
+	createdResp, err := q.PostQuestionnaireResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+		created.QuestionnaireId,
+		openapi.PostQuestionnaireResponseJSONRequestBody{
+			IsDraft: true,
+			Body:    []openapi.NewResponseBody{draftBody},
+		},
+		userOne,
+	)
+	require.NoError(t, err)
+
+	wsBody := openapi.NewResponseBody{QuestionId: questionID}
+	require.NoError(t, wsBody.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
+		QuestionType: "TextLong",
+		Answer:       " \t\n ",
+	}))
+	err = r.EditResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		createdResp.ResponseId,
+		openapi.EditResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{wsBody},
+		},
+	)
+	var httpErr *echo.HTTPError
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+
+	submitBody := openapi.NewResponseBody{QuestionId: questionID}
+	require.NoError(t, submitBody.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
+		QuestionType: "TextLong",
+		Answer:       "submitted text",
+	}))
+	require.NoError(t, r.EditResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		createdResp.ResponseId,
+		openapi.EditResponseJSONRequestBody{
+			IsDraft: false,
+			Body:    []openapi.NewResponseBody{submitBody},
+		},
+	))
+
+	txSpy := &countingTransaction{ITransaction: ITransaction}
+	rSpy := NewResponse(IQuestionnaire, IRespondent, IResponse, NewQuestionStore(IQuestion, IOption, IScaleLabel, IValidation), txSpy, model.NewIdempotencyKey())
+	err = rSpy.EditResponse(
+		e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+		createdResp.ResponseId,
+		openapi.EditResponseJSONRequestBody{
+			IsDraft: true,
+			Body:    []openapi.NewResponseBody{submitBody},
+		},
+	)
+	require.ErrorAs(t, err, &httpErr)
+	assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+	assert.Equal(t, 0, txSpy.calls)
+}
+
+func TestDeleteEmptyDraftAndEditDeleteUnpublishedAndConcurrentRace(t *testing.T) {
+	setupSampleQuestionnaire()
+	e := echo.New()
+
+	textQ := openapi.NewQuestion{Title: "Required Text", IsRequired: true}
+	require.NoError(t, textQ.FromQuestionSettingsText(openapi.QuestionSettingsText{
+		QuestionType: openapi.QuestionSettingsTextQuestionTypeText,
+	}))
+
+	created, err := q.PostQuestionnaire(e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()), openapi.PostQuestionnaireJSONRequestBody{
+		Admin:                    sampleAdmin,
+		Description:              "desc",
+		IsPublished:              true,
+		IsDuplicateAnswerAllowed: true,
+		ResponseViewableBy:       openapi.Anyone,
+		Target:                   sampleTarget,
+		Title:                    "response delete/unpublished/race test",
+		Questions:                []openapi.NewQuestion{textQ},
+	})
+	require.NoError(t, err)
+	qID := *created.Questions[0].QuestionId
+
+	t.Run("DeleteResponse on empty draft succeeds without ErrNoRecordDeleted", func(t *testing.T) {
+		emptyDraft, err := q.PostQuestionnaireResponse(
+			e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+			created.QuestionnaireId,
+			openapi.PostQuestionnaireResponseJSONRequestBody{IsDraft: true, Body: []openapi.NewResponseBody{}},
+			userOne,
+		)
+		require.NoError(t, err)
+		require.NoError(t, r.DeleteResponse(e.NewContext(httptest.NewRequest(http.MethodDelete, "/", nil), httptest.NewRecorder()), emptyDraft.ResponseId))
+	})
+
+	t.Run("EditResponse concurrent submit vs draft never overwrites submitted body with draft", func(t *testing.T) {
+		draftResp, err := q.PostQuestionnaireResponse(
+			e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+			created.QuestionnaireId,
+			openapi.PostQuestionnaireResponseJSONRequestBody{IsDraft: true, Body: []openapi.NewResponseBody{}},
+			userOne,
+		)
+		require.NoError(t, err)
+
+		submitBody := openapi.NewResponseBody{QuestionId: qID}
+		require.NoError(t, submitBody.FromResponseBodyText(openapi.ResponseBodyText{QuestionType: "Text", Answer: "final committed answer"}))
+		draftBody := openapi.NewResponseBody{QuestionId: qID}
+		require.NoError(t, draftBody.FromResponseBodyText(openapi.ResponseBodyText{QuestionType: "Text", Answer: "   "}))
+
+		var wg sync.WaitGroup
+		start := make(chan struct{})
+		var submitErr, draftErr error
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			<-start
+			submitErr = r.EditResponse(e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()), draftResp.ResponseId, openapi.EditResponseJSONRequestBody{
+				IsDraft: false, Body: []openapi.NewResponseBody{submitBody},
+			})
+		}()
+		go func() {
+			defer wg.Done()
+			<-start
+			draftErr = r.EditResponse(e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()), draftResp.ResponseId, openapi.EditResponseJSONRequestBody{
+				IsDraft: true, Body: []openapi.NewResponseBody{draftBody},
+			})
+		}()
+		close(start)
+		wg.Wait()
+
+		require.NoError(t, submitErr)
+		if draftErr != nil {
+			var httpErr *echo.HTTPError
+			require.ErrorAs(t, draftErr, &httpErr)
+			assert.Equal(t, http.StatusBadRequest, httpErr.Code)
+		}
+
+		finalResp, err := r.GetResponse(e.NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder()), draftResp.ResponseId)
+		require.NoError(t, err)
+		assert.False(t, finalResp.IsDraft)
+		require.Len(t, finalResp.Body, 1)
+		txt, err := finalResp.Body[0].AsResponseBodyText()
+		require.NoError(t, err)
+		assert.Equal(t, "final committed answer", txt.Answer)
+	})
+
+	t.Run("EditResponse and DeleteResponse fail with 405 when questionnaire becomes unpublished", func(t *testing.T) {
+		draftResp, err := q.PostQuestionnaireResponse(
+			e.NewContext(httptest.NewRequest(http.MethodPost, "/", nil), httptest.NewRecorder()),
+			created.QuestionnaireId,
+			openapi.PostQuestionnaireResponseJSONRequestBody{IsDraft: true, Body: []openapi.NewResponseBody{}},
+			userOne,
+		)
+		require.NoError(t, err)
+
+		require.NoError(t, q.EditQuestionnaire(
+			e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()),
+			created.QuestionnaireId,
+			openapi.EditQuestionnaireJSONRequestBody{
+				Title:                    created.Title,
+				Description:              created.Description,
+				ResponseViewableBy:       created.ResponseViewableBy,
+				IsPublished:              false,
+				IsAnonymous:              created.IsAnonymous,
+				IsDuplicateAnswerAllowed: created.IsDuplicateAnswerAllowed,
+				Questions:                created.Questions,
+			},
+		))
+
+		submitBody := openapi.NewResponseBody{QuestionId: qID}
+		require.NoError(t, submitBody.FromResponseBodyText(openapi.ResponseBodyText{QuestionType: "Text", Answer: "blocked"}))
+		var httpErr *echo.HTTPError
+		err = r.EditResponse(e.NewContext(httptest.NewRequest(http.MethodPatch, "/", nil), httptest.NewRecorder()), draftResp.ResponseId, openapi.EditResponseJSONRequestBody{
+			IsDraft: false, Body: []openapi.NewResponseBody{submitBody},
+		})
+		require.ErrorAs(t, err, &httpErr)
+		assert.Equal(t, http.StatusMethodNotAllowed, httpErr.Code)
+
+		err = r.DeleteResponse(e.NewContext(httptest.NewRequest(http.MethodDelete, "/", nil), httptest.NewRecorder()), draftResp.ResponseId)
+		require.ErrorAs(t, err, &httpErr)
+		assert.Equal(t, http.StatusMethodNotAllowed, httpErr.Code)
+	})
+}
+
+func TestEditResponseConcurrentRevision(t *testing.T) {
+	detail := createQuestionnaireFor(t, "revisionadmin", "revisionuser", true)
+	initial, err := q.PostQuestionnaireResponse(newTestEchoContext(), detail.QuestionnaireId,
+		sampleAnswersFor(t, detail.QuestionnaireId, false), "revisionuser")
+	require.NoError(t, err)
+	require.NotNil(t, initial.Revision)
+
+	edit := changedAnswers(t, detail.QuestionnaireId)
+	edit.Revision = initial.Revision
+	results := make(chan error, 2)
+	for range 2 {
+		go func() {
+			results <- r.EditResponse(newTestEchoContext(), initial.ResponseId, edit)
+		}()
+	}
+	first, second := <-results, <-results
+	if first != nil {
+		first, second = second, first
+	}
+	require.NoError(t, first)
+	requireHTTPStatus(t, second, http.StatusConflict)
+
+	current, err := r.GetResponse(newTestEchoContext(), initial.ResponseId)
+	require.NoError(t, err)
+	require.NotNil(t, current.Revision)
+	require.Equal(t, *initial.Revision+1, *current.Revision)
+	edit.Revision = current.Revision
+	require.NoError(t, r.EditResponse(newTestEchoContext(), initial.ResponseId, edit))
 }

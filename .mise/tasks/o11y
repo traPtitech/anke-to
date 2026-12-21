@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="トレースとメトリクスを見る Grafana 一式を起動する (http://localhost:3000)。dev 側で OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 を設定する"
+set -euo pipefail
+exec docker run --rm -p 127.0.0.1:3000:3000 -p 127.0.0.1:4318:4318 \
+  grafana/otel-lgtm:0.41.1@sha256:1b852b77d7bcadb7699bfe7c78a51d059dff85168de674728cf7abf4474645e5

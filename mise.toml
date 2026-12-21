@@ -1,0 +1,17 @@
+min_version = "2026.12.9"
+
+[settings]
+lockfile = true
+
+[tools]
+go = "1.26.5"
+node = "24.24.0"
+pnpm = "11.24.0"
+golangci-lint = "2.16.0"
+jq = "1.8.2"
+"npm:@informalsystems/quint" = "0.35.0"
+# rollup@2.80.0 は v2 系の手動公開で、GitHub の v2.80.0 タグと同じコミットから作られている
+"npm:@stoplight/spectral-cli" = { version = "6.17.1", trust_policy_excludes = ["rollup@2.80.0"] }
+
+[env]
+TZ = "Asia/Tokyo"

@@ -165,6 +165,9 @@ type EditResponse struct {
 	Body       []NewResponseBody `json:"body"`
 	IsDraft    bool              `json:"is_draft"`
 	ResponseId *int              `json:"response_id,omitempty"`
+
+	// Revision 編集開始時の版番号。指定すると競合時に更新を拒否します
+	Revision *int `json:"revision,omitempty"`
 }
 
 // Groups defines model for Groups.
@@ -403,8 +406,18 @@ type QuestionnaireDetail struct {
 	QuestionnaireId int        `json:"questionnaire_id"`
 	Questions       []Question `json:"questions"`
 
-	// Respondents 回答者の一覧。匿名アンケートでも返る。
+	// RespondentCount 回答した人数（ユニークな回答者数）。匿名アンケートでも実際の人数を返す。
+	// 重複回答が許可されている場合でも、同一ユーザーは1人として数える。
+	// （respondents 配列は匿名時に空になるため、人数はこちらを参照する。）
+	RespondentCount *int `json:"respondent_count,omitempty"`
+
+	// Respondents 回答者の一覧。匿名アンケートの場合は空配列。
 	Respondents []TraqId `json:"respondents"`
+
+	// ResponseCount 回答（提出）の総数。匿名アンケートでも実際の数を返す。
+	// 重複回答が許可されている場合は、同一ユーザーが複数回提出した回答もすべて数える。
+	// 重複が許可されていない場合は respondent_count と一致する。
+	ResponseCount *int `json:"response_count,omitempty"`
 
 	// ResponseDueDateTime 回答期限。この日時を過ぎたら回答できなくなる。nullの場合は回答期限なし。
 	ResponseDueDateTime *time.Time `json:"response_due_date_time,omitempty"`
@@ -555,8 +568,11 @@ type Response struct {
 	QuestionnaireId int            `json:"questionnaire_id"`
 
 	// Respondent 回答者のtraQ ID。匿名回答の場合は返しません。
-	Respondent  *TraqId   `json:"respondent,omitempty"`
-	ResponseId  int       `json:"response_id"`
+	Respondent *TraqId `json:"respondent,omitempty"`
+	ResponseId int     `json:"response_id"`
+
+	// Revision 回答の個別取得時に返す版番号
+	Revision    *int      `json:"revision,omitempty"`
 	SubmittedAt time.Time `json:"submitted_at"`
 }
 
@@ -732,6 +748,9 @@ type HasMyDraftInQuery = bool
 // HasMyResponseInQuery defines model for hasMyResponseInQuery.
 type HasMyResponseInQuery = bool
 
+// IdempotencyKeyInHeader defines model for idempotencyKeyInHeader.
+type IdempotencyKeyInHeader = string
+
 // IsDraftInQuery defines model for isDraftInQuery.
 type IsDraftInQuery = bool
 
@@ -773,7 +792,7 @@ type SortInQuery = SortType
 
 // GetQuestionnairesParams defines parameters for GetQuestionnaires.
 type GetQuestionnairesParams struct {
-	// Sort 並び順 (作成日時が新しい "created_at", 作成日時が古い "-created_at", タイトルの昇順 "title", タイトルの降順 "-title", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" )
+	// Sort 作成日時 (created_at)、更新日時 (modified_at)、タイトル (title) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。
 	Sort *SortInQuery `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// Search タイトルの検索
@@ -803,16 +822,26 @@ type GetQuestionnairesParams struct {
 
 	// IsDraft trueの場合、自分が管理者である下書き（未公開）のアンケートのみを取得する。
 	// falseの場合、公開済みのアンケートのみを取得する。
-	// 存在しない場合、公開済みのアンケートと自分が管理者である下書きのアンケートをすべて取得する。
+	// 省略時は公開済みのアンケートのみを取得する。ただし、onlyAdministratedByMe=true の場合は、自分が管理する公開済みと下書きの両方を取得する。
 	IsDraft *QuestionnaireisDraftInQuery `form:"isDraft,omitempty" json:"isDraft,omitempty"`
 
 	// CountOnly trueの場合、questionnaires は空配列で返し、件数情報のみ取得する。page は無視される。
 	CountOnly *CountOnlyInQuery `form:"countOnly,omitempty" json:"countOnly,omitempty"`
 }
 
+// PostQuestionnaireParams defines parameters for PostQuestionnaire.
+type PostQuestionnaireParams struct {
+	// IdempotencyKey 作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+	// 推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+	// 24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+	// 同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+	// 同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+	IdempotencyKey *IdempotencyKeyInHeader `json:"Idempotency-Key,omitempty"`
+}
+
 // GetQuestionnaireResponsesParams defines parameters for GetQuestionnaireResponses.
 type GetQuestionnaireResponsesParams struct {
-	// Sort 並び順 (作成日時が新しい "submitted_at", 作成日時が古い "-submitted_at", TraqIDの昇順 "traqid", TraqIDの降順 "-traqid", 更新日時が新しい "modified_at", 更新日時が古い "-modified_at" )
+	// Sort 提出日時 (submitted_at)、更新日時 (modified_at)、traQ ID (traqid) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。
 	Sort *ResponseSortInQuery `form:"sort,omitempty" json:"sort,omitempty"`
 
 	// OnlyMyResponse 自分の回答のみ取得 (true), 自分の回答以外も含めてすべて取得 (false)。デフォルトはfalse。
@@ -820,6 +849,16 @@ type GetQuestionnaireResponsesParams struct {
 
 	// IsDraft trueの場合、下書きのみを取得する。falseの場合、下書きではないもののみを取得する。存在しない場合はすべて取得する。
 	IsDraft *IsDraftInQuery `form:"isDraft,omitempty" json:"isDraft,omitempty"`
+}
+
+// PostQuestionnaireResponseParams defines parameters for PostQuestionnaireResponse.
+type PostQuestionnaireResponseParams struct {
+	// IdempotencyKey 作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+	// 推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+	// 24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+	// 同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+	// 同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+	IdempotencyKey *IdempotencyKeyInHeader `json:"Idempotency-Key,omitempty"`
 }
 
 // GetMyResponsesParams defines parameters for GetMyResponses.

@@ -3,6 +3,8 @@ package model
 import (
 	"context"
 	"errors"
+	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -1405,5 +1407,331 @@ func TestTestCheckRespondent(t *testing.T) {
 		}
 
 		assertion.Equal(testCase.expect.isRespondent, isRespondent, testCase.description, "isRespondent")
+	}
+}
+
+func TestGetNotAllRespondedQuestionnaireIDs(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+
+	emptyRes, err := respondentImpl.GetNotAllRespondedQuestionnaireIDs(ctx, []int{})
+	require.NoError(t, err)
+	assert.Empty(t, emptyRes)
+
+	qNoTargets, err := questionnaireImpl.InsertQuestionnaire(ctx, "no targets", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+
+	qAllSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "all submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qAllSubmitted, []string{userOne, userTwo}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qAllSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qAllSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qDraftOnly, err := questionnaireImpl.InsertQuestionnaire(ctx, "draft only", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qDraftOnly, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qDraftOnly, null.Time{})
+	require.NoError(t, err)
+
+	qDeletedResponse, err := questionnaireImpl.InsertQuestionnaire(ctx, "deleted response", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qDeletedResponse, []string{userOne}))
+	deletedRespID, err := respondentImpl.InsertRespondent(ctx, userOne, qDeletedResponse, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	require.NoError(t, respondentImpl.DeleteRespondent(ctx, deletedRespID))
+
+	qPartial, err := questionnaireImpl.InsertQuestionnaire(ctx, "partial", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qPartial, []string{userOne, userTwo}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qPartial, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qMultiSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "multi submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMultiSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMultiSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMultiSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qMixedDraftAndSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "mixed draft and submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMixedDraftAndSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMixedDraftAndSubmitted, null.Time{})
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userOne, qMixedDraftAndSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	qNonTargetSubmitted, err := questionnaireImpl.InsertQuestionnaire(ctx, "non-target submitted", "", null.NewTime(time.Now(), false), "public", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, targetImpl.InsertTargets(ctx, qNonTargetSubmitted, []string{userOne}))
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qNonTargetSubmitted, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	notAll, err := respondentImpl.GetNotAllRespondedQuestionnaireIDs(ctx, []int{
+		qNoTargets,
+		qAllSubmitted,
+		qDraftOnly,
+		qDeletedResponse,
+		qPartial,
+		qMultiSubmitted,
+		qMixedDraftAndSubmitted,
+		qNonTargetSubmitted,
+	})
+	require.NoError(t, err)
+
+	assert.False(t, notAll[qNoTargets])
+	assert.False(t, notAll[qAllSubmitted])
+	assert.True(t, notAll[qDraftOnly])
+	assert.True(t, notAll[qDeletedResponse])
+	assert.True(t, notAll[qPartial])
+	assert.False(t, notAll[qMultiSubmitted])
+	assert.False(t, notAll[qMixedDraftAndSubmitted])
+	assert.True(t, notAll[qNonTargetSubmitted])
+}
+
+func TestGetMyResponseGroupsTargetsAllMention(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	qAll, err := questionnaireImpl.InsertQuestionnaire(ctx, "all mention target", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		_ = targetImpl.DeleteTargets(context.Background(), qAll)
+		_ = questionnaireImpl.DeleteQuestionnaire(context.Background(), qAll)
+	})
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qAll, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qAll, []string{"traP"}))
+
+	qOther, err := questionnaireImpl.InsertQuestionnaire(ctx, "other target", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qOther, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qOther, []string{userThree}))
+
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qAll, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	_, err = respondentImpl.InsertRespondent(ctx, userTwo, qOther, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	groups, pageMax, err := respondentImpl.GetMyResponseGroups(ctx, userTwo, []int{qAll, qOther}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pageMax)
+	require.Len(t, groups, 2)
+
+	byQID := make(map[int]MyResponseQuestionnaireInfo, len(groups))
+	for _, g := range groups {
+		byQID[g.QuestionnaireInfo.QuestionnaireID] = g.QuestionnaireInfo
+	}
+	assert.True(t, byQID[qAll].IsTargetingMe)
+	assert.False(t, byQID[qOther].IsTargetingMe)
+}
+
+func TestGetMyResponseGroupsMultipleResponsesPreserveBodies(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	qMulti, err := questionnaireImpl.InsertQuestionnaire(ctx, "multi response slice realloc", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qMulti, []string{userOne}))
+	require.NoError(t, targetImpl.InsertTargets(ctx, qMulti, []string{userTwo}))
+
+	questionTextID, err := questionImpl.InsertQuestion(ctx, qMulti, 1, 1, "Text", "Q1", "", true)
+	require.NoError(t, err)
+	questionCheckID, err := questionImpl.InsertQuestion(ctx, qMulti, 1, 2, "Checkbox", "Q2", "", false)
+	require.NoError(t, err)
+
+	expectedTexts := []string{"first", "second", "third", "fourth", "fifth"}
+	expectedRespIDs := make([]int, 0, len(expectedTexts))
+	for _, ans := range expectedTexts {
+		respID, err := respondentImpl.InsertRespondent(ctx, userTwo, qMulti, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		expectedRespIDs = append(expectedRespIDs, respID)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: questionTextID, Data: ans},
+			{QuestionID: questionCheckID, Data: "optA"},
+		}))
+	}
+
+	groups, pageMax, err := respondentImpl.GetMyResponseGroups(ctx, userTwo, []int{qMulti}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, pageMax)
+	require.Len(t, groups, 1)
+	require.Len(t, groups[0].Responses, len(expectedTexts))
+
+	for i, detail := range groups[0].Responses {
+		assert.Equal(t, expectedRespIDs[i], detail.ResponseID)
+		require.Len(t, detail.Responses, 2, "response %d lost bodies due to slice reallocation", detail.ResponseID)
+		assert.Equal(t, questionTextID, detail.Responses[0].QuestionID)
+		assert.Equal(t, expectedTexts[i], detail.Responses[0].Body.String)
+		assert.True(t, detail.Responses[0].Body.Valid)
+		assert.Equal(t, questionCheckID, detail.Responses[1].QuestionID)
+		assert.Equal(t, []string{"optA"}, detail.Responses[1].OptionResponse)
+	}
+}
+
+func TestStreamRespondentDetails(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "stream batch test", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, questionnaireID, []string{userOne}))
+
+	qTextID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "q1", "", true)
+	require.NoError(t, err)
+	qCheckID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 2, "Checkbox", "q2", "", false)
+	require.NoError(t, err)
+
+	const total = 120
+	for i := range total {
+		user := fmt.Sprintf("stream_user_%03d", i)
+		respID, err := respondentImpl.InsertRespondent(ctx, user, questionnaireID, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: qTextID, Data: fmt.Sprintf("answer-%03d", i)},
+			{QuestionID: qCheckID, Data: "optA"},
+		}))
+	}
+
+	var streamed []RespondentDetail
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+		assert.False(t, isAnon)
+		streamed = append(streamed, detail)
+		return nil
+	})
+	require.NoError(t, err)
+	require.Len(t, streamed, total)
+	for i, d := range streamed {
+		assert.Equal(t, fmt.Sprintf("stream_user_%03d", i), d.TraqID)
+		require.Len(t, d.Responses, 2)
+		assert.Equal(t, fmt.Sprintf("answer-%03d", i), d.Responses[0].Body.String)
+		assert.Equal(t, []string{"optA"}, d.Responses[1].OptionResponse)
+	}
+
+	all, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", false, "", nil)
+	require.NoError(t, err)
+	assert.Equal(t, all, streamed)
+
+	var dbRespCount int64
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Respondents{}).Where("questionnaire_id = ?", questionnaireID).Count(&dbRespCount).Error)
+	assert.Equal(t, int64(total), dbRespCount)
+
+	deletedRespIDs, err := respondentImpl.DeleteRespondentsByQuestionnaireID(ctx, questionnaireID)
+	require.NoError(t, err)
+	assert.Len(t, deletedRespIDs, total)
+	require.NoError(t, responseImpl.DeleteResponsesByResponseIDs(ctx, deletedRespIDs))
+
+	var remainingRespondents, remainingResponses int64
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Respondents{}).Where("questionnaire_id = ?", questionnaireID).Count(&remainingRespondents).Error)
+	require.NoError(t, db.Session(&gorm.Session{NewDB: true}).Model(&Responses{}).Where("response_id IN (?)", deletedRespIDs).Count(&remainingResponses).Error)
+	assert.Zero(t, remainingRespondents)
+	assert.Zero(t, remainingResponses)
+}
+
+func TestStreamRespondentDetailsSnapshotIsolation(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	questionnaireID, err := questionnaireImpl.InsertQuestionnaire(ctx, "stream snapshot test", "", null.NewTime(time.Now(), false), "administrators", true, false, true)
+	require.NoError(t, err)
+	qTextID, err := questionImpl.InsertQuestion(ctx, questionnaireID, 1, 1, "Text", "q1", "", false)
+	require.NoError(t, err)
+
+	for i := range 60 {
+		respID, err := respondentImpl.InsertRespondent(ctx, fmt.Sprintf("snap_user_%02d", i), questionnaireID, null.NewTime(time.Now(), true))
+		require.NoError(t, err)
+		require.NoError(t, responseImpl.InsertResponses(ctx, respID, []*ResponseMeta{
+			{QuestionID: qTextID, Data: fmt.Sprintf("v-%02d", i)},
+		}))
+	}
+
+	seenCount := 0
+	mutated := false
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+		seenCount++
+		assert.False(t, isAnon)
+		assert.NotEmpty(t, detail.TraqID)
+		if !mutated {
+			mutated = true
+			_, addErr := respondentImpl.InsertRespondent(context.Background(), "late_comer", questionnaireID, null.NewTime(time.Now(), true))
+			if addErr != nil {
+				return addErr
+			}
+			return db.Session(&gorm.Session{NewDB: true}).Model(&Questionnaires{}).Where("id = ?", questionnaireID).Update("is_anonymous", true).Error
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 60, seenCount, "stream should reflect consistent initial snapshot without late_comer")
+}
+
+func TestGetMyResponseGroupsExcludesUnpublishedUnlessAdmin(t *testing.T) {
+	t.Parallel()
+
+	ctx := context.Background()
+	nonAdminUser := "myresp_unpub_nonadmin"
+	adminUser := "myresp_unpub_admin"
+
+	qUnpub, err := questionnaireImpl.InsertQuestionnaire(ctx, "unpublished myResponses test", "", null.NewTime(time.Now(), false), "administrators", false, false, true)
+	require.NoError(t, err)
+	require.NoError(t, administratorImpl.InsertAdministrators(ctx, qUnpub, []string{adminUser}))
+
+	_, err = respondentImpl.InsertRespondent(ctx, nonAdminUser, qUnpub, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+	adminRespID, err := respondentImpl.InsertRespondent(ctx, adminUser, qUnpub, null.NewTime(time.Now(), true))
+	require.NoError(t, err)
+
+	nonAdminGroups, nonAdminPages, err := respondentImpl.GetMyResponseGroups(ctx, nonAdminUser, []int{qUnpub}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 0, nonAdminPages)
+	assert.Empty(t, nonAdminGroups)
+
+	adminGroups, adminPages, err := respondentImpl.GetMyResponseGroups(ctx, adminUser, []int{qUnpub}, nil, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, adminPages)
+	require.Len(t, adminGroups, 1)
+	assert.Equal(t, adminRespID, adminGroups[0].Responses[0].ResponseID)
+}
+
+func TestSortRespondentDetailRejectsOutOfRangeQuestionEvenWithoutResponses(t *testing.T) {
+	for _, column := range []int{2, -2, math.MaxInt, math.MinInt} {
+		_, err := sortRespondentDetail(column, 1, nil)
+		require.Error(t, err, "column %d", column)
+	}
+}
+
+func TestSortRespondentDetailNumbersKeepMissingAnswersLast(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		column int
+		want   []int
+	}{
+		{"ascending", 1, []int{4, 6, 2, 5, 1, 3}},
+		{"descending", -1, []int{2, 5, 6, 4, 1, 3}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			answers := []null.String{
+				{}, null.StringFrom("10"), null.StringFrom(""),
+				null.StringFrom("-1.5"), null.StringFrom("10.0"), null.StringFrom("0"),
+			}
+			var respondents []RespondentDetail
+			for i, answer := range answers {
+				respondents = append(respondents, RespondentDetail{
+					ResponseID: i + 1,
+					Responses:  []ResponseBody{{QuestionType: "Number", Body: answer}},
+				})
+			}
+
+			sorted, err := sortRespondentDetail(tc.column, 1, respondents)
+			require.NoError(t, err)
+			var ids []int
+			for _, respondent := range sorted {
+				ids = append(ids, respondent.ResponseID)
+			}
+			require.Equal(t, tc.want, ids)
+		})
 	}
 }

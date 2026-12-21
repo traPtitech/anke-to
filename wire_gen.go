@@ -15,33 +15,40 @@ import (
 )
 
 import (
-	_ "net/http/pprof"
+	_ "time/tzdata"
 )
 
 // Injectors from wire.go:
 
 func InjectAPIServer() *handler.Handler {
 	questionnaire := model.NewQuestionnaire()
-	target := model.NewTarget()
-	targetGroup := model.NewTargetGroup()
-	targetUser := model.NewTargetUser()
-	administrator := model.NewAdministrator()
-	administratorGroup := model.NewAdministratorGroup()
-	administratorUser := model.NewAdministratorUser()
+	respondent := model.NewRespondent()
 	question := model.NewQuestion()
 	option := model.NewOption()
 	scaleLabel := model.NewScaleLabel()
 	validation := model.NewValidation()
-	transaction := model.NewTransaction()
-	respondent := model.NewRespondent()
-	webhook := traq.NewWebhook()
+	questionStore := controller.NewQuestionStore(question, option, scaleLabel, validation)
+	questionnaireQuery := controller.NewQuestionnaireQuery(questionnaire, respondent, questionStore)
+	target := model.NewTarget()
+	targetUser := model.NewTargetUser()
+	targetGroup := model.NewTargetGroup()
+	administrator := model.NewAdministrator()
+	administratorUser := model.NewAdministratorUser()
+	administratorGroup := model.NewAdministratorGroup()
+	reminderTarget := model.NewReminderTarget()
+	memberStore := controller.NewMemberStore(target, targetUser, targetGroup, administrator, administratorUser, administratorGroup, reminderTarget)
 	response := model.NewResponse()
-	controllerResponse := controller.NewResponse(questionnaire, respondent, response, target, question, option, validation, scaleLabel, transaction)
-	reminder := controller.NewReminder()
-	controllerQuestionnaire := controller.NewQuestionnaire(questionnaire, target, targetGroup, targetUser, administrator, administratorGroup, administratorUser, question, option, scaleLabel, validation, transaction, respondent, webhook, controllerResponse, reminder)
-	middleware := controller.NewMiddleware(administrator, respondent, question, questionnaire)
+	responseStore := controller.NewResponseStore(respondent, response)
+	transaction := model.NewTransaction()
+	webhook := traq.NewWebhook()
 	apiClient := traq.NewTraqAPIClient()
-	handlerHandler := handler.NewHandler(controllerQuestionnaire, controllerResponse, reminder, middleware, apiClient)
+	reminder := controller.NewReminder(apiClient)
+	idempotencyKey := model.NewIdempotencyKey()
+	questionnaireCommand := controller.NewQuestionnaireCommand(questionnaire, memberStore, questionStore, responseStore, transaction, webhook, apiClient, reminder, questionnaireQuery, idempotencyKey)
+	remindStatus := controller.NewRemindStatus(questionnaire, target, reminderTarget)
+	controllerResponse := controller.NewResponse(questionnaire, respondent, response, questionStore, transaction, idempotencyKey)
+	middleware := controller.NewMiddleware(administrator, respondent, question, questionnaire)
+	handlerHandler := handler.NewHandler(questionnaireQuery, questionnaireCommand, remindStatus, controllerResponse, reminder, middleware, apiClient)
 	return handlerHandler
 }
 
@@ -63,4 +70,6 @@ var (
 	validationBind         = wire.Bind(new(model.IValidation), new(*model.Validation))
 	transactionBind        = wire.Bind(new(model.ITransaction), new(*model.Transaction))
 	webhookBind            = wire.Bind(new(traq.IWebhook), new(*traq.Webhook))
+	reminderTargetBind     = wire.Bind(new(controller.ReminderTargetRepository), new(*model.ReminderTarget))
+	idempotencyKeyBind     = wire.Bind(new(controller.IdempotencyKeyRepository), new(*model.IdempotencyKey))
 )

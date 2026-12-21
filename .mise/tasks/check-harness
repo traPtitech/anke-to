@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+#MISE description="ルーブリックの参照先、探索コマンド、開発環境の分離を検査する"
+set -euo pipefail
+node --test e2e/{exploration,harness}/*.test.mjs

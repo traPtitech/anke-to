@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+#MISE description="CI と同じ検査をすべて実行する (静的検査、テスト、形式検証、E2E)"
+set -euo pipefail
+mise run check-generated
+mise run check-server ::: check-client ::: spec-check
+mise run test
+mise run spec-verify ::: spec-traces --check
+mise run e2e

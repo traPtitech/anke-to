@@ -23,11 +23,11 @@ type Questions struct {
 	QuestionnaireID int            `json:"questionnaireID"     gorm:"type:int(11);not null"`
 	PageNum         int            `json:"page_num"            gorm:"type:int(11);not null"`
 	QuestionNum     int            `json:"question_num"        gorm:"type:int(11);not null"`
-	Type            string         `json:"type"                gorm:"type:char(20);size:20;not null"`
+	Type            string         `json:"type"                gorm:"type:char(20);size:20;not null;index:idx_question_metrics,priority:1"`
 	Body            string         `json:"body"                gorm:"type:text;default:NULL"`
 	Description     string         `json:"description"         gorm:"type:text;default:NULL"`
-	IsRequired      bool           `json:"is_required"         gorm:"type:tinyint(4);size:4;not null;default:0"`
-	DeletedAt       gorm.DeletedAt `json:"-"          gorm:"type:TIMESTAMP NULL;default:NULL"`
+	IsRequired      bool           `json:"is_required"         gorm:"type:tinyint(4);size:4;not null;default:0;index:idx_question_metrics,priority:2"`
+	DeletedAt       gorm.DeletedAt `json:"-"          gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_question_metrics,priority:3"`
 	CreatedAt       time.Time      `json:"created_at"          gorm:"type:timestamp;not null;default:CURRENT_TIMESTAMP"`
 	Options         []Options      `json:"-"  gorm:"foreignKey:QuestionID"`
 	Responses       []Responses    `json:"-"  gorm:"foreignKey:QuestionID"`
@@ -116,11 +116,9 @@ func (*Question) UpdateQuestion(ctx context.Context, questionnaireID int, pageNu
 	if result.Error != nil {
 		return fmt.Errorf("failed to update a question record: %w", result.Error)
 	}
+	// 存在は確認済みなので、0件は内容が変わらなかったことを表す (id は主キーなので2件以上にはならない)
 	if result.RowsAffected == 0 {
 		return ErrNoRecordUpdated
-	}
-	if result.RowsAffected != 1 {
-		return fmt.Errorf("expected to update 1 question record, but updated %d question records", result.RowsAffected)
 	}
 
 	return nil
