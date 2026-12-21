@@ -1,10 +1,8 @@
 package controller
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -42,10 +40,10 @@ func sampleAnswersFor(t *testing.T, questionnaireID int, isDraft bool) openapi.N
 
 func TestGetMyResponses(t *testing.T) {
 	t.Parallel()
-	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
 	body := newSampleQuestionnaire()
 	body.IsAnonymous = true
-	anon := postListQuestionnaire(t, body)
+	anon := createSampleQuestionnaire(t, body).QuestionnaireId
 	ids := []int{id, anon}
 	first := postSampleResponse(t, id, userOne, false)
 	second := postSampleResponse(t, id, userOne, false)
@@ -99,549 +97,101 @@ func TestGetMyResponses(t *testing.T) {
 	})
 }
 
+func assertResponse(t *testing.T, id int, anonymous bool, want openapi.NewResponse, got openapi.Response) {
+	t.Helper()
+	assert.Equal(t, id, got.QuestionnaireId)
+	assert.Equal(t, anonymous, got.IsAnonymous)
+	if anonymous {
+		assert.Nil(t, got.Respondent)
+	} else {
+		require.NotNil(t, got.Respondent)
+		assert.Equal(t, userOne, *got.Respondent)
+	}
+	assert.Equal(t, want.IsDraft, got.IsDraft)
+	assert.Equal(t, want.IsDraft, got.SubmittedAt.IsZero())
+	assert.NotZero(t, got.ModifiedAt)
+	expected, err := json.Marshal(want.Body)
+	require.NoError(t, err)
+	actual, err := json.Marshal(got.Body)
+	require.NoError(t, err)
+	assert.JSONEq(t, string(expected), string(actual))
+}
+
+func expireQuestionnaire(t *testing.T, id int) {
+	t.Helper()
+	require.NoError(t, IQuestionnaire.UpdateQuestionnaireLimit(t.Context(), id, null.TimeFrom(time.Now().Add(-24*time.Hour))))
+}
+
 func TestGetResponse(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response0, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	questionnaireAnonymous := newSampleQuestionnaire()
-	questionnaireAnonymous.IsAnonymous = true
-	e = echo.New()
-	body, err = json.Marshal(questionnaireAnonymous)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
-	require.NoError(t, err)
-
-	newResponse = sampleAnswersFor(t, questionnaireAnonymousDetail.QuestionnaireId, false)
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response1, err := q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	type args struct {
-		isAnonymousQuestionnaire bool
-		invalidResponseID        bool
+	for _, anonymous := range []bool{false, true} {
+		t.Run(fmt.Sprintf("anonymous=%t", anonymous), func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			p.IsAnonymous = anonymous
+			id := createSampleQuestionnaire(t, p).QuestionnaireId
+			answers := sampleAnswersFor(t, id, false)
+			posted, err := q.PostQuestionnaireResponse(newTestEchoContext(), id, answers, userOne)
+			require.NoError(t, err)
+			got, err := r.GetResponse(newTestEchoContext(), posted.ResponseId)
+			require.NoError(t, err)
+			assert.Equal(t, posted, got)
+			assertResponse(t, id, anonymous, answers, got)
+		})
 	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	testCases := []test{
-		{
-			description: "valid",
-		},
-		{
-			description: "invalid response id",
-			args: args{
-				invalidResponseID: true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "anonymous questionnaire",
-			args: args{
-				isAnonymousQuestionnaire: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		var responseID int
-		if !testCase.args.invalidResponseID {
-			if !testCase.args.isAnonymousQuestionnaire {
-				responseID = response0.ResponseId
-			} else {
-				responseID = response1.ResponseId
-			}
-		} else {
-			responseID = 10000
-			valid := true
-			for valid {
-				c := context.Background()
-				_, err := IRespondent.GetRespondent(c, responseID)
-				if err == model.ErrRecordNotFound {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting respondent")
-				} else {
-					responseID *= 10
-				}
-			}
-		}
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/responses/%d", responseID), nil)
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		response, err := r.GetResponse(ctx, responseID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		if !testCase.args.isAnonymousQuestionnaire {
-			assertion.Equal(response0.Body, response.Body, testCase.description, "response body")
-			if response.Respondent != nil {
-				assertion.Equal(response0.IsAnonymous, response.IsAnonymous, testCase.description, "response isAnonymous")
-			} else {
-				assertion.Equal(response0.IsAnonymous, response.IsAnonymous, testCase.description, "response isAnonymous")
-			}
-			assertion.Equal(response0.IsDraft, response.IsDraft, testCase.description, "response isDraft")
-			assertion.WithinDuration(response0.ModifiedAt.UTC().Truncate(time.Second), response.ModifiedAt.UTC(), time.Second, testCase.description, "response modifiedAt")
-			assertion.Equal(response0.QuestionnaireId, response.QuestionnaireId, testCase.description, "response questionnaireID")
-			if response.Respondent != nil {
-				assertion.Equal(*response0.Respondent, *response.Respondent, testCase.description, "response respondent")
-			} else {
-				assertion.Equal(response0.Respondent, response.Respondent, testCase.description, "response respondent")
-			}
-			assertion.Equal(response0.ResponseId, response.ResponseId, testCase.description, "response responseID")
-			assertion.Equal(response0.QuestionnaireId, response.QuestionnaireId, testCase.description, "response questionnaireID")
-			assertion.WithinDuration(response0.SubmittedAt.UTC().Truncate(time.Second), response.SubmittedAt.UTC(), time.Second, testCase.description, "response submittedAt")
-		} else {
-			assertion.Equal(response1.Body, response.Body, testCase.description, "response body")
-			if response.Respondent != nil {
-				assertion.Equal(response1.IsAnonymous, response.IsAnonymous, testCase.description, "response isAnonymous")
-			} else {
-				assertion.Equal(response1.IsAnonymous, response.IsAnonymous, testCase.description, "response isAnonymous")
-			}
-			assertion.Equal(response1.IsDraft, response.IsDraft, testCase.description, "response isDraft")
-			assertion.WithinDuration(response1.ModifiedAt.UTC().Truncate(time.Second), response.ModifiedAt.UTC(), time.Second, testCase.description, "response modifiedAt")
-			assertion.Equal(response1.QuestionnaireId, response.QuestionnaireId, testCase.description, "response questionnaireID")
-			assertion.Nil(response.Respondent, testCase.description, "anonymous questionnaire respondent")
-			assertion.Equal(response1.ResponseId, response.ResponseId, testCase.description, "response responseID")
-			assertion.Equal(response1.QuestionnaireId, response.QuestionnaireId, testCase.description, "response questionnaireID")
-			assertion.WithinDuration(response1.SubmittedAt.UTC().Truncate(time.Second), response.SubmittedAt.UTC(), time.Second, testCase.description, "response submittedAt")
-		}
-	}
+	_, err := r.GetResponse(newTestEchoContext(), 1<<30)
+	requireHTTPStatus(t, err, http.StatusNotFound)
 }
 
 func TestDeleteResponse(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	type args struct {
-		invalidResponseID bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				invalidResponseID: false,
-			},
-		},
-		{
-			description: "invalid",
-			args: args{
-				invalidResponseID: true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		questionnaire := newSampleQuestionnaire()
-		e := echo.New()
-		body, err := json.Marshal(questionnaire)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-		require.NoError(t, err)
-		var responseID int
-		if !testCase.args.invalidResponseID {
-
-			newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-			e := echo.New()
-			body, err := json.Marshal(questionnaire)
-			require.NoError(t, err)
-			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-			rec := httptest.NewRecorder()
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			ctx := e.NewContext(req, rec)
-			response, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, "userOne")
-			require.NoError(t, err)
-
-			responseID = response.ResponseId
-		} else {
-			responseID = 10000
-			valid := true
-			for valid {
-				c := context.Background()
-				_, err := IRespondent.GetRespondent(c, responseID)
-				if err == model.ErrRecordNotFound {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting respondent")
-				} else {
-					responseID *= 10
-				}
-			}
-		}
-
-		e = echo.New()
-		req = httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/responses/%d", responseID), nil)
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		err = r.DeleteResponse(ctx, responseID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-
-		c := context.Background()
-		_, err = IRespondent.GetRespondent(c, responseID)
-
-		if err == nil {
-			assertion.Fail("response not deleted")
-		} else if err != model.ErrRecordNotFound {
-			assertion.Fail("unexpected error during getting respondent")
-		}
-	}
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	responseID := postSampleResponse(t, id, userOne, false)
+	require.NoError(t, r.DeleteResponse(newTestEchoContext(), responseID))
+	_, err := IRespondent.GetRespondent(t.Context(), responseID)
+	require.ErrorIs(t, err, model.ErrRecordNotFound)
+	requireHTTPStatus(t, r.DeleteResponse(newTestEchoContext(), responseID), http.StatusNotFound)
 }
 
 func TestEditResponse(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
-
-	questionnaire := newSampleQuestionnaire()
-	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
-	questionnaire.IsAnonymous = true
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDetailAnonymous, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDetailNoDue, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	type args struct {
-		invalidResponseID   bool
-		questionnaireDetail openapi.QuestionnaireDetail
-		isAnonymous         bool
-		params              openapi.PostQuestionnaireResponseJSONRequestBody
-		userID              string
-		isTimeAfterDue      bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	sampleResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-	answers := sampleResponse.Body
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params:              sampleResponse,
-				userID:              userOne,
-			},
-		},
-		{
-			description: "invalid edit to draft",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body:    answers,
-					IsDraft: true,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response id",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				invalidResponseID:   true,
-				params:              sampleResponse,
-				userID:              userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-	sampleResponse = sampleAnswersFor(t, questionnaireDetailAnonymous.QuestionnaireId, false)
-	testCases = append(testCases, test{
-		description: "valid anonymous",
-		args: args{
-			questionnaireDetail: questionnaireDetailAnonymous,
-			isAnonymous:         true,
-			params:              sampleResponse,
-			userID:              userOne,
-		},
-	})
-
-	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoDue.QuestionnaireId, false)
-	testCases = append(testCases, test{
-		description: "questionnaire no due",
-		args: args{
-			questionnaireDetail: questionnaireDetailNoDue,
-			params:              sampleResponse,
-			userID:              userOne,
-		},
-	})
-
-	testCases = append(testCases, test{
-		description: "expired questionnaire",
-		args: args{
-			questionnaireDetail: questionnaireDetail,
-			params:              sampleResponse,
-			userID:              userOne,
-			isTimeAfterDue:      true,
-		},
-		expect: expect{
-			isErr: true,
-		},
-	})
-
-	for _, testCase := range testCases {
-
-		sampleResponse := sampleAnswersFor(t, testCase.args.questionnaireDetail.QuestionnaireId, false)
-		e = echo.New()
-		body, err = json.Marshal(sampleResponse)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", testCase.args.questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		response, err := q.PostQuestionnaireResponse(ctx, testCase.args.questionnaireDetail.QuestionnaireId, sampleResponse, testCase.args.userID)
-		require.NoError(t, err)
-
-		var responseID int
-		if !testCase.args.invalidResponseID {
-			responseID = response.ResponseId
-		} else {
-			responseID = 10000
-			valid := true
-			for valid {
-				c := context.Background()
-				_, err := IRespondent.GetRespondent(c, responseID)
-				if err == model.ErrRecordNotFound {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting respondent")
-				} else {
-					responseID *= 10
-				}
+	for _, tc := range []struct {
+		name                             string
+		anonymous, noDue, draft, expired bool
+		wantError                        int
+	}{
+		{name: "submitted"},
+		{name: "anonymous", anonymous: true},
+		{name: "no deadline", noDue: true},
+		{name: "submitted to draft", draft: true, wantError: http.StatusBadRequest},
+		{name: "expired", expired: true, wantError: http.StatusMethodNotAllowed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			p.IsAnonymous = tc.anonymous
+			if !tc.noDue {
+				p.ResponseDueDateTime = new(time.Now().Add(24 * time.Hour))
 			}
-		}
-
-		if testCase.args.isTimeAfterDue {
-			c := context.Background()
-			responseDueDateTime := null.Time{}
-			responseDueDateTime.Valid = true
-			responseDueDateTime.Time = time.Now().Add(-24 * time.Hour)
-			err = IQuestionnaire.UpdateQuestionnaire(c, testCase.args.questionnaireDetail.Title, testCase.args.questionnaireDetail.Description, responseDueDateTime, convertResponseViewableBy(testCase.args.questionnaireDetail.ResponseViewableBy), testCase.args.questionnaireDetail.QuestionnaireId, testCase.args.questionnaireDetail.IsPublished, testCase.args.questionnaireDetail.IsAnonymous, testCase.args.questionnaireDetail.IsDuplicateAnswerAllowed)
-			require.NoError(t, err)
-		}
-
-		var responseEditPost openapi.EditResponseJSONRequestBody
-		responseEditPost.Body = testCase.args.params.Body
-		responseEditPost.IsDraft = testCase.args.params.IsDraft
-		responseEditPost.ResponseId = &responseID
-
-		e = echo.New()
-		body, err = json.Marshal(responseEditPost)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/responses/%d", responseID), bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		err = r.EditResponse(ctx, responseID, responseEditPost)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/responses/%d", responseID), nil)
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		responseEdited, err := r.GetResponse(ctx, responseID)
-		require.NoError(t, err)
-
-		assertion.Equal(response.QuestionnaireId, responseEdited.QuestionnaireId, testCase.description, "questionnaireId")
-		if testCase.args.isAnonymous {
-			assertion.Nil(responseEdited.Respondent, testCase.description, "anonymous response with respondent")
-		} else {
-			assertion.Equal(response.Respondent, responseEdited.Respondent, testCase.description, "respondent")
-		}
-		assertion.Equal(response.ResponseId, responseEdited.ResponseId, testCase.description, "responseId")
-		assertion.Equal(response.IsAnonymous, responseEdited.IsAnonymous, testCase.description, "isAnonymous")
-		assertion.WithinDuration(response.SubmittedAt.UTC().Truncate(time.Second), responseEdited.SubmittedAt.UTC(), time.Second, testCase.description, "submittedAt")
-		modifiedAtDiff := time.Since(responseEdited.ModifiedAt)
-		assertion.True(modifiedAtDiff > -time.Second && modifiedAtDiff < time.Minute, testCase.description, "modifiedAt", responseEdited.ModifiedAt)
-
-		actualResponseBody := make([]openapi.ResponseBody, len(testCase.args.params.Body))
-		for i, body := range responseEditPost.Body {
-			actualResponseBody[i].QuestionId = body.QuestionId
-			b, err := body.MarshalJSON()
-			require.NoError(t, err)
-			var responseParsed map[string]interface{}
-			err = json.Unmarshal([]byte(b), &responseParsed)
-			require.NoError(t, err)
-			questionType := responseParsed["question_type"].(string)
-			switch questionType {
-			case "Text":
-				err = actualResponseBody[i].FromResponseBodyText(openapi.ResponseBodyText{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodyTextQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "TextLong":
-				err = actualResponseBody[i].FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodyTextLongQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "Number":
-				err = actualResponseBody[i].FromResponseBodyNumber(openapi.ResponseBodyNumber{
-					Answer:       responseParsed["answer"].(float64),
-					QuestionType: openapi.ResponseBodyNumberQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "SingleChoice":
-				err = actualResponseBody[i].FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodySingleChoiceQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "MultipleChoice":
-				answers := make([]string, len(responseParsed["answer"].([]interface{})))
-				for j, answer := range responseParsed["answer"].([]interface{}) {
-					answers[j] = answer.(string)
-				}
-				err = actualResponseBody[i].FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{
-					Answer:       answers,
-					QuestionType: openapi.ResponseBodyMultipleChoiceQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "Scale":
-				err = actualResponseBody[i].FromResponseBodyScale(openapi.ResponseBodyScale{
-					Answer:       int(responseParsed["answer"].(float64)),
-					QuestionType: openapi.ResponseBodyScaleQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			default:
-				assertion.Fail("unknown question type", "question type: %s", questionType)
+			id := createSampleQuestionnaire(t, p).QuestionnaireId
+			responseID := postSampleResponse(t, id, userOne, false)
+			if tc.expired {
+				expireQuestionnaire(t, id)
 			}
-		}
-		assertion.Equal(actualResponseBody, responseEdited.Body, testCase.description, "response body")
-		assertion.Equal(responseEditPost.IsDraft, responseEdited.IsDraft, testCase.description, "response isDraft")
-
+			answers := sampleAnswersFor(t, id, tc.draft)
+			require.NoError(t, answers.Body[0].FromResponseBodyText(openapi.ResponseBodyText{QuestionType: "Text", Answer: "変更後"}))
+			edit := openapi.EditResponse{ResponseId: &responseID, Body: answers.Body, IsDraft: tc.draft}
+			err := r.EditResponse(newTestEchoContext(), responseID, edit)
+			if tc.wantError != 0 {
+				requireHTTPStatus(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			got, err := r.GetResponse(newTestEchoContext(), responseID)
+			require.NoError(t, err)
+			assert.Equal(t, responseID, got.ResponseId)
+			assertResponse(t, id, tc.anonymous, answers, got)
+		})
 	}
+	requireHTTPStatus(t, r.EditResponse(newTestEchoContext(), 1<<30, openapi.EditResponse{}), http.StatusNotFound)
 }
 
 func TestEditResponseWhitespaceRequiredAndSubmittedToDraftBadRequest(t *testing.T) {
@@ -882,7 +432,7 @@ func TestEditResponseConcurrentRevision(t *testing.T) {
 
 func TestInvalidAnswers(t *testing.T) {
 	t.Parallel()
-	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
 	responseID := postSampleResponse(t, id, userOne, false)
 	valid := sampleAnswersFor(t, id, false)
 	for _, tc := range []struct {
@@ -943,7 +493,7 @@ func (s staleDraftReader) GetRespondentDetail(ctx context.Context, id int) (mode
 
 func TestEditResponseRechecksDraftStatusUnderLock(t *testing.T) {
 	t.Parallel()
-	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
 	responseID := postSampleResponse(t, id, userOne, false)
 	before, err := r.GetResponse(newTestEchoContext(), responseID)
 	require.NoError(t, err)

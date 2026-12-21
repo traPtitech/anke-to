@@ -11,14 +11,6 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 )
 
-func postListQuestionnaire(t *testing.T, params openapi.PostQuestionnaireJSONRequestBody) int {
-	t.Helper()
-	detail, err := q.PostQuestionnaire(newTestEchoContext(), params)
-	require.NoError(t, err)
-	// The test runner discards the schema. Concurrent deletes can conflict with response writes.
-	return detail.QuestionnaireId
-}
-
 func postSampleResponse(t *testing.T, id int, user string, draft bool) int {
 	t.Helper()
 	res, err := q.PostQuestionnaireResponse(newTestEchoContext(), id, sampleAnswersFor(t, id, draft), user)
@@ -37,12 +29,12 @@ func TestGetQuestionnaires(t *testing.T) {
 		params.Admin.Users = []string{admin}
 		params.Target.Users = []string{target}
 		params.IsPublished = published
-		return postListQuestionnaire(t, params)
+		return createSampleQuestionnaire(t, params).QuestionnaireId
 	}
 	a := post(" A", userThree, userOne, true)
 	b := post(" B", userOne, userThree, true)
 	draft := post(" C", userThree, userOne, false)
-	postListQuestionnaire(t, newSampleQuestionnaire())
+	createSampleQuestionnaire(t, newSampleQuestionnaire())
 
 	type params = openapi.GetQuestionnairesParams
 	for _, tc := range []struct {
@@ -139,7 +131,7 @@ func TestGetQuestionnaires(t *testing.T) {
 
 func TestGetQuestionnaireResponses(t *testing.T) {
 	t.Parallel()
-	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
 	first := postSampleResponse(t, id, userOne, false)
 	second := postSampleResponse(t, id, userOne, false)
 	adminDraft := postSampleResponse(t, id, userOne, true)
@@ -203,7 +195,7 @@ func TestGetQuestionnaireResponses(t *testing.T) {
 	t.Run("anonymous", func(t *testing.T) {
 		body := newSampleQuestionnaire()
 		body.IsAnonymous = true
-		anon := postListQuestionnaire(t, body)
+		anon := createSampleQuestionnaire(t, body).QuestionnaireId
 		want := []int{postSampleResponse(t, anon, userOne, false), postSampleResponse(t, anon, userTwo, false)}
 		rows, err := q.GetQuestionnaireResponses(newTestEchoContext(), anon, params{}, userOne)
 		require.NoError(t, err)

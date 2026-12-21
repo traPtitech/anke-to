@@ -7,11 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"sort"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -244,549 +243,90 @@ func postQuestionnaireParams2EditQuestionnaireParams(questionnaireID int, questi
 	return editQuestionnaireParams
 }
 
+type questionnaireCase struct {
+	name      string
+	change    func(*openapi.NewQuestionnaire)
+	wantError int
+}
+
+func questionnaireCases(t *testing.T) []questionnaireCase {
+	t.Helper()
+	future := time.Now().Add(24 * time.Hour).Truncate(time.Second)
+	invalidNumber, invalidScale := newSampleQuestionnaire().Questions[2], newSampleQuestionnaire().Questions[5]
+	require.NoError(t, invalidNumber.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{QuestionType: "Number", MinValue: new(100.5), MaxValue: new(0.5)}))
+	require.NoError(t, invalidScale.FromQuestionSettingsScale(openapi.QuestionSettingsScale{QuestionType: "Scale", MinValue: 10, MaxValue: 1, MinLabel: new("最小値"), MaxLabel: new("最大値")}))
+	type form = openapi.NewQuestionnaire
+	return []questionnaireCase{
+		{"default", func(*form) {}, 0},
+		{"deadline", func(p *form) { p.ResponseDueDateTime = &future }, 0},
+		{"expired", func(p *form) { p.ResponseDueDateTime = new(time.Now().Add(-24 * time.Hour)) }, http.StatusBadRequest},
+		{"just expired", func(p *form) { p.ResponseDueDateTime = new(time.Now().Add(-3 * time.Second)) }, http.StatusBadRequest},
+		{"empty title", func(p *form) { p.Title = "" }, http.StatusBadRequest},
+		{"long title", func(p *form) { p.Title = strings.Repeat("a", 1025) }, http.StatusBadRequest},
+		{"admins", func(p *form) { p.ResponseViewableBy = "admins" }, 0},
+		{"respondents", func(p *form) { p.ResponseViewableBy = "respondents" }, 0},
+		{"unknown visibility defaults to admins", func(p *form) { p.ResponseViewableBy = "invalid" }, 0},
+		{"no admin", func(p *form) { p.Admin = openapi.UsersAndGroups{} }, http.StatusBadRequest},
+		{"single submission", func(p *form) { p.IsDuplicateAnswerAllowed = false }, 0},
+		{"anonymous", func(p *form) { p.IsAnonymous = true }, 0},
+		{"draft", func(p *form) { p.IsPublished = false }, 0},
+		{"draft with deadline", func(p *form) { p.IsPublished = false; p.ResponseDueDateTime = &future }, 0},
+		{"reversed number range", func(p *form) { p.Questions[2] = invalidNumber }, http.StatusBadRequest},
+		{"reversed scale", func(p *form) { p.Questions[5] = invalidScale }, http.StatusBadRequest},
+	}
+}
+
+func assertQuestionnaire(t *testing.T, want openapi.NewQuestionnaire, got openapi.QuestionnaireDetail) {
+	t.Helper()
+	assert.Equal(t, want.Title, got.Title)
+	assert.Equal(t, want.Description, got.Description)
+	assert.Equal(t, want.IsPublished, got.IsPublished)
+	assert.Equal(t, want.IsAnonymous, got.IsAnonymous)
+	assert.Equal(t, want.IsDuplicateAnswerAllowed, got.IsDuplicateAnswerAllowed)
+	assert.ElementsMatch(t, want.Admin.Users, got.Admin.Users)
+	assert.ElementsMatch(t, want.Admin.Groups, got.Admin.Groups)
+	assert.ElementsMatch(t, want.Target.Users, got.Target.Users)
+	assert.ElementsMatch(t, want.Target.Groups, got.Target.Groups)
+	if want.ResponseViewableBy == "invalid" {
+		want.ResponseViewableBy = "admins"
+	}
+	assert.Equal(t, want.ResponseViewableBy, got.ResponseViewableBy)
+	if want.ResponseDueDateTime == nil {
+		assert.Nil(t, got.ResponseDueDateTime)
+	} else {
+		require.NotNil(t, got.ResponseDueDateTime)
+		assert.WithinDuration(t, *want.ResponseDueDateTime, *got.ResponseDueDateTime, time.Second)
+		enabled, err := re.CheckRemindStatus(got.QuestionnaireId)
+		require.NoError(t, err)
+		assert.Equal(t, want.IsPublished, enabled, "reminder")
+	}
+	require.Len(t, got.Questions, len(want.Questions))
+	for i, item := range got.Questions {
+		require.NotNil(t, item.QuestionId)
+		require.NotNil(t, item.CreatedAt)
+		item.QuestionId, item.CreatedAt = nil, nil
+		expected, err := json.Marshal(want.Questions[i])
+		require.NoError(t, err)
+		actual, err := json.Marshal(item)
+		require.NoError(t, err)
+		assert.JSONEq(t, string(expected), string(actual), "question %d", i)
+	}
+}
+
 func TestPostQuestionnaire(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	type args struct {
-		params openapi.PostQuestionnaireJSONRequestBody
-	}
-	type expect struct {
-		isErr       bool
-		err         error
-		hasReminder *bool
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	hasReminderTrue := true
-	hasReminderFalse := false
-
-	responseDueDateTimeMinus := time.Now().Add(-24 * time.Hour)
-	responseDueDateTimeNearlyNowPast := time.Now().Add(-3 * time.Second)
-	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
-
-	invalidQuestionSettingsNumber := openapi.NewQuestion{
-		Title:      "質問（数値）",
-		IsRequired: true,
-	}
-	invalidQuestionSettingsNumberMaxValue := 0.5
-	invalidQuestionSettingsNumberMinValue := 100.5
-	err := invalidQuestionSettingsNumber.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
-		MaxValue:     &invalidQuestionSettingsNumberMaxValue,
-		MinValue:     &invalidQuestionSettingsNumberMinValue,
-		QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
-	})
-	require.NoError(t, err)
-	invalidQeustionsettingsScale := openapi.NewQuestion{
-		Title:      "質問（スケール）",
-		IsRequired: true,
-	}
-	invalidQeustionsettingsScaleMaxLabel := "最大値"
-	invalidQeustionsettingsScaleMinLabel := "最小値"
-	err = invalidQeustionsettingsScale.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
-		MaxLabel:     &invalidQeustionsettingsScaleMaxLabel,
-		MaxValue:     1,
-		MinLabel:     &invalidQeustionsettingsScaleMinLabel,
-		MinValue:     10,
-		QuestionType: openapi.QuestionSettingsScaleQuestionTypeScale,
-	})
-	require.NoError(t, err)
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				params: newSampleQuestionnaire(),
-			},
-		},
-		{
-			description: "valid response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimePlus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				hasReminder: &hasReminderTrue,
-			},
-		},
-		{
-			description: "invalid response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimeMinus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response due date time (slightly in the past)",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimeNearlyNowPast,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "no title",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "too long title",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               strings.Repeat("a", 1025),
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "response viewable by admins",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "admins",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "response viewable by respondents",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "respondents",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "response viewable by invalid",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "invalid",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "no admin",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    openapi.UsersAndGroups{},
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "invalid",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "duplicate answer not allowed",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: false,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "is anonymous",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              true,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "not published",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              false,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "not published with response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              false,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimePlus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				hasReminder: &hasReminderFalse,
-			},
-		},
-		{
-			description: "invalid question settings number",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						invalidQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid question settings scale",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						invalidQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		e := echo.New()
-		body, err := json.Marshal(testCase.args.params)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		questionnaireDetail, err := q.PostQuestionnaire(ctx, testCase.args.params)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		sort.Slice(questionnaireDetail.Admin.Users, func(i, j int) bool { return questionnaireDetail.Admin.Users[i] < questionnaireDetail.Admin.Users[j] })
-		sort.Slice(testCase.args.params.Admin.Users, func(i, j int) bool { return testCase.args.params.Admin.Users[i] < testCase.args.params.Admin.Users[j] })
-		assertion.Equal(questionnaireDetail.Admin.Users, testCase.args.params.Admin.Users, testCase.description, "admin users not equal")
-		sort.Slice(questionnaireDetail.Admin.Groups, func(i, j int) bool {
-			return questionnaireDetail.Admin.Groups[i].String() < questionnaireDetail.Admin.Groups[j].String()
-		})
-		sort.Slice(testCase.args.params.Admin.Groups, func(i, j int) bool {
-			return testCase.args.params.Admin.Groups[i].String() < testCase.args.params.Admin.Groups[j].String()
-		})
-		assertion.Equal(questionnaireDetail.Admin.Groups, testCase.args.params.Admin.Groups, testCase.description, "admin groups not equal")
-
-		assertion.Equal(questionnaireDetail.Description, testCase.args.params.Description, "description not equal")
-		assertion.Equal(questionnaireDetail.IsDuplicateAnswerAllowed, testCase.args.params.IsDuplicateAnswerAllowed, "is duplicate answer allowed not equal")
-		assertion.Equal(questionnaireDetail.IsAnonymous, testCase.args.params.IsAnonymous, "is anonymous not equal")
-		assertion.Equal(questionnaireDetail.IsPublished, testCase.args.params.IsPublished, "is published not equal")
-
-		for _, question := range testCase.args.params.Questions {
-			isMatch := false
-			for _, questionDetail := range questionnaireDetail.Questions {
-				b, err := question.MarshalJSON()
-				require.NoError(t, err)
-				var questionParsed map[string]interface{}
-				err = json.Unmarshal([]byte(b), &questionParsed)
-				require.NoError(t, err)
-
-				b, err = questionDetail.MarshalJSON()
-				require.NoError(t, err)
-				var questionDetailParsed map[string]interface{}
-				err = json.Unmarshal([]byte(b), &questionDetailParsed)
-				require.NoError(t, err)
-
-				if questionParsed["body"] == questionDetailParsed["body"] &&
-					questionParsed["is_required"] == questionDetailParsed["is_required"] &&
-					questionParsed["question_type"] == questionDetailParsed["question_type"] {
-					isMatch = true
-					break
-				}
+	for _, tc := range questionnaireCases(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			tc.change(&p)
+			got, err := q.PostQuestionnaire(newTestEchoContext(), p)
+			if tc.wantError != 0 {
+				requireHTTPStatus(t, err, tc.wantError)
+				return
 			}
-			if !isMatch {
-				assertion.Fail("question not found", testCase.description)
-			}
-		}
-
-		if testCase.args.params.ResponseDueDateTime != nil {
-			assertion.WithinDuration(testCase.args.params.ResponseDueDateTime.UTC().Truncate(time.Second), questionnaireDetail.ResponseDueDateTime.UTC(), time.Second, testCase.description, "response due date time not equal")
-		} else {
-			assertion.Nil(questionnaireDetail.ResponseDueDateTime, testCase.description, "response due date time not equal")
-		}
-		if testCase.args.params.ResponseViewableBy != "invalid" {
-			assertion.Equal(testCase.args.params.ResponseViewableBy, questionnaireDetail.ResponseViewableBy, "response viewable by not equal")
-		} else {
-			assertion.Equal((openapi.ResShareType)("admins"), questionnaireDetail.ResponseViewableBy, "response viewable by not equal")
-		}
-		sort.Slice(questionnaireDetail.Target.Users, func(i, j int) bool { return questionnaireDetail.Target.Users[i] < questionnaireDetail.Target.Users[j] })
-		sort.Slice(testCase.args.params.Target.Users, func(i, j int) bool {
-			return testCase.args.params.Target.Users[i] < testCase.args.params.Target.Users[j]
+			require.NoError(t, err)
+			assertQuestionnaire(t, p, got)
 		})
-		assertion.Equal(testCase.args.params.Target.Users, questionnaireDetail.Target.Users, "target users not equal")
-		sort.Slice(questionnaireDetail.Target.Groups, func(i, j int) bool {
-			return questionnaireDetail.Target.Groups[i].String() < questionnaireDetail.Target.Groups[j].String()
-		})
-		sort.Slice(testCase.args.params.Target.Groups, func(i, j int) bool {
-			return testCase.args.params.Target.Groups[i].String() < testCase.args.params.Target.Groups[j].String()
-		})
-		assertion.Equal(testCase.args.params.Target.Groups, questionnaireDetail.Target.Groups, "target groups not equal")
-
-		assertion.Equal(testCase.args.params.Title, questionnaireDetail.Title, "title not equal")
-
-		if testCase.expect.hasReminder != nil {
-			remindStatus, err := re.CheckRemindStatus(questionnaireDetail.QuestionnaireId)
-			assertion.NoError(err, testCase.description, "no error checking remind status")
-			assertion.Equal(*testCase.expect.hasReminder, remindStatus, testCase.description, "reminder status")
-		}
 	}
 }
 
@@ -890,95 +430,21 @@ func TestQuestionnairePublicationNotification(t *testing.T) {
 	})
 }
 
+func createSampleQuestionnaire(t *testing.T, p openapi.NewQuestionnaire) openapi.QuestionnaireDetail {
+	t.Helper()
+	detail, err := q.PostQuestionnaire(newTestEchoContext(), p)
+	require.NoError(t, err)
+	return detail
+}
+
 func TestGetQuestionnaire(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
+	original := createSampleQuestionnaire(t, newSampleQuestionnaire())
+	got, err := q.GetQuestionnaire(newTestEchoContext(), original.QuestionnaireId)
 	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetailOrigin, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	type args struct {
-		questionnaireID        int
-		invalidQuestionnaireID bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				questionnaireID: questionnaireDetailOrigin.QuestionnaireId,
-			},
-		},
-		{
-			description: "invalid questionnaire id",
-			args: args{
-				invalidQuestionnaireID: true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		var questionnaireID int
-		if testCase.args.invalidQuestionnaireID {
-			questionnaireID = 10000
-			valid := true
-			for valid {
-				ctx := context.Background()
-				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
-				if errors.Is(err, model.ErrRecordNotFound) {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting questionnaire info", err)
-				} else {
-					questionnaireID *= 10
-				}
-			}
-		} else {
-			questionnaireID = testCase.args.questionnaireID
-		}
-		e := echo.New()
-		body, err := json.Marshal(questionnaire)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaire/%d", questionnaireID), bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		questionnaireDetail, err := q.GetQuestionnaire(ctx, questionnaireID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		assertion.Equal(questionnaireDetailOrigin, questionnaireDetail, testCase.description, "questionnaireDetail")
-	}
+	assert.Equal(t, original, got)
+	_, err = q.GetQuestionnaire(newTestEchoContext(), 1<<30)
+	require.ErrorIs(t, err, model.ErrRecordNotFound)
 }
 
 func TestGetQuestionnaireRespondentsWithAnonymous(t *testing.T) {
@@ -1126,746 +592,100 @@ func TestGetQuestionnaireRespondentCountAndResponseCount(t *testing.T) {
 
 func TestEditQuestionnaire(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	type args struct {
-		isAnonymousToNotAnonymous bool
-		invalidQuestionnaireID    bool
-		invalidQuestionID         bool
-		params                    openapi.PostQuestionnaireJSONRequestBody
-		isNewQuestion             []bool
-	}
-	type expect struct {
-		isErr       bool
-		err         error
-		hasReminder *bool
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	hasReminderTrue := true
-	hasReminderFalse := false
-
-	responseDueDateTimeMinus := time.Now().Add(-24 * time.Hour)
-	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
-
-	invalidQuestionSettingsNumber := openapi.NewQuestion{
-		Title:      "質問（数値）",
-		IsRequired: true,
-	}
-	invalidQuestionSettingsNumberMaxValue := 0.5
-	invalidQuestionSettingsNumberMinValue := 100.5
-	err := invalidQuestionSettingsNumber.FromQuestionSettingsNumber(openapi.QuestionSettingsNumber{
-		MaxValue:     &invalidQuestionSettingsNumberMaxValue,
-		MinValue:     &invalidQuestionSettingsNumberMinValue,
-		QuestionType: openapi.QuestionSettingsNumberQuestionTypeNumber,
-	})
-	require.NoError(t, err)
-	invalidQeustionsettingsScale := openapi.NewQuestion{
-		Title:      "質問（スケール）",
-		IsRequired: true,
-	}
-	invalidQeustionsettingsScaleMaxLabel := "最大値"
-	invalidQeustionsettingsScaleMinLabel := "最小値"
-	err = invalidQeustionsettingsScale.FromQuestionSettingsScale(openapi.QuestionSettingsScale{
-		MaxLabel:     &invalidQeustionsettingsScaleMaxLabel,
-		MaxValue:     1,
-		MinLabel:     &invalidQeustionsettingsScaleMinLabel,
-		MinValue:     10,
-		QuestionType: openapi.QuestionSettingsScaleQuestionTypeScale,
-	})
-	require.NoError(t, err)
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				params:        newSampleQuestionnaire(),
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "valid new question",
-			args: args{
-				params:        newSampleQuestionnaire(),
-				isNewQuestion: []bool{true, true, true, true, true, true},
-			},
-		},
-		{
-			description: "valid some new question",
-			args: args{
-				params:        newSampleQuestionnaire(),
-				isNewQuestion: []bool{true, false, true, false, true, false},
-			},
-		},
-		{
-			description: "valid no question",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions:                []openapi.NewQuestion{},
-					ResponseDueDateTime:      nil,
-					ResponseViewableBy:       "anyone",
-					Target:                   sampleTarget,
-					Title:                    "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-		{
-			description: "valid response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimePlus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				hasReminder: &hasReminderTrue,
-			},
-		},
-		{
-			description: "invalid question id",
-			args: args{
-				invalidQuestionID: true,
-				params:            newSampleQuestionnaire(),
-				isNewQuestion:     []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid anonymous to not anonymous",
-			args: args{
-				isAnonymousToNotAnonymous: true,
-				params:                    newSampleQuestionnaire(),
-				isNewQuestion:             []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimeMinus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "no title",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "too long title",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               strings.Repeat("a", 1025),
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "response viewable by admins",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "admins",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "response viewable by respondents",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "respondents",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "response viewable by invalid",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "invalid",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "no admin",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    openapi.UsersAndGroups{},
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "invalid",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "duplicate answer not allowed",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: false,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "is anonymous",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              true,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "not published",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              false,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-		},
-		{
-			description: "not published with response due date time",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              false,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: &responseDueDateTimePlus,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				hasReminder: &hasReminderFalse,
-			},
-		},
-		{
-			description: "invalid question settings number",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						invalidQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						sampleQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid question settings scale",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions: []openapi.NewQuestion{
-						sampleQuestionSettingsText,
-						sampleQuestionSettingsTextLong,
-						sampleQuestionSettingsNumber,
-						sampleQuestionSettingsSingleChoice,
-						sampleQuestionSettingsMultipleChoice,
-						invalidQeustionsettingsScale,
-					},
-					ResponseDueDateTime: nil,
-					ResponseViewableBy:  "anyone",
-					Target:              sampleTarget,
-					Title:               "第1回集会らん☆ぷろ募集アンケート",
-				},
-				isNewQuestion: []bool{false, false, false, false, false, false},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "delete questions",
-			args: args{
-				params: openapi.PostQuestionnaireJSONRequestBody{
-					Admin:                    sampleAdmin,
-					Description:              "第1回集会らん☆ぷろ参加者募集",
-					IsDuplicateAnswerAllowed: true,
-					IsAnonymous:              false,
-					IsPublished:              true,
-					Questions:                []openapi.NewQuestion{},
-					ResponseDueDateTime:      nil,
-					ResponseViewableBy:       "anyone",
-					Target:                   sampleTarget,
-					Title:                    "第1回集会らん☆ぷろ募集アンケート",
-				},
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		questionnaire := newSampleQuestionnaire()
-		if testCase.args.isAnonymousToNotAnonymous {
-			questionnaire.IsAnonymous = true
-		}
-		e := echo.New()
-		body, err := json.Marshal(questionnaire)
-		require.NoError(t, err)
-		req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-		require.NoError(t, err)
-
-		var oldQuestionIDs, deletedQuestionIDs []int
-		for i, isNewQuestion := range testCase.args.isNewQuestion {
-			if !isNewQuestion {
-				oldQuestionIDs = append(oldQuestionIDs, *questionnaireDetail.Questions[i].QuestionId)
-			} else {
-				deletedQuestionIDs = append(deletedQuestionIDs, *questionnaireDetail.Questions[i].QuestionId)
-			}
-		}
-
-		var questionnaireID int
-		if testCase.args.invalidQuestionnaireID {
-			questionnaireID = 10000
-			valid := true
-			for valid {
-				ctx := context.Background()
-				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
-				if errors.Is(err, model.ErrRecordNotFound) {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting questionnaire info")
-				} else {
-					questionnaireID *= 10
-				}
-			}
-		} else {
-			questionnaireID = questionnaireDetail.QuestionnaireId
-		}
-
-		var questions []openapi.Question
-		for i, newQuestion := range testCase.args.params.Questions {
-			if testCase.args.isNewQuestion[i] {
-				question, err := newQuestion2Question(nil, nil, newQuestion)
+	for _, tc := range questionnaireCases(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			original := createSampleQuestionnaire(t, newSampleQuestionnaire())
+			p := newSampleQuestionnaire()
+			p.Title = "edited"
+			p.Description = "updated description"
+			tc.change(&p)
+			questions := make([]openapi.Question, len(p.Questions))
+			for i, item := range p.Questions {
+				old := original.Questions[i]
+				var err error
+				questions[i], err = newQuestion2Question(old.QuestionId, old.CreatedAt, item)
 				require.NoError(t, err)
-				questions = append(questions, question)
-			} else {
-				questionID := *questionnaireDetail.Questions[i].QuestionId
-				if testCase.args.invalidQuestionID {
-					questionID = 10000
-					valid := true
-					for valid {
-						ctx := context.Background()
-						valid, err = IQuestion.CheckQuestionNum(ctx, questionnaireID, questionID)
-						require.NoError(t, err)
-						if valid {
-							questionID *= 10
-						}
-					}
-				}
-				question, err := newQuestion2Question(&questionID, questionnaireDetail.Questions[i].CreatedAt, newQuestion)
-				require.NoError(t, err)
-				questions = append(questions, question)
 			}
-		}
-		params := postQuestionnaireParams2EditQuestionnaireParams(questionnaireDetail.QuestionnaireId, questions, testCase.args.params)
+			id := original.QuestionnaireId
+			err := q.EditQuestionnaire(newTestEchoContext(), id, postQuestionnaireParams2EditQuestionnaireParams(id, questions, p))
+			if tc.wantError != 0 {
+				requireHTTPStatus(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			got, err := q.GetQuestionnaire(newTestEchoContext(), id)
+			require.NoError(t, err)
+			assert.Equal(t, id, got.QuestionnaireId)
+			assertQuestionnaire(t, p, got)
+			for i, item := range got.Questions {
+				assert.Equal(t, original.Questions[i].QuestionId, item.QuestionId)
+			}
+		})
+	}
+	t.Run("cannot remove anonymity", func(t *testing.T) {
+		p := newSampleQuestionnaire()
+		p.IsAnonymous = true
+		original := createSampleQuestionnaire(t, p)
+		p.IsAnonymous = false
+		edit := postQuestionnaireParams2EditQuestionnaireParams(original.QuestionnaireId, original.Questions, p)
+		requireHTTPStatus(t, q.EditQuestionnaire(newTestEchoContext(), original.QuestionnaireId, edit), http.StatusMethodNotAllowed)
+	})
+	t.Run("unknown question", func(t *testing.T) {
+		p := newSampleQuestionnaire()
+		original := createSampleQuestionnaire(t, p)
+		edit := postQuestionnaireParams2EditQuestionnaireParams(original.QuestionnaireId, original.Questions, p)
+		edit.Questions[0].QuestionId = new(1 << 30)
+		require.Error(t, q.EditQuestionnaire(newTestEchoContext(), original.QuestionnaireId, edit))
+	})
+}
 
-		e = echo.New()
-		body, err = json.Marshal(params)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPatch, fmt.Sprintf("/questionnaire/%d", questionnaireID), bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		err = q.EditQuestionnaire(ctx, questionnaireID, params)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		questionnaireDetailEdited, err := q.GetQuestionnaire(ctx, questionnaireID)
-		require.NoError(t, err)
-
-		assertion.Equal(questionnaireDetail.QuestionnaireId, questionnaireDetailEdited.QuestionnaireId, testCase.description, "questionnaireId")
-
-		for _, oldQuestionID := range oldQuestionIDs {
-			exist := false
-			for _, question := range questionnaireDetailEdited.Questions {
-				if *question.QuestionId == oldQuestionID {
-					exist = true
-					break
+func TestEditQuestionnaireReplacesQuestions(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name      string
+		replace   []int
+		removeAll bool
+	}{
+		{"replace all", []int{0, 1, 2, 3, 4, 5}, false},
+		{"replace alternate questions", []int{0, 2, 4}, false},
+		{"remove all", nil, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			original := createSampleQuestionnaire(t, p)
+			id := original.QuestionnaireId
+			questions := slices.Clone(original.Questions)
+			var removed []int
+			for _, i := range tc.replace {
+				removed = append(removed, *questions[i].QuestionId)
+				questions[i].QuestionId, questions[i].CreatedAt = nil, nil
+			}
+			if tc.removeAll {
+				questions = []openapi.Question{}
+				p.Questions = nil
+			}
+			edit := postQuestionnaireParams2EditQuestionnaireParams(id, questions, p)
+			require.NoError(t, q.EditQuestionnaire(newTestEchoContext(), id, edit))
+			got, err := q.GetQuestionnaire(newTestEchoContext(), id)
+			require.NoError(t, err)
+			assertQuestionnaire(t, p, got)
+			for i, item := range got.Questions {
+				assert.NotContains(t, removed, *item.QuestionId)
+				if questions[i].QuestionId != nil {
+					assert.Equal(t, original.Questions[i].QuestionId, item.QuestionId)
 				}
 			}
-			assertion.True(exist, testCase.description, "question was incorrectly deleted")
-		}
-		for _, dedeletedQuestionID := range deletedQuestionIDs {
-			for _, question := range questionnaireDetailEdited.Questions {
-				if *question.QuestionId == dedeletedQuestionID {
-					assertion.Fail("question was not correctly deleted")
-				}
-			}
-		}
-
-		e = echo.New()
-		body, err = json.Marshal(questionnaire)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		questionnaireDetailExpected, err := q.PostQuestionnaire(ctx, testCase.args.params)
-		require.NoError(t, err)
-
-		questionnaireDetailExpected.QuestionnaireId = questionnaireDetailEdited.QuestionnaireId
-		questionnaireDetailExpected.CreatedAt = questionnaireDetailEdited.CreatedAt
-		questionnaireDetailExpected.ModifiedAt = questionnaireDetailEdited.ModifiedAt
-
-		assertion.Equal(len(questionnaireDetailExpected.Questions), len(questionnaireDetailEdited.Questions), testCase.description, "question length")
-		for i := range questionnaireDetailExpected.Questions {
-			questionnaireDetailExpected.Questions[i].QuestionId = questionnaireDetailEdited.Questions[i].QuestionId
-			questionnaireDetailExpected.Questions[i].CreatedAt = questionnaireDetailEdited.Questions[i].CreatedAt
-		}
-		assertion.Equal(questionnaireDetailExpected, questionnaireDetailEdited, testCase.description, "questionnaireDetail")
-
-		if testCase.expect.hasReminder != nil {
-			remindStatus, err := re.CheckRemindStatus(questionnaireDetail.QuestionnaireId)
-			assertion.NoError(err, testCase.description, "no error checking remind status")
-			assertion.Equal(*testCase.expect.hasReminder, remindStatus, testCase.description, "reminder status")
-		}
+		})
 	}
 }
 
 func TestDeleteQuestionnaire(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	type args struct {
-		invalidQuestionnaireID bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				invalidQuestionnaireID: false,
-			},
-		},
-		{
-			description: "invalid",
-			args: args{
-				invalidQuestionnaireID: true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		var questionnaireID int
-		if !testCase.args.invalidQuestionnaireID {
-			questionnaire := newSampleQuestionnaire()
-			e := echo.New()
-			body, err := json.Marshal(questionnaire)
-			require.NoError(t, err)
-			req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-			rec := httptest.NewRecorder()
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			ctx := e.NewContext(req, rec)
-			questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-			require.NoError(t, err)
-			questionnaireID = questionnaireDetail.QuestionnaireId
-		} else {
-			questionnaireID = 10000
-			valid := true
-			for valid {
-				c := context.Background()
-				_, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
-				if errors.Is(err, model.ErrRecordNotFound) {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting questionnaire info")
-				} else {
-					questionnaireID *= 10
-				}
-			}
-		}
-
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/questionnaires/%d", questionnaireID), nil)
-		rec := httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx := e.NewContext(req, rec)
-		err := q.DeleteQuestionnaire(ctx, questionnaireID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-
-		c := context.Background()
-		_, err = IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
-
-		if err == nil {
-			assertion.Fail("questionnaire not deleted")
-		} else if !errors.Is(err, model.ErrRecordNotFound) {
-			assertion.Fail("unexpected error during getting questionnaire info")
-		}
-	}
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	require.NoError(t, q.DeleteQuestionnaire(newTestEchoContext(), id))
+	_, err := IQuestionnaire.GetQuestionnaireInfo(t.Context(), id)
+	require.ErrorIs(t, err, model.ErrRecordNotFound)
+	require.Error(t, q.DeleteQuestionnaire(newTestEchoContext(), 1<<30))
 }
 
 func TestDeleteQuestionnaireWithResponses(t *testing.T) {
@@ -1905,95 +725,14 @@ func TestDeleteQuestionnaireWithResponses(t *testing.T) {
 
 func TestCloseQuestionnaire(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	type args struct {
-		invalidQuestionnaireID bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				invalidQuestionnaireID: false,
-			},
-		},
-		{
-			description: "invalid questionnaire ID",
-			args: args{
-				invalidQuestionnaireID: true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		var questionnaireID int
-		if !testCase.args.invalidQuestionnaireID {
-			questionnaire := sampleQuestionnaire
-			e := echo.New()
-			body, err := json.Marshal(questionnaire)
-			require.NoError(t, err)
-			req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-			rec := httptest.NewRecorder()
-			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-			ctx := e.NewContext(req, rec)
-			questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-			require.NoError(t, err)
-			questionnaireID = questionnaireDetail.QuestionnaireId
-		} else {
-			questionnaireID = 10000
-			valid := true
-			for valid {
-				c := context.Background()
-				_, err := IQuestionnaire.GetQuestionnaireInfo(c, questionnaireID)
-				if errors.Is(err, model.ErrRecordNotFound) {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting questionnaire info")
-				} else {
-					questionnaireID *= 10
-				}
-			}
-		}
-
-		before := time.Now()
-
-		e := echo.New()
-		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/close", questionnaireID), nil)
-		rec := httptest.NewRecorder()
-		ctx := e.NewContext(req, rec)
-		err := q.CloseQuestionnaire(ctx, questionnaireID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		c := context.Background()
-		limit, err := IQuestionnaire.GetQuestionnaireLimit(c, questionnaireID)
-		require.NoError(t, err, testCase.description, "get limit after close")
-		assertion.True(limit.Valid, testCase.description, "limit should be set")
-		assertion.WithinDuration(before, limit.Time, 3*time.Second, testCase.description, "limit should be close to now")
-	}
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	before := time.Now().Truncate(time.Second)
+	require.NoError(t, q.CloseQuestionnaire(newTestEchoContext(), id))
+	limit, err := IQuestionnaire.GetQuestionnaireLimit(t.Context(), id)
+	require.NoError(t, err)
+	require.True(t, limit.Valid)
+	assert.WithinRange(t, limit.Time, before, time.Now().Add(time.Second))
+	requireHTTPStatus(t, q.CloseQuestionnaire(newTestEchoContext(), 1<<30), http.StatusNotFound)
 }
 
 func TestEditQuestionnairePublishWebhookLockAndRepublish(t *testing.T) {
@@ -2244,320 +983,52 @@ func TestEditQuestionnaireMyRemindStatusPersistsExplicitSubscriptionAfterTargetR
 
 func TestPostQuestionnaireResponse(t *testing.T) {
 	t.Parallel()
-
-	assertion := assert.New(t)
-
-	responseDueDateTimePlus := time.Now().Add(24 * time.Hour)
-
-	questionnaire := newSampleQuestionnaire()
-	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
-	questionnaire.IsAnonymous = true
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDetailAnonymous, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.ResponseDueDateTime = &responseDueDateTimePlus
-	questionnaire.IsDuplicateAnswerAllowed = false
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDetailNoMultipleResponse, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDetailNoDue, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	type args struct {
-		invalidQuestionnaireID bool
-		questionnaireDetail    openapi.QuestionnaireDetail
-		isNoMultipleResponse   bool
-		isAnonymous            bool
-		params                 openapi.PostQuestionnaireResponseJSONRequestBody
-		userID                 string
-		isTimeAfterDue         bool
-	}
-	type expect struct {
-		isErr bool
-		err   error
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	sampleResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
-	answers := sampleResponse.Body
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params:              sampleResponse,
-				userID:              userOne,
-			},
-		},
-		{
-			description: "valid draft",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body:    answers,
-					IsDraft: true,
-				},
-				userID: userOne,
-			},
-		},
-		{
-			description: "invalid questionnaire id",
-			args: args{
-				invalidQuestionnaireID: true,
-				params:                 sampleResponse,
-				userID:                 userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "missing required text answer",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						answers[5],
-						answers[1],
-						answers[2],
-						answers[3],
-						answers[4],
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "expired questionnaire",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params:              sampleResponse,
-				userID:              userOne,
-				isTimeAfterDue:      true,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-	}
-	sampleResponse = sampleAnswersFor(t, questionnaireDetailAnonymous.QuestionnaireId, false)
-
-	testCases = append(testCases, test{
-		description: "valid anonymous",
-		args: args{
-			questionnaireDetail: questionnaireDetailAnonymous,
-			isAnonymous:         true,
-			params:              sampleResponse,
-			userID:              userOne,
-		},
-	})
-
-	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoMultipleResponse.QuestionnaireId, false)
-
-	testCases = append(testCases, test{
-		description: "is no multiple response",
-		args: args{
-			questionnaireDetail:  questionnaireDetailNoMultipleResponse,
-			isNoMultipleResponse: true,
-			params:               sampleResponse,
-			userID:               userOne,
-		},
-	})
-
-	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoDue.QuestionnaireId, false)
-
-	testCases = append(testCases, test{
-		description: "questionnaire no due",
-		args: args{
-			questionnaireDetail: questionnaireDetailNoDue,
-			params:              sampleResponse,
-			userID:              userOne,
-		},
-	})
-
-	for _, testCase := range testCases {
-		var questionnaireID int
-
-		if !testCase.args.invalidQuestionnaireID {
-			questionnaireID = testCase.args.questionnaireDetail.QuestionnaireId
-		} else {
-			questionnaireID = 10000
-			valid := true
-			for valid {
-				ctx := context.Background()
-				_, err := IQuestionnaire.GetQuestionnaireInfo(ctx, questionnaireID)
-				if errors.Is(err, model.ErrRecordNotFound) {
-					valid = false
-				} else if err != nil {
-					assertion.Fail("unexpected error during getting questionnaire info")
-				} else {
-					questionnaireID *= 10
-				}
+	for _, tc := range []struct {
+		name                                                    string
+		draft, anonymous, single, noDue, expired, missingAnswer bool
+		wantError                                               int
+	}{
+		{name: "submitted"},
+		{name: "draft", draft: true},
+		{name: "anonymous", anonymous: true},
+		{name: "single submission", single: true},
+		{name: "no deadline", noDue: true},
+		{name: "expired", expired: true, wantError: http.StatusUnprocessableEntity},
+		{name: "missing required text", missingAnswer: true, wantError: http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := newSampleQuestionnaire()
+			p.IsAnonymous = tc.anonymous
+			p.IsDuplicateAnswerAllowed = !tc.single
+			if !tc.noDue {
+				p.ResponseDueDateTime = new(time.Now().Add(24 * time.Hour))
 			}
-		}
-
-		if testCase.args.isTimeAfterDue {
-			c := context.Background()
-			responseDueDateTime := null.Time{}
-			responseDueDateTime.Valid = true
-			responseDueDateTime.Time = time.Now().Add(-24 * time.Hour)
-			err = IQuestionnaire.UpdateQuestionnaire(c, testCase.args.questionnaireDetail.Title, testCase.args.questionnaireDetail.Description, responseDueDateTime, string(testCase.args.questionnaireDetail.ResponseViewableBy), testCase.args.questionnaireDetail.QuestionnaireId, testCase.args.questionnaireDetail.IsPublished, testCase.args.questionnaireDetail.IsAnonymous, testCase.args.questionnaireDetail.IsDuplicateAnswerAllowed)
-			require.NoError(t, err)
-		}
-
-		e = echo.New()
-		body, err = json.Marshal(testCase.args.params)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireID), bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		response, err := q.PostQuestionnaireResponse(ctx, questionnaireID, testCase.args.params, testCase.args.userID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		actualResponseBody := make([]openapi.ResponseBody, len(testCase.args.params.Body))
-		for i, body := range testCase.args.params.Body {
-			actualResponseBody[i].QuestionId = body.QuestionId
-			b, err := body.MarshalJSON()
-			require.NoError(t, err)
-			var responseParsed map[string]interface{}
-			err = json.Unmarshal([]byte(b), &responseParsed)
-			require.NoError(t, err)
-			questionType := responseParsed["question_type"].(string)
-			switch questionType {
-			case "Text":
-				err = actualResponseBody[i].FromResponseBodyText(openapi.ResponseBodyText{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodyTextQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "TextLong":
-				err = actualResponseBody[i].FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodyTextLongQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "Number":
-				err = actualResponseBody[i].FromResponseBodyNumber(openapi.ResponseBodyNumber{
-					Answer:       responseParsed["answer"].(float64),
-					QuestionType: openapi.ResponseBodyNumberQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "SingleChoice":
-				err = actualResponseBody[i].FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{
-					Answer:       responseParsed["answer"].(string),
-					QuestionType: openapi.ResponseBodySingleChoiceQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "MultipleChoice":
-				answers := make([]string, len(responseParsed["answer"].([]interface{})))
-				for j, answer := range responseParsed["answer"].([]interface{}) {
-					answers[j] = answer.(string)
-				}
-				err = actualResponseBody[i].FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{
-					Answer:       answers,
-					QuestionType: openapi.ResponseBodyMultipleChoiceQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			case "Scale":
-				err = actualResponseBody[i].FromResponseBodyScale(openapi.ResponseBodyScale{
-					Answer:       int(responseParsed["answer"].(float64)),
-					QuestionType: openapi.ResponseBodyScaleQuestionType(questionType),
-				})
-				require.NoError(t, err)
-			default:
-				assertion.Fail("unknown question type", "question type: %s", questionType)
+			id := createSampleQuestionnaire(t, p).QuestionnaireId
+			if tc.expired {
+				expireQuestionnaire(t, id)
 			}
-		}
-		assertion.Equal(actualResponseBody, response.Body, testCase.description, "response body")
-		assertion.Equal(testCase.args.params.IsDraft, response.IsDraft, testCase.description, "is draft")
-
-		assertion.Equal(testCase.args.questionnaireDetail.QuestionnaireId, response.QuestionnaireId, testCase.description, "questionnaire id")
-		if !testCase.args.isAnonymous {
-			assertion.Equal(testCase.args.userID, *response.Respondent, testCase.description, "respondent")
-		} else {
-			assertion.Nil(response.Respondent, testCase.description, "respondent")
-		}
-		assertion.Equal(testCase.args.isAnonymous, response.IsAnonymous, testCase.description, "is anonymous")
-
-		if testCase.args.params.IsDraft {
-			assertion.Equal(response.SubmittedAt, time.Time{}, testCase.description, "submitted at")
-		} else {
-			assertion.NotEqual(response.SubmittedAt, time.Time{}, testCase.description, "submitted at")
-			assertion.NotEqual(response.ModifiedAt, time.Time{}, testCase.description, "modified at")
-		}
-
-		sampleResponse := sampleAnswersFor(t, questionnaireID, false)
-
-		e = echo.New()
-		body, err = json.Marshal(sampleResponse)
-		require.NoError(t, err)
-		req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireID), bytes.NewReader(body))
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-		_, err = q.PostQuestionnaireResponse(ctx, questionnaireID, sampleResponse, testCase.args.userID)
-
-		if !testCase.args.isNoMultipleResponse {
-			assertion.NoError(err, testCase.description, "multiple response")
-		} else {
-			assertion.Error(err, testCase.description, "multiple response")
-		}
+			answers := sampleAnswersFor(t, id, tc.draft)
+			if tc.missingAnswer {
+				answers.Body = answers.Body[1:]
+			}
+			got, err := q.PostQuestionnaireResponse(newTestEchoContext(), id, answers, userOne)
+			if tc.wantError != 0 {
+				requireHTTPStatus(t, err, tc.wantError)
+				return
+			}
+			require.NoError(t, err)
+			assertResponse(t, id, tc.anonymous, answers, got)
+			answers.IsDraft = false
+			_, err = q.PostQuestionnaireResponse(newTestEchoContext(), id, answers, userOne)
+			if tc.single {
+				requireHTTPStatus(t, err, http.StatusConflict)
+			} else {
+				require.NoError(t, err)
+			}
+		})
 	}
+	_, err := q.PostQuestionnaireResponse(newTestEchoContext(), 1<<30, openapi.NewResponse{}, userOne)
+	requireHTTPStatus(t, err, http.StatusNotFound)
 }
 
 func TestCreateQuestionnaireMessage(t *testing.T) {
