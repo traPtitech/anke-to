@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="e2e/ の依存パッケージをロックどおりに入れる"
+#MISE hide=true
+set -euo pipefail
+pnpm --dir e2e install --frozen-lockfile

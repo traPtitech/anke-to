@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="client/ の Vitest をカバレッジつきで実行する (引数は vitest に渡す)"
+#MISE depends=["install:client"]
+set -euo pipefail
+pnpm --dir client test:coverage "$@"

@@ -3,172 +3,147 @@ name: CI
 on:
   push:
     branches:
-      - "main"
-      - "develop"
+      - main
+      - develop
   pull_request:
 
-env:
-  TZ: Asia/Tokyo
+permissions:
+  contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+# 各ジョブはローカルと同じ mise のタスクを実行する。タスクの一覧は mise tasks で見られる
 jobs:
-  generate:
-    name: Generate files
+  generated:
+    name: Generated code
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    concurrency:
-      group: auto-generate-${{ github.head_ref || github.ref_name }}
-      cancel-in-progress: true
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
-        with:
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
-        with:
-          go-version-file: "go.mod"
-      - run: go install tool
-      - run: go generate ./openapi
-      - run: go generate -run "wire" ./...
-      - name: Auto-commit generated files
-        if: github.event_name == 'pull_request' && github.actor != 'github-actions[bot]' && github.event.pull_request.head.repo.full_name == github.repository
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          files=(openapi/server.go openapi/spec.go openapi/types.go wire_gen.go)
-          if ! git diff --quiet -- "${files[@]}"; then
-            git add "${files[@]}"
-            git commit -m "chore: regenerate generated files [skip ci]"
-            git push origin HEAD:${{ github.head_ref }}
-          fi
-      - name: Verify generated files are committed
-        if: github.event_name != 'pull_request' || github.actor == 'github-actions[bot]' || github.event.pull_request.head.repo.full_name != github.repository
-        run: |
-          files=(openapi/server.go openapi/spec.go openapi/types.go wire_gen.go)
-          if ! git diff --quiet -- "${files[@]}"; then
-            echo "Generated files are out of date. Run generation locally and commit the results." >&2
-            git diff -- "${files[@]}"
-            exit 1
-          fi
-  mod:
-    name: Mod
-    runs-on: ubuntu-24.04
-    needs: [generate]
-    steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: "go.mod"
-      - run: go mod download
-  build:
-    name: Build
+          tools: go node pnpm
+          go: "true"
+          pnpm: "true"
+      - run: mise run check-generated
+
+  server:
+    # main の必須チェック名と一致させる
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Mod, task: mod, tools: go }
+          - { name: Lint, task: lint, tools: "go golangci-lint" }
+          - { name: Build, task: build, tools: go }
+          - { name: Spectral, task: spectral, tools: "node npm:@stoplight/spectral-cli" }
     runs-on: ubuntu-24.04
-    needs: [mod]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: "go.mod"
-      - run: go build -o anke-to
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+          tools: ${{ matrix.tools }}
+          go: ${{ matrix.task != 'spectral' && 'true' || 'false' }}
+      - run: mise run server:${{ matrix.task }}
+      - if: matrix.task == 'build'
+        run: mise run build
+      - if: matrix.task == 'build'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: anke-to
           path: anke-to
-  test:
+
+  server-test:
     name: Test
     runs-on: ubuntu-24.04
-    needs: [mod]
-    services:
-      mysql:
-        image: mariadb:12.1.2
-        ports:
-          - 3306:3306
-        env:
-          MYSQL_ROOT_PASSWORD: password
-          MYSQL_DATABASE: anke-to
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: "go.mod"
-      - run: go install go.uber.org/mock/mockgen@v0.6.0
-      - run: go generate ./model ./traq
-      - run: go test ./model -v -coverprofile=coverage-model.txt -race -vet=off
-        env:
-          ENV: test
-          PORT: :1323
-          MARIADB_USERNAME: root
-          MARIADB_PASSWORD: password
-          MARIADB_HOSTNAME: 127.0.0.1
-          MARIADB_DATABASE: anke-to
-          MARIADB_PORT: 3306
-          TRAQ_BOT_TOKEN: ""
-          TRAQ_WEBHOOK_ID: ""
-          TRAQ_WEBHOOK_SECRET: ""
-      - run: go test ./controller -v -coverprofile=coverage-controller.txt -race -vet=off
-        env:
-          ENV: test
-          PORT: :1323
-          MARIADB_USERNAME: root
-          MARIADB_PASSWORD: password
-          MARIADB_HOSTNAME: 127.0.0.1
-          MARIADB_DATABASE: anke-to
-          MARIADB_PORT: 3306
-          TRAQ_BOT_TOKEN: ""
-          TRAQ_WEBHOOK_ID: ""
-          TRAQ_WEBHOOK_SECRET: ""
-      - name: Upload coverage data
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v7.0.0
+          tools: go
+          go: "true"
+      - run: mise run test-integration --coverage
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          files: ./coverage-model.txt ./coverage-controller.txt
+          name: coverage.out
+          path: coverage.out
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage.out
+          disable_search: true
+          flags: server
           token: ${{ secrets.CODECOV_TOKEN }}
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: coverage-model.txt
-          path: coverage-model.txt
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: coverage-controller.txt
-          path: coverage-controller.txt
-  lint:
-    name: Lint
+
+  client:
+    name: Client checks
     runs-on: ubuntu-24.04
-    needs: [mod]
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: ./.github/actions/setup
         with:
-          go-version-file: "go.mod"
-      - run: go install go.uber.org/mock/mockgen@v0.6.0
-      - run: go generate ./model ./traq
-      - name: golangci-lint
-        uses: reviewdog/action-golangci-lint@c76cceaaab89abe74e649d2e34c6c9adc26662d2 # v2.10.0
+          tools: node pnpm
+          pnpm: "true"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          reporter: github-pr-check
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          fail_level: error
-          cache: false
-  spectral:
-    name: Spectral
+          path: |
+            client/.cache
+            e2e/.cache
+          key: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/stylelint.config.*') }}-${{ github.sha }}
+          restore-keys: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/stylelint.config.*') }}-
+      - run: mise run check-client
+
+  client-test:
+    name: Client tests
     runs-on: ubuntu-24.04
-    needs: [mod]
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
-      - name: Spectral checks
-        uses: stoplightio/spectral-action@6416fd018ae38e60136775066eb3e98172143141 # v0.8.13
+      - uses: ./.github/actions/setup
         with:
-          file_glob: docs/swagger/*.yaml
+          tools: node pnpm
+          pnpm: "true"
+      - run: mise run test-client
+      - name: Make LCOV paths relative to the repository root
+        run: sed -i 's|^SF:|SF:client/|' coverage/client/lcov.info
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: client-coverage
+          path: coverage/client/lcov.info
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          files: ./coverage/client/lcov.info
+          disable_search: true
+          flags: client
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  spec:
+    name: Formal spec
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          tools: node jq npm:@informalsystems/quint
+          quint: "true"
+      - run: mise run spec-check
+      - run: mise run spec-traces --check
+      - run: mise run spec-verify

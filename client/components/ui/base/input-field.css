@@ -1,0 +1,56 @@
+/* BaseInputText と、同じ見た目の入力欄を持つ BaseInputNumber・BaseDatePicker・BaseMultiSelect で共有する */
+.base-inputtext {
+  padding-block: 0.625rem;
+  padding-inline: 0.75rem;
+  font-family: inherit;
+  font-size: 1rem;
+  font-feature-settings: inherit;
+  color: var(--app-surface-700);
+  appearance: none;
+  outline-color: transparent;
+  background: var(--app-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: 6px;
+  box-shadow: none;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    border-color 0.2s,
+    outline-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.base-inputtext:enabled:hover {
+  border-color: var(--app-primary-500);
+}
+
+.base-inputtext:enabled:focus {
+  outline: 0 none transparent;
+  outline-offset: 0;
+  border-color: var(--app-primary-500);
+  box-shadow: 0 0 0 0.2rem var(--app-primary-200);
+}
+
+.base-inputtext.base-invalid {
+  border-color: var(--app-red-400);
+}
+
+.base-inputtext:disabled {
+  color: var(--app-surface-500);
+  background: var(--app-surface-200);
+  opacity: 1;
+}
+
+.base-inputtext::placeholder {
+  color: var(--app-surface-500);
+}
+
+.base-inputtext.base-invalid::placeholder {
+  color: var(--app-red-600);
+}
+
+.base-inputtext-lg {
+  padding-block: 0.75rem;
+  padding-inline: 0.875rem;
+  font-size: 1.125rem;
+}

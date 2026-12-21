@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#MISE description="Quint の Rust 評価器を GitHub API を通さずに取得する (API のレート制限を避ける)"
+#MISE hide=true
+set -euo pipefail
+version=v0.8.0
+dir="$HOME/.quint/rust-evaluator-$version"
+[[ -x "$dir/quint_evaluator" ]] && exit
+case "$(uname -s)-$(uname -m)" in
+  Linux-x86_64) target=x86_64-unknown-linux-gnu; digest=774020b648a887f511d040fd564a8223c62a996b80f8dc50ea24d8630235be51 ;;
+  Linux-aarch64) target=aarch64-unknown-linux-gnu; digest=bba4edec6fc51a0491cc54add445b7204819cbcb013bd32222f5e97c00f126ef ;;
+  Darwin-arm64) target=aarch64-apple-darwin; digest=cc016a73031f8717f7c7b9f2a54eb21b15d58b2a1f1ee7f1750a225e00a76672 ;;
+  Darwin-x86_64) target=x86_64-apple-darwin; digest=7d0bf5d2955ec1644025c9ff0fa97f4b50c158bf3167c55d0a882a3dee51efbb ;;
+  *) exit 0 ;; # 未対応の環境では Quint 自身の取得に任せる
+esac
+mkdir -p "$dir"
+work=$(mktemp -d "$dir/download.XXXXXXXX")
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fsSL "https://github.com/quint-co/quint/releases/download/evaluator/$version/quint_evaluator-$target.tar.gz" -o evaluator.tar.gz
+echo "$digest  evaluator.tar.gz" | shasum -a 256 -c -
+tar -xzf evaluator.tar.gz
+chmod +x quint_evaluator
+mv quint_evaluator "$dir/"

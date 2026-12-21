@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="spec/traces が現行仕様と一致するかを確かめてから、トレースでサーバーの適合テストを実行する"
+#MISE depends=["spec-traces --check"]
+set -euo pipefail
+mise run test-integration -run TestSpecConformance .

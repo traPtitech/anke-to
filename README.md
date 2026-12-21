@@ -7,45 +7,41 @@
 部内アンケートシステム
 
 ## 開発
-https://wiki.trapti.tech/SysAd/docs/anke-to/development
-### サーバーサイド
-Docker, Goが必要です
-#### ツールのインストール
-```
-make init
-```
-#### 開発
-```
-make dev
-```
-#### テスト
-```
-make test
-```
-注意：本サービスはユーザー認証機能を持ちません。リバースプロキシなどを利用して、外部の認証サービスで取得したユーザーIDをHTTPヘッダーのX-Forwarded-UserにユーザーIDを設定した上で、本サービスにリクエストを転送してください
 
-## 必要な環境変数
-```
-ENV：
-PORT: :
-MARIADB_USERNAME: root
-MARIADB_PASSWORD: password
-MARIADB_HOSTNAME: 127.0.0.1
-MARIADB_DATABASE: anke-to
-MARIADB_PORT: 3306
-TRAQ_BOT_TOKEN: ""
-TRAQ_WEBHOOK_ID: ""
-TRAQ_WEBHOOK_SECRET: ""
+[変更箇所と検査](docs/architecture.md) · [UI の実装方針](client/README.md) · [E2E と探索的テスト](e2e/README.md) · [部内 Wiki](https://wiki.trapti.tech/SysAd/docs/anke-to/development)
+
+[ツールの設定](mise.toml) を確認し、[mise](https://mise.jdx.dev/) と Docker が使える環境でリポジトリ直下から実行します。
+
+```sh
+mise trust
+mise install
+mise run setup
+mise run dev
 ```
 
-### 環境変数
-- `ENV`：実行環境。`ENV == production` のときはログレベルが異なります。`ENV == neoshowcase` のときは NeoShowcase でデプロイするため、DB 関連の変数名が変わります
-- `PORT`：サービスのポート（例：`:1323`）
-- `MARIADB_USERNAME`：データベースのユーザー名。`ENV == neoshowcase` のときは `NS_MARIADB_USER`
-- `MARIADB_PASSWORD`：データベースのパスワード。`ENV == neoshowcase` のときは `NS_MARIADB_PASSWORD`
-- `MARIADB_HOSTNAME`：データベースのホスト名または IP。`ENV == neoshowcase` のときは `NS_MARIADB_HOSTNAME`
-- `MARIADB_PORT`：データベースのポート。`ENV == neoshowcase` のときは `NS_MARIADB_PORT`
-- `MARIADB_DATABASE`：データベース名。`ENV == neoshowcase` のときは `NS_MARIADB_DATABASE`
-- `TRAQ_BOT_TOKEN`：traQ API の認証トークン（未使用時は空で可）
-- `TRAQ_WEBHOOK_ID`：traQ Webhook の Client ID（未使用時は空で可）
-- `TRAQ_WEBHOOK_SECRET`：traQ Webhook の Client Secret（未使用時は空で可）
+[開発画面](http://127.0.0.1:4173) で合宿の参加確認や匿名アンケートを試せます。Nuxt と Go は使い捨ての MariaDB とローカルの偽 traQ を使います。起動ログに利用者の切り替え先が表示されます。Ctrl+C で停止するとデータも消えます。
+
+| 作業 | コマンド |
+| --- | --- |
+| 型・lint・生成コードを確認する | `mise run check` |
+| Go とクライアントのテストをカバレッジつきで実行する | `mise run test` |
+| [OpenAPI](docs/swagger/swagger.yaml) や依存の組み立てを変更した | `mise run generate` |
+| 形式検証とブラウザ操作を含む検査をまとめて実行する | `mise run verify` |
+
+個別の検査は `mise tasks` で探せます。カバレッジは `mise exec -- go tool cover -html=coverage.out` と `coverage/client/index.html` で確認できます。
+
+## デプロイ
+
+`v*.*.*` タグを打つと、サーバー (`ghcr.io/traptitech/anke-to`) とクライアント (`ghcr.io/traptitech/anke-to-ui`) の両方のイメージがビルドされます。`main` への push では、変更のあった側のイメージだけが `latest` として更新されます。
+
+認証はリバースプロキシ側で行い、認証済みのユーザーIDで `X-Forwarded-User` を上書きしてから転送してください。ヘッダーが未指定、空、空白のみ、または `-` の場合、APIは401を返します。
+
+サーバーの起動には次の環境変数が必要です。`mise run dev` では自動で設定されます。
+
+| 用途 | 変数 |
+| --- | --- |
+| 実行環境と待受アドレス | `ENV`、`PORT` (例 `:1323`) |
+| MariaDB | `MARIADB_USERNAME`、`MARIADB_PASSWORD`、`MARIADB_HOSTNAME`、`MARIADB_PORT`、`MARIADB_DATABASE` |
+| traQ の認証 | `TRAQ_BOT_TOKEN` (空文字は不可) |
+
+`ENV=neoshowcase` では MariaDB の変数名が [NeoShowcase 用](model/db.go) に切り替わります。traQ 通知を使う場合は `TRAQ_WEBHOOK_ID` と `TRAQ_WEBHOOK_SECRET` も設定します。[監視の設定](docs/observability.md) も参照してください。

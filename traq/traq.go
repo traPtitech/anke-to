@@ -3,32 +3,119 @@ package traq
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	traq "github.com/traPtitech/go-traq"
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"golang.org/x/sync/singleflight"
 )
 
-const tokenEnvKey = "TRAQ_BOT_TOKEN"
+const (
+	tokenEnvKey              = "TRAQ_BOT_TOKEN"
+	defaultCacheTTL          = 60 * time.Second
+	maxTraqResponseBodyBytes = 16 << 20
+)
+
+type cacheExpiryRecorderKey struct{}
+
+// 権限展開時に共有キャッシュへ頼るとグループ除外直後の古い権限が DB に残るため、明示的にバイパスできるようにする。
+type bypassCacheKey struct{}
+
+func WithBypassCache(ctx context.Context) context.Context {
+	return context.WithValue(ctx, bypassCacheKey{}, true)
+}
+
+func shouldBypassCache(ctx context.Context) bool {
+	if ctx == nil {
+		return false
+	}
+	v, _ := ctx.Value(bypassCacheKey{}).(bool)
+	return v
+}
+
+func WithCacheExpiryRecorder(ctx context.Context, dst *time.Time) context.Context {
+	if dst == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, cacheExpiryRecorderKey{}, dst)
+}
+
+func recordCacheExpiry(ctx context.Context, expiresAt time.Time) {
+	if expiresAt.IsZero() {
+		return
+	}
+	dst, ok := ctx.Value(cacheExpiryRecorderKey{}).(*time.Time)
+	if !ok || dst == nil {
+		return
+	}
+	if dst.IsZero() || expiresAt.Before(*dst) {
+		*dst = expiresAt
+	}
+}
+
+func ParseCacheTTL() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("TRAQ_CACHE_TTL"))
+	if raw == "" {
+		return defaultCacheTTL
+	}
+	ttl, err := time.ParseDuration(raw)
+	if err == nil {
+		if ttl < 0 {
+			return defaultCacheTTL
+		}
+		return ttl
+	}
+	if secs, err := strconv.ParseInt(raw, 10, 64); err == nil && secs >= 0 && secs <= math.MaxInt64/int64(time.Second) {
+		return time.Duration(secs) * time.Second
+	}
+	return defaultCacheTTL
+}
 
 type APIClient struct {
-	client *traq.APIClient
-	token  string
+	client   *traq.APIClient
+	token    string
+	cacheTTL time.Duration
 }
 
 func NewTraqAPIClient() *APIClient {
+	return NewTraqAPIClientWithBaseURL(strings.TrimSpace(os.Getenv("TRAQ_API_BASE_URL")))
+}
+
+func NewTraqAPIClientWithBaseURL(baseURL string) *APIClient {
+	return NewTraqAPIClientWithCacheTTL(baseURL, ParseCacheTTL())
+}
+
+func NewTraqAPIClientWithCacheTTL(baseURL string, cacheTTL time.Duration) *APIClient {
 	cfg := traq.NewConfiguration()
+	if baseURL != "" {
+		cfg.Servers = traq.ServerConfigurations{{URL: baseURL}}
+	}
 	cfg.HTTPClient = &http.Client{
-		Transport: newETagCacheTransport(http.DefaultTransport),
+		Timeout: 30 * time.Second,
+		// キャッシュに当たったリクエストは traQ へ送らないので、スパンも作らない
+		Transport: newETagCacheTransport(otelhttp.NewTransport(http.DefaultTransport), cacheTTL),
 	}
 
 	return &APIClient{
-		client: traq.NewAPIClient(cfg),
-		token:  os.Getenv(tokenEnvKey),
+		client:   traq.NewAPIClient(cfg),
+		token:    os.Getenv(tokenEnvKey),
+		cacheTTL: cacheTTL,
 	}
+}
+
+func (t *APIClient) CacheTTL() time.Duration {
+	if t == nil {
+		return 0
+	}
+	return t.cacheTTL
 }
 
 func (t *APIClient) authContext(ctx context.Context) context.Context {
@@ -103,100 +190,167 @@ func (t *APIClient) GetChannels(ctx context.Context) (*traq.ChannelList, error) 
 }
 
 type cacheEntry struct {
-	etag   string
-	body   []byte
-	header http.Header
+	etag      string
+	body      []byte
+	header    http.Header
+	expiresAt time.Time
+}
+
+type responseSnapshot struct {
+	statusCode int
+	status     string
+	header     http.Header
+	body       []byte
+	expiresAt  time.Time
+}
+
+func (s responseSnapshot) toHTTPResponse(req *http.Request) *http.Response {
+	header := s.header.Clone()
+	if header == nil {
+		header = make(http.Header)
+	}
+	return &http.Response{
+		StatusCode:    s.statusCode,
+		Status:        s.status,
+		Header:        header,
+		Body:          io.NopCloser(bytes.NewReader(s.body)),
+		ContentLength: int64(len(s.body)),
+		Request:       req,
+	}
 }
 
 type etagCacheTransport struct {
 	base  http.RoundTripper
+	ttl   time.Duration
+	sf    singleflight.Group
 	mu    sync.RWMutex
 	cache map[string]cacheEntry
 }
 
-func newETagCacheTransport(base http.RoundTripper) http.RoundTripper {
+func newETagCacheTransport(base http.RoundTripper, ttl time.Duration) http.RoundTripper {
 	if base == nil {
 		base = http.DefaultTransport
 	}
 	return &etagCacheTransport{
 		base:  base,
+		ttl:   ttl,
 		cache: map[string]cacheEntry{},
 	}
 }
 
 func (t *etagCacheTransport) RoundTrip(req *http.Request) (*http.Response, error) {
-	if req.Method != http.MethodGet || !isETagTargetPath(req.URL.Path) {
+	if t.ttl <= 0 || shouldBypassCache(req.Context()) || req.Method != http.MethodGet || req.URL.RawQuery != "" || !isETagTargetPath(req.URL.Path) {
 		return t.base.RoundTrip(req)
 	}
 
 	cacheKey := req.URL.String()
-
-	etag, hasCache := t.getETag(cacheKey)
-	nextReq := req.Clone(req.Context())
-	if hasCache && etag != "" {
-		nextReq.Header.Set("If-None-Match", etag)
+	if cached, ok := t.getFreshCache(cacheKey, time.Now()); ok {
+		recordCacheExpiry(req.Context(), cached.expiresAt)
+		return snapshotFromCache(cached).toHTTPResponse(req), nil
 	}
 
-	resp, err := t.base.RoundTrip(nextReq)
-	if err != nil {
-		// 通信失敗時はキャッシュがあればフォールバックする。
-		if cachedResp, ok := t.buildCachedResponse(req, cacheKey); ok {
-			return cachedResp, nil
+	ch := t.sf.DoChan(cacheKey, func() (any, error) {
+		now := time.Now()
+		if cached, ok := t.getFreshCache(cacheKey, now); ok {
+			return snapshotFromCache(cached), nil
 		}
-		return nil, err
-	}
 
-	if resp.StatusCode == http.StatusNotModified {
-		// 304のときは保存済みボディを200として返す。
-		if cachedResp, ok := t.buildCachedResponse(req, cacheKey); ok {
+		// singleflight で合流した他の待機リクエストまで巻き込んで失敗させないよう、呼び出し元の context キャンセルから独立させる
+		fetchCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+
+		existing, hasCache := t.getCache(cacheKey)
+		nextReq := req.Clone(fetchCtx)
+		if hasCache && existing.etag != "" {
+			nextReq.Header.Set("If-None-Match", existing.etag)
+		}
+
+		resp, err := t.base.RoundTrip(nextReq)
+		if err != nil {
+			// 期限切れ後に古いグループ情報等を返すと権限管理が壊れるため、上流エラー時はキャッシュへフォールバックしない
+			return nil, err
+		}
+
+		if resp.StatusCode == http.StatusNotModified {
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxTraqResponseBodyBytes))
 			resp.Body.Close()
-			return cachedResp, nil
+			if updated, ok := t.refreshCache(cacheKey, resp.Header.Get("ETag"), time.Now()); ok {
+				return snapshotFromCache(updated), nil
+			}
+			return responseSnapshot{
+				statusCode: resp.StatusCode,
+				status:     resp.Status,
+				header:     resp.Header.Clone(),
+			}, nil
 		}
-		// キャッシュがない場合はそのまま返す（異常系）
-		return resp, nil
-	}
 
-	if resp.StatusCode >= http.StatusInternalServerError {
-		if cachedResp, ok := t.buildCachedResponse(req, cacheKey); ok {
-			resp.Body.Close()
-			return cachedResp, nil
-		}
-		// キャッシュがない場合はそのまま返す
-		return resp, nil
-	}
-
-	if resp.StatusCode != http.StatusOK {
-		return resp, nil
-	}
-
-	body, err := io.ReadAll(resp.Body)
-	if err != nil {
+		body, readErr := io.ReadAll(io.LimitReader(resp.Body, maxTraqResponseBodyBytes+1))
 		resp.Body.Close()
-		return nil, err
-	}
-	resp.Body.Close()
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-	resp.ContentLength = int64(len(body))
+		if readErr == nil && len(body) > maxTraqResponseBodyBytes {
+			readErr = fmt.Errorf("traq response body exceeded %d bytes", maxTraqResponseBodyBytes)
+		}
+		if readErr != nil {
+			return nil, readErr
+		}
 
-	if etag := resp.Header.Get("ETag"); etag != "" {
+		if resp.StatusCode != http.StatusOK {
+			return responseSnapshot{
+				statusCode: resp.StatusCode,
+				status:     resp.Status,
+				header:     resp.Header.Clone(),
+				body:       body,
+			}, nil
+		}
+
+		etag := resp.Header.Get("ETag")
+		expiresAt := time.Now().Add(t.ttl)
 		t.setCache(cacheKey, cacheEntry{
-			etag:   etag,
-			body:   append([]byte(nil), body...),
-			header: resp.Header.Clone(),
+			etag:      etag,
+			body:      append([]byte(nil), body...),
+			header:    resp.Header.Clone(),
+			expiresAt: expiresAt,
 		})
-	}
 
-	return resp, nil
+		return responseSnapshot{
+			statusCode: resp.StatusCode,
+			status:     resp.Status,
+			header:     resp.Header.Clone(),
+			body:       body,
+			expiresAt:  expiresAt,
+		}, nil
+	})
+
+	select {
+	case <-req.Context().Done():
+		return nil, req.Context().Err()
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		snap := res.Val.(responseSnapshot)
+		recordCacheExpiry(req.Context(), snap.expiresAt)
+		return snap.toHTTPResponse(req), nil
+	}
 }
 
-func (t *etagCacheTransport) getETag(key string) (string, bool) {
+func (t *etagCacheTransport) getCache(key string) (cacheEntry, bool) {
 	t.mu.RLock()
 	defer t.mu.RUnlock()
 	entry, ok := t.cache[key]
-	if !ok {
-		return "", false
+	return entry, ok
+}
+
+func (t *etagCacheTransport) getFreshCache(key string, now time.Time) (cacheEntry, bool) {
+	if t.ttl <= 0 {
+		return cacheEntry{}, false
 	}
-	return entry.etag, true
+	t.mu.RLock()
+	defer t.mu.RUnlock()
+	entry, ok := t.cache[key]
+	if !ok || !now.Before(entry.expiresAt) {
+		return cacheEntry{}, false
+	}
+	return entry, true
 }
 
 func (t *etagCacheTransport) setCache(key string, entry cacheEntry) {
@@ -205,28 +359,36 @@ func (t *etagCacheTransport) setCache(key string, entry cacheEntry) {
 	t.cache[key] = entry
 }
 
-func (t *etagCacheTransport) buildCachedResponse(req *http.Request, key string) (*http.Response, bool) {
-	t.mu.RLock()
+func (t *etagCacheTransport) refreshCache(key, newETag string, now time.Time) (cacheEntry, bool) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	entry, ok := t.cache[key]
-	t.mu.RUnlock()
 	if !ok {
-		return nil, false
+		return cacheEntry{}, false
 	}
+	if newETag != "" {
+		entry.etag = newETag
+	}
+	if t.ttl > 0 {
+		entry.expiresAt = now.Add(t.ttl)
+	}
+	t.cache[key] = entry
+	return entry, true
+}
 
+func snapshotFromCache(entry cacheEntry) responseSnapshot {
 	header := entry.header.Clone()
 	if header == nil {
 		header = make(http.Header)
 	}
 	header.Set("X-AnkeTo-Cache", "hit")
-
-	return &http.Response{
-		StatusCode:    http.StatusOK,
-		Status:        "200 OK",
-		Header:        header,
-		Body:          io.NopCloser(bytes.NewReader(entry.body)),
-		ContentLength: int64(len(entry.body)),
-		Request:       req,
-	}, true
+	return responseSnapshot{
+		statusCode: http.StatusOK,
+		status:     "200 OK",
+		header:     header,
+		body:       entry.body,
+		expiresAt:  entry.expiresAt,
+	}
 }
 
 func isETagTargetPath(path string) bool {

@@ -22,19 +22,12 @@ type Responses struct {
 	ResponseID int            `json:"-" gorm:"type:int(11);not null"`
 	QuestionID int            `json:"-" gorm:"type:int(11);not null"`
 	Body       null.String    `json:"response" gorm:"type:text;default:NULL"`
-	ModifiedAt time.Time      `json:"-" gorm:"type:timestamp;not null;dafault:CURRENT_TIMESTAMP"`
-	DeletedAt  gorm.DeletedAt `json:"-" gorm:"type:TIMESTAMP NULL;default:NULL"`
+	ModifiedAt time.Time      `json:"-" gorm:"type:timestamp;not null;default:CURRENT_TIMESTAMP"`
+	DeletedAt  gorm.DeletedAt `json:"-" gorm:"type:TIMESTAMP NULL;default:NULL;index:idx_responses_deleted_at"`
 }
 
 // BeforeCreate insert時に自動でmodifiedAt更新
 func (r *Responses) BeforeCreate(_ *gorm.DB) error {
-	r.ModifiedAt = time.Now()
-
-	return nil
-}
-
-// BeforeUpdate Update時に自動でmodified_atを現在時刻に
-func (r *Responses) BeforeUpdate(_ *gorm.DB) error {
 	r.ModifiedAt = time.Now()
 
 	return nil
@@ -98,6 +91,25 @@ func (*Response) DeleteResponse(ctx context.Context, responseID int) error {
 	}
 	if result.RowsAffected == 0 {
 		return fmt.Errorf("failed to delete response: %w", ErrNoRecordDeleted)
+	}
+
+	return nil
+}
+
+func (*Response) DeleteResponsesByResponseIDs(ctx context.Context, responseIDs []int) error {
+	if len(responseIDs) == 0 {
+		return nil
+	}
+
+	db, err := getTx(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to get transaction: %w", err)
+	}
+
+	if err := db.
+		Where("response_id IN (?)", responseIDs).
+		Delete(&Responses{}).Error; err != nil {
+		return fmt.Errorf("failed to delete responses: %w", err)
 	}
 
 	return nil

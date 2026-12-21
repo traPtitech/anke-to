@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+#MISE description="ツール、依存パッケージ、Go のモック、Playwright のブラウザを入れる"
+#MISE depends=["install:go", "install:client", "install:e2e"]
+set -euo pipefail
+mise run generate:mocks
+pnpm --dir e2e exec playwright install chromium

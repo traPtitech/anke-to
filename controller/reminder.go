@@ -3,13 +3,18 @@ package controller
 import (
 	"context"
 	"log"
-	"sort"
+	"slices"
 	"sync"
 	"time"
 
 	"github.com/google/btree"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/traq"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 )
 
 var jst = func() *time.Location {
@@ -28,11 +33,18 @@ type Job struct {
 }
 
 type Reminder struct {
-	tree     *btree.BTreeG[*Job]
-	index    map[int][]*Job
-	mu       sync.Mutex
-	Wg       sync.WaitGroup
-	wakeUpCh chan struct{}
+	tree        *btree.BTreeG[*Job]
+	index       map[int][]*Job
+	mu          sync.Mutex
+	commitLocks [64]sync.Mutex
+	Wg          sync.WaitGroup
+	wakeUpCh    chan struct{}
+	now         func() time.Time
+	traqClient  *traq.APIClient
+	// webhook delivers reminder messages; nil means the real traQ webhook.
+	webhook traq.IWebhook
+	// questionnaires is read when a reminder fires; nil means the DB repository.
+	questionnaires model.IQuestionnaire
 }
 
 func jobLess(a, b *Job) bool {
@@ -45,14 +57,34 @@ func jobLess(a, b *Job) bool {
 	return a.TimingIndex < b.TimingIndex
 }
 
-func NewReminder() *Reminder {
-	return &Reminder{
-		tree:     btree.NewG(32, jobLess),
-		index:    make(map[int][]*Job),
-		mu:       sync.Mutex{},
-		Wg:       sync.WaitGroup{},
-		wakeUpCh: make(chan struct{}, 1),
+func NewReminder(traqClient *traq.APIClient) *Reminder {
+	return newReminderWithDeps(time.Now, traqClient)
+}
+
+func newReminderWithClock(now func() time.Time) *Reminder {
+	return newReminderWithDeps(now, nil)
+}
+
+func newReminderWithDeps(now func() time.Time, traqClient *traq.APIClient) *Reminder {
+	if now == nil {
+		now = time.Now
 	}
+	return &Reminder{
+		tree:       btree.NewG(32, jobLess),
+		index:      make(map[int][]*Job),
+		mu:         sync.Mutex{},
+		Wg:         sync.WaitGroup{},
+		wakeUpCh:   make(chan struct{}, 1),
+		now:        now,
+		traqClient: traqClient,
+	}
+}
+
+func (re *Reminder) nowTime() time.Time {
+	if re.now != nil {
+		return re.now()
+	}
+	return time.Now()
 }
 
 var (
@@ -74,17 +106,37 @@ func (re *Reminder) ReminderInit() {
 }
 
 func (re *Reminder) ReminderWorker() {
+	re.ReminderWorkerWithContext(context.Background())
+}
+
+func (re *Reminder) ReminderWorkerWithContext(ctx context.Context) {
 	for {
-		job := re.peek()
-		if job == nil {
-			<-re.wakeUpCh
-			continue
+		if ctx.Err() != nil {
+			return
 		}
 
-		wait := time.Until(job.Timestamp)
+		job := re.peek()
+		if job == nil {
+			select {
+			case <-ctx.Done():
+				return
+			case <-re.wakeUpCh:
+				continue
+			}
+		}
+
+		wait := job.Timestamp.Sub(re.nowTime())
 		if wait > 0 {
 			timer := time.NewTimer(wait)
 			select {
+			case <-ctx.Done():
+				if !timer.Stop() {
+					select {
+					case <-timer.C:
+					default:
+					}
+				}
+				return
 			case <-timer.C:
 			case <-re.wakeUpCh:
 				if !timer.Stop() {
@@ -97,31 +149,47 @@ func (re *Reminder) ReminderWorker() {
 			}
 		}
 
-		job = re.popDue(time.Now())
+		job = re.popDue(re.nowTime())
 		if job == nil {
 			continue
 		}
 
 		re.Wg.Add(1)
-		go func() {
+		go func(j *Job) {
 			defer re.Wg.Done()
-			job.Action()
-		}()
+			j.Action()
+		}(job)
 	}
 }
 
 func (re *Reminder) PushReminder(questionnaireID int, limit *time.Time) error {
+	re.replaceSchedule(questionnaireID, limit)
+	return nil
+}
+
+func (re *Reminder) replaceSchedule(questionnaireID int, limit *time.Time) {
+	re.mu.Lock()
+	defer re.mu.Unlock()
+	for _, job := range re.index[questionnaireID] {
+		re.tree.Delete(job)
+	}
+	delete(re.index, questionnaireID)
+	defer re.notifyWorker()
+	if limit == nil {
+		return
+	}
+	now := re.nowTime()
 	for i := range reminderTimingMinutes {
 		timing := reminderTimingMinutes[i]
 		timingStrings := reminderTimingStrings[i]
 		remindTimeStamp := reminderTimestamp(*limit, timing)
-		if remindTimeStamp.After(time.Now()) {
-			re.push(&Job{
+		if remindTimeStamp.After(now) {
+			re.pushLocked(&Job{
 				Timestamp:       remindTimeStamp,
 				QuestionnaireID: questionnaireID,
 				TimingIndex:     i,
 				Action: func() {
-					err := reminderAction(questionnaireID, timingStrings)
+					err := re.reminderAction(questionnaireID, timingStrings)
 					if err != nil {
 						log.Printf("Failed to execute reminderAction for questionnaireID %d: %v", questionnaireID, err)
 					}
@@ -129,7 +197,6 @@ func (re *Reminder) PushReminder(questionnaireID int, limit *time.Time) error {
 			})
 		}
 	}
-	return nil
 }
 
 func reminderTimestamp(limit time.Time, timingMinutes int) time.Time {
@@ -149,27 +216,14 @@ func reminderTimestamp(limit time.Time, timingMinutes int) time.Time {
 		0,
 		jst,
 	)
-	if remindDateAt18.Before(remindTimeStamp) {
+	if !remindDateAt18.After(remindTimeStamp) {
 		return remindDateAt18
 	}
 	return remindDateAt18.AddDate(0, 0, -1)
 }
 
 func (re *Reminder) DeleteReminder(questionnaireID int) error {
-	re.mu.Lock()
-	jobs, exists := re.index[questionnaireID]
-	if exists {
-		for _, job := range jobs {
-			re.tree.Delete(job)
-		}
-		delete(re.index, questionnaireID)
-	}
-	re.mu.Unlock()
-
-	if exists {
-		re.notifyWorker()
-	}
-
+	re.replaceSchedule(questionnaireID, nil)
 	return nil
 }
 
@@ -182,11 +236,14 @@ func (re *Reminder) CheckRemindStatus(questionnaireID int) (bool, error) {
 
 func (re *Reminder) push(job *Job) {
 	re.mu.Lock()
+	re.pushLocked(job)
+	re.mu.Unlock()
+	re.notifyWorker()
+}
+
+func (re *Reminder) pushLocked(job *Job) {
 	re.tree.ReplaceOrInsert(job)
 	re.index[job.QuestionnaireID] = append(re.index[job.QuestionnaireID], job)
-	re.mu.Unlock()
-
-	re.notifyWorker()
 }
 
 func (re *Reminder) peek() *Job {
@@ -230,50 +287,159 @@ func (re *Reminder) notifyWorker() {
 	}
 }
 
-func reminderAction(questionnaireID int, leftTimeText string) error {
-	ctx := context.Background()
-	questionnaire, _, _, _, administrators, _, _, respondants, err := model.NewQuestionnaire().GetQuestionnaireInfo(ctx, questionnaireID)
+func classifyReminderOverrides(targets []model.Targets, overrides []model.ReminderTargets) (targetUsers, enabledUsers, disabledUsers []string) {
+	overrideByUser := make(map[string]bool, len(overrides))
+	for _, target := range overrides {
+		overrideByUser[target.UserTraqid] = true
+		if target.IsCanceled {
+			disabledUsers = append(disabledUsers, target.UserTraqid)
+		} else {
+			enabledUsers = append(enabledUsers, target.UserTraqid)
+		}
+	}
+	for _, target := range targets {
+		if overrideByUser[target.UserTraqid] {
+			continue
+		}
+		if target.IsCanceled {
+			disabledUsers = append(disabledUsers, target.UserTraqid)
+		} else {
+			targetUsers = append(targetUsers, target.UserTraqid)
+		}
+	}
+	return targetUsers, enabledUsers, disabledUsers
+}
+
+func fetchActiveNonBotMembers(ctx context.Context, client *traq.APIClient) ([]string, error) {
+	if client == nil {
+		client = traq.NewTraqAPIClient()
+	}
+	users, err := client.GetUsers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	members := make([]string, 0, len(users))
+	for _, u := range users {
+		if u.Bot || u.Name == "" || u.Name == domain.AllMentionUser {
+			continue
+		}
+		members = append(members, u.Name)
+	}
+	return members, nil
+}
+
+func computeReminderRecipients(targets []model.Targets, overrides []model.ReminderTargets, allMembers, submittedRespondents []string) []string {
+	targetIDs, explicitEnabled, explicitDisabled := classifyReminderOverrides(targets, overrides)
+	return domain.ReminderRecipients(domain.ReminderInput{
+		IsPublished:         true,
+		HasDueDate:          true,
+		Targets:             targetIDs,
+		AllMembers:          allMembers,
+		RemindEnabledUsers:  explicitEnabled,
+		RemindDisabledUsers: explicitDisabled,
+		SubmittedUsers:      submittedRespondents,
+	})
+}
+
+func (re *Reminder) reminderAction(questionnaireID int, leftTimeText string) error {
+	var traqClient *traq.APIClient
+	var webhook traq.IWebhook = traq.NewWebhook()
+	var questionnaires model.IQuestionnaire = model.NewQuestionnaire()
+	now := time.Now()
+	if re != nil {
+		traqClient = re.traqClient
+		if re.webhook != nil {
+			webhook = re.webhook
+		}
+		if re.questionnaires != nil {
+			questionnaires = re.questionnaires
+		}
+		now = re.nowTime()
+	}
+	// リマインダーはリクエストの外で動くので、送信ごとに独立したトレースにする
+	ctx, span := otel.Tracer("github.com/traPtitech/anke-to/controller").Start(context.Background(), "reminder.send",
+		trace.WithSpanKind(trace.SpanKindInternal),
+		trace.WithAttributes(
+			attribute.Int("anke_to.questionnaire.id", questionnaireID),
+			attribute.String("anke_to.reminder.left_time", leftTimeText),
+		),
+	)
+	defer span.End()
+	err := executeReminderAction(
+		ctx,
+		questionnaires,
+		model.NewReminderTarget().GetReminderTargets,
+		func(ctx context.Context) ([]string, error) {
+			return fetchActiveNonBotMembers(ctx, traqClient)
+		},
+		webhook,
+		now,
+		questionnaireID,
+		leftTimeText,
+	)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return err
+}
+
+func ExecuteReminderOnce(
+	ctx context.Context,
+	questionnaireRepo model.IQuestionnaire,
+	getReminderOverrides func(context.Context, int) ([]model.ReminderTargets, error),
+	getAllMembers func(context.Context) ([]string, error),
+	wh traq.IWebhook,
+	now time.Time,
+	questionnaireID int,
+	leftTimeText string,
+) error {
+	return executeReminderAction(ctx, questionnaireRepo, getReminderOverrides, getAllMembers, wh, now, questionnaireID, leftTimeText)
+}
+
+func executeReminderAction(
+	ctx context.Context,
+	questionnaireRepo model.IQuestionnaire,
+	getReminderOverrides func(context.Context, int) ([]model.ReminderTargets, error),
+	getAllMembers func(context.Context) ([]string, error),
+	wh traq.IWebhook,
+	now time.Time,
+	questionnaireID int,
+	leftTimeText string,
+) error {
+	detail, err := questionnaireRepo.GetQuestionnaireInfo(ctx, questionnaireID)
 	if err != nil {
 		return err
 	}
+	questionnaire := detail.Questionnaire
 
 	if !questionnaire.IsPublished {
 		return nil
 	}
+	if !questionnaire.ResTimeLimit.Valid || !questionnaire.ResTimeLimit.Time.After(now) {
+		return nil
+	}
 
-	reminderTargetOverrides, err := model.NewReminderTarget().GetReminderTargets(ctx, questionnaireID)
+	reminderTargetOverrides, err := getReminderOverrides(ctx, questionnaireID)
 	if err != nil {
 		return err
 	}
 
-	respondantSet := make(map[string]struct{}, len(respondants))
-	for _, respondent := range respondants {
-		respondantSet[respondent] = struct{}{}
-	}
-
-	reminderTargetMap := make(map[string]bool, len(questionnaire.Targets)+len(reminderTargetOverrides))
-	for _, target := range questionnaire.Targets {
-		reminderTargetMap[target.UserTraqid] = !target.IsCanceled
-	}
-	// reminder_targets stores per-user subscriptions independent from questionnaire targets.
-	for _, target := range reminderTargetOverrides {
-		reminderTargetMap[target.UserTraqid] = !target.IsCanceled
-	}
-
-	var reminderTargets []string
-	for userID, isEnabled := range reminderTargetMap {
-		if !isEnabled {
-			continue
+	targetUsers, _, _ := classifyReminderOverrides(questionnaire.Targets, reminderTargetOverrides)
+	var allMembers []string
+	if slices.Contains(targetUsers, domain.AllMentionUser) && getAllMembers != nil {
+		allMembers, err = getAllMembers(ctx)
+		if err != nil {
+			return err
 		}
-		if _, ok := respondantSet[userID]; ok {
-			continue
-		}
-		reminderTargets = append(reminderTargets, userID)
 	}
-	sort.Strings(reminderTargets)
 
-	reminderMessages := createReminderMessage(questionnaireID, questionnaire.Title, questionnaire.Description, administrators, questionnaire.ResTimeLimit.Time, reminderTargets, leftTimeText)
-	wh := traq.NewWebhook()
+	reminderTargets := computeReminderRecipients(questionnaire.Targets, reminderTargetOverrides, allMembers, detail.Respondents)
+	if !domain.ShouldNotifyReminder(reminderTargets) {
+		return nil
+	}
+
+	reminderMessages := createReminderMessage(questionnaireID, questionnaire.Title, questionnaire.Description, detail.Administrators.All, questionnaire.ResTimeLimit.Time, reminderTargets, leftTimeText)
 	for _, msg := range reminderMessages {
 		err = wh.PostMessage(msg)
 		if err != nil {

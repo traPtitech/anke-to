@@ -1,0 +1,307 @@
+* {
+  box-sizing: border-box;
+}
+
+/* ポップアップ (popover) はブラウザ既定の「画面中央に枠付きで出す」見た目を消し、
+   位置と見た目は各コンポーネントに任せる。:where で詳細度を 0 にし、コンポーネントの指定を優先する */
+:where([popover]) {
+  inset: auto;
+  padding: 0;
+  margin: 0;
+  overflow: visible;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+
+/* 基準の要素に付けて出すポップアップ (use-anchored-overlay)。アンカーは showPopover({ source }) の基準要素。
+   基準の真下に左端を揃えて出し、下に入らなければ上へ、右にはみ出すなら右端揃えへ反転する。
+   上下どちらにも入らなければ、高さを縮めて中をスクロールさせる。最低限の高さは8remと画面の高さの32%の小さい方
+   (どれにも当てはまらないと、ブラウザが画面内へずらして基準を覆う)。
+   Chromium は position-try-fallbacks の先頭 5つしか試さないので、5つを超えて足さない */
+.base-anchored-overlay {
+  margin-block: var(--base-anchored-gap, 2px);
+  position-area: block-end span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline,
+    --base-anchored-below-scroll,
+    --base-anchored-above-scroll;
+  overflow-y: auto;
+}
+
+/* 縮めた高さは、上下の隙間 (--base-anchored-gap、既定 2px、最大 6px) を引いても入るようにする */
+@position-try --base-anchored-below-scroll {
+  min-block-size: min(8rem, 32vh);
+  max-block-size: calc(100% - 12px);
+  position-area: block-end span-inline-end;
+}
+
+@position-try --base-anchored-above-scroll {
+  min-block-size: min(8rem, 32vh);
+  max-block-size: calc(100% - 12px);
+  position-area: block-start span-inline-end;
+}
+
+.base-anchored-overlay-match-width {
+  min-inline-size: anchor-size(inline);
+  max-inline-size: 100%;
+}
+
+:root {
+  /* デザイントークン。以前使っていた PrimeVue のテーマ (Lara) と同じ値 */
+  --app-primary-50: #fff3f3;
+  --app-primary-100: #ffdede;
+  --app-primary-200: #ffb3b3;
+  --app-primary-300: #f46e6e;
+  --app-primary-400: #df4b4b;
+  --app-primary-500: #b12929;
+  --app-primary-600: #9b2323;
+  --app-primary-700: #821d1d;
+  --app-primary-800: #6e1818;
+  --app-primary-900: #551212;
+  --app-surface-0: #fff;
+  --app-surface-50: #f8fafc;
+  --app-surface-100: #f1f5f9;
+  --app-surface-200: #e2e8f0;
+  --app-surface-300: #cbd5e1;
+  --app-surface-400: #94a3b8;
+  --app-surface-500: #64748b;
+  --app-surface-600: #475569;
+  --app-surface-700: #334155;
+  --app-surface-800: #1e293b;
+  --app-surface-900: #0f172a;
+  --app-text: var(--app-surface-700);
+  --app-text-muted: var(--app-surface-500);
+  --app-red-50: #fef2f2;
+  --app-red-100: #fee2e2;
+  --app-red-200: #fecaca;
+  --app-red-400: #f87171;
+  --app-red-500: #ef4444;
+  --app-red-600: #dc2626;
+  --app-red-700: #b91c1c;
+  --app-red-800: #991b1b;
+  --app-red-900: #7f1d1d;
+  --app-orange-50: #fff7ed;
+  --app-orange-100: #ffedd5;
+  --app-orange-200: #fed7aa;
+  --app-orange-400: #fb923c;
+  --app-orange-500: #f97316;
+  --app-orange-600: #ea580c;
+  --app-orange-700: #c2410c;
+  --app-orange-900: #7c2d12;
+  --app-green-50: #f0fdf4;
+  --app-green-100: #dcfce7;
+  --app-green-200: #bbf7d0;
+  --app-green-500: #22c55e;
+  --app-green-600: #16a34a;
+  --app-green-700: #15803d;
+  --app-green-900: #14532d;
+  --app-blue-100: #dbeafe;
+  --app-blue-500: #3b82f6;
+  --app-blue-900: #1e3a8a;
+  --app-yellow-50: #fefce8;
+  --app-yellow-100: #fef9c3;
+  --app-yellow-200: #fef08a;
+  --app-yellow-400: #facc15;
+  --app-yellow-500: #eab308;
+  --app-yellow-600: #ca8a04;
+  --app-amber-500: #f59e0b;
+  --app-pink-500: #ec4899;
+  --app-sky-500: #0ea5e9;
+  --app-emerald-500: #10b981;
+  --app-gray-400: #9ca3af;
+  --app-radius-sm: 4px;
+  --app-radius-md: 6px;
+  --app-disabled-opacity: 0.6;
+  --app-transition-duration: 0.2s;
+  --app-popover-shadow: 0 1px 3px rgb(0 0 0 / 10%);
+
+  --app-secondary-bg: color-mix(in srgb, var(--app-surface-0) 88%, var(--app-surface-100));
+  --app-secondary-border: var(--app-surface-300);
+  --app-secondary-border-hover: var(--app-surface-400);
+  --app-secondary-text: var(--app-text);
+  --app-primary-disabled-bg: color-mix(in srgb, var(--app-primary-500) 12%, var(--app-surface-0));
+  --app-primary-disabled-border: color-mix(in srgb, var(--app-primary-500) 24%, var(--app-surface-0));
+  --app-primary-disabled-text: color-mix(in srgb, var(--app-primary-500) 60%, var(--app-surface-0));
+  --app-secondary-disabled-bg: var(--app-surface-100);
+  --app-secondary-disabled-border: var(--app-surface-200);
+  --app-secondary-disabled-text: var(--app-text-muted);
+}
+
+/* BaseButton (components/ui/base/base-button.vue) の色をアプリの配色に合わせる */
+.base-button {
+  font-weight: 600;
+  border-radius: var(--app-radius-md);
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease,
+    box-shadow 0.18s ease,
+    opacity 0.18s ease;
+}
+
+.base-button.base-button-primary:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary-500) 24%, white);
+}
+
+.base-button.base-button-primary:disabled,
+.base-button.base-button-primary.base-disabled {
+  box-shadow: none;
+  opacity: var(--app-disabled-opacity);
+  filter: saturate(0.85);
+}
+
+.base-button.base-button-secondary:disabled,
+.base-button.base-button-secondary.base-disabled {
+  box-shadow: none;
+  opacity: var(--app-disabled-opacity);
+  filter: saturate(0.85);
+}
+
+.base-button.base-button-primary {
+  color: white;
+  background-color: var(--app-primary-500);
+  border-color: var(--app-primary-500);
+}
+
+.base-button.base-button-primary:hover:not(:disabled) {
+  background-color: var(--app-primary-600);
+  border-color: var(--app-primary-600);
+}
+
+.base-button.base-button-primary:active:not(:disabled) {
+  background-color: var(--app-primary-700);
+  border-color: var(--app-primary-700);
+}
+
+.base-button.base-button-outlined.base-button-primary {
+  color: var(--app-primary-600);
+  background-color: color-mix(in srgb, var(--app-primary-500) 7%, white);
+  border-color: var(--app-primary-600);
+}
+
+.base-button.base-button-outlined.base-button-primary:hover:not(:disabled) {
+  color: var(--app-primary-700);
+  background-color: color-mix(in srgb, var(--app-primary-500) 12%, white);
+  border-color: var(--app-primary-700);
+}
+
+.base-button.base-button-outlined.base-button-primary:active:not(:disabled) {
+  color: var(--app-primary-700);
+  background-color: color-mix(in srgb, var(--app-primary-500) 18%, white);
+  border-color: var(--app-primary-700);
+}
+
+.base-button.base-button-secondary {
+  color: var(--app-secondary-text);
+  background-color: var(--app-secondary-bg);
+  border-color: var(--app-secondary-border);
+}
+
+.base-button.base-button-secondary:hover:not(:disabled) {
+  background-color: var(--app-surface-100);
+  border-color: var(--app-secondary-border-hover);
+}
+
+.base-button.base-button-outlined.base-button-secondary {
+  color: var(--app-secondary-text);
+  background-color: transparent;
+  border-color: var(--app-secondary-border);
+}
+
+.base-button.base-button-outlined.base-button-secondary:hover:not(:disabled) {
+  background-color: var(--app-surface-100);
+  border-color: var(--app-secondary-border-hover);
+}
+
+.base-button.base-button-text.base-button-secondary {
+  color: var(--app-text-muted);
+  background-color: transparent;
+  border-color: transparent;
+}
+
+.base-button.base-button-text.base-button-secondary:hover:not(:disabled) {
+  background-color: var(--app-surface-100);
+  border-color: transparent;
+}
+
+.base-button.base-button-text.base-button-primary:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--app-primary-500) 8%, white);
+}
+
+.base-button.base-button-danger.base-button-outlined {
+  color: var(--app-orange-700);
+  border-color: var(--app-orange-400);
+}
+
+.base-button.base-button-danger.base-button-outlined:hover:not(:disabled) {
+  background-color: var(--app-orange-50);
+}
+
+/* 画面には出さず、スクリーンリーダーとフォーカスだけに見せる要素 */
+.base-hidden-accessible {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  white-space: nowrap;
+  pointer-events: none;
+  border: 0;
+  opacity: 0;
+  clip-path: inset(50%);
+}
+
+.questionnaire-form-container .smooth-dnd-container.vertical > .smooth-dnd-draggable-wrapper {
+  overflow: visible;
+}
+
+.clickable-user-chip-link {
+  display: inline-flex;
+  text-decoration: none;
+  border-radius: 999px;
+  transition: transform 0.14s ease;
+}
+
+.clickable-user-chip-link .ui-chip {
+  cursor: pointer;
+  border-color: color-mix(in srgb, var(--app-primary-500) 24%, var(--app-surface-300));
+  transition:
+    background-color 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.clickable-user-chip-link:hover .ui-chip {
+  color: var(--app-primary-700);
+  background-color: color-mix(in srgb, var(--app-primary-500) 12%, var(--app-surface-0));
+  border-color: color-mix(in srgb, var(--app-primary-500) 48%, var(--app-surface-300));
+}
+
+.clickable-user-chip-link:focus-visible {
+  outline: none;
+}
+
+.clickable-user-chip-link:focus-visible .ui-chip {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary-500) 22%, white);
+}
+
+svg.iconify {
+  flex-shrink: 0;
+}
+
+/* 動きを減らす設定の人には、開閉などのアニメーションを実質なくす (終わりのイベントは発生させる) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

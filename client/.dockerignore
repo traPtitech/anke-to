@@ -1,0 +1,16 @@
+.git
+.github
+.nuxt
+.output
+.cache
+node_modules
+
+.env
+.env.*
+*.log
+
+.fleet
+.idea
+.vscode
+
+README.md
