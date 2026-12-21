@@ -9,7 +9,7 @@ on:
 permissions: {}
 
 jobs:
-  # 対象外の Release が待機中の本番更新を置き換えないよう、キューに入る前に判定する。
+  # 公開元と更新対象を確認してから、書き込み権限のある workflow を呼ぶ。
   plan:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
@@ -37,7 +37,8 @@ jobs:
     needs: plan
     if: needs.plan.outputs.tag != ''
     concurrency:
-      group: deploy-anke-to-${{ needs.plan.outputs.tag == 'main' && 'dev' || 'production' }}
+      # plan の完了順はリリース順とは限らない。main と各安定版で待機枠を分ける。
+      group: deploy-anke-to-${{ needs.plan.outputs.tag }}
       cancel-in-progress: false
     permissions:
       contents: read

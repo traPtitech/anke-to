@@ -2,6 +2,8 @@
 
 [Release](../.github/workflows/release.yml) が成功すると、`main` の [Deploy](../.github/workflows/deploy.yml) が更新対象を決めます。開発環境には `main`、本番には公開元のコミットと一致する最新の安定版タグを渡します。プレリリース、導入前の `v3.6.1` 以前、`main` 以外で実行した手動リリースは更新キューに入りません。
 
+開発用の更新は `main` の待機枠にまとめ、本番は安定版タグごとに待機枠を分けます。旧版の判定が遅れても新版の待機ジョブは取り消されません。別の更新が先に manifest に入った場合は最新の内容を読み直し、反映済みの版より古い変更は書き込みません。
+
 更新先とイメージは [manifest の登録表](https://github.com/traPtitech/manifest/blob/main/.github/image-updates/services.json) で管理します。再利用 workflow は、公開済みのイメージと対象ファイルを照合します。差分がある場合だけ GitHub App `trap-manifest-updater` が OIDC で認証し、manifest の `main` に直接1コミットを作ります。更新用の PR や承認は不要です。Argo CD が `main` を同期します。
 
 ## 再利用 workflow の SHA を更新する
@@ -17,5 +19,17 @@
 
 タグの直接 push ではタグが指すコミットの Release が動きます。旧定義はイメージ公開後に `PAT_TOKEN` で Renovate を起動します。manifest 側を先にマージし、次に anke-to 側をマージします。[旧 Release の実行](https://github.com/traPtitech/anke-to/actions/workflows/release.yml) がすべて終了し、ほかの利用先がないことを確認してから旧シークレットを廃止します。新たに直接タグを付けるときは `git show <コミット>:.github/workflows/release.yml` で旧ジョブ `run-manifest-renovate` がないことを確認します。
 
-- **公開成功後に Deploy が失敗・キャンセルされた場合**は原因を解消し、該当する Deploy を再実行します。より新しい安定版があると、古い版は反映しません。
-- **旧 Release がイメージ公開後の PAT 認証で失敗した場合**や、切り替え前の実行に Deploy がない場合は、自動反映されません。該当する版を反映する必要があれば、公開ログと GHCR でサーバー・クライアント両方のタグと digest を照合し、manifest の `anke-to/server-deployment.yaml` と `anke-to/client-deployment.yaml` を1件の通常 PR で更新します。両方を確認できない場合は新定義を含むコミットから新しい安定版を発行します。
+## 公開済みのイメージを復旧する
+
+最初に Deploy のログ、manifest の `main`、Argo CD の同期状況を照合します。すでに目的のイメージがコミットされている場合は Argo CD 側を確認します。
+
+- **元の SHA のまま復旧できる場合**は、通信障害や信頼ポリシーの設定ミスを解消してから、対象の Deploy で全ジョブを再実行します。更新対象の判定もやり直します。
+- **Deploy のコードや固定 SHA の修正が必要な場合**は、修正と必要なポリシー変更を先に反映します。[GitHub Actions の再実行](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) は元のコミットと ref を使うため、過去の Deploy を再実行しても修正版は使われません。開発環境は修正後の `main` で新たに起動した Deploy を確認します。本番で公開済みの版を反映する場合は次の手順に従います。
+
+### 公開済みの安定版を手動で反映する
+
+固定 SHA を差し替えた場合のほか、旧 Release がイメージ公開後の PAT 認証で失敗した場合や、切り替え前の公開に Deploy がない場合も同じ手順を使います。
+
+1. 対象が `v3.6.1` より新しい最新の安定版で、現在の本番より新しいことを確認します。Git タグが公開元のコミットを指し、サーバーとクライアントの両方で公開ログのタグと digest が GHCR に一致することを確認します。確認できなければ反映を止めます。
+2. manifest の `anke-to/server-deployment.yaml` と `anke-to/client-deployment.yaml` の `image` 行を同じタグに揃え、通常の PR を1件作ります。マージ前に新しい版が出ていないことを再確認します。
+3. マージ後、Argo CD の同期と両方の稼働イメージを確認します。
