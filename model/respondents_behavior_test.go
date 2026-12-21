@@ -9,6 +9,7 @@ import (
 	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/usecase"
 	"gorm.io/gorm"
 )
 
@@ -66,7 +67,7 @@ func TestUnansweredQuestionsInResponseLists(t *testing.T) {
 
 	t.Run("GetRespondentDetails", func(t *testing.T) {
 		t.Parallel()
-		details, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", false, "", nil)
+		details, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", usecase.ResponseFilter{})
 		require.NoError(t, err)
 		assert.Equal(t, map[int][]ResponseBody{answeredID: wantAnswered, unansweredID: wantUnanswered}, bodiesByResponseID(details))
 	})
@@ -172,7 +173,7 @@ func TestGetMyResponseIDsFiltersByDraftState(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			got, err := respondentImpl.GetMyResponseIDs(ctx, "", user, []int{questionnaireID}, tc.isDraft)
+			got, err := respondentImpl.GetMyResponseIDs(ctx, usecase.ResponseSortDefault, user, []int{questionnaireID}, tc.isDraft)
 			require.NoError(t, err)
 			assert.Equal(t, tc.want, got)
 		})
@@ -350,9 +351,9 @@ func TestStreamRespondentDetailsControl(t *testing.T) {
 	draftID, err := respondentImpl.InsertRespondent(ctx, userOne, questionnaireID, null.Time{})
 	require.NoError(t, err)
 
-	collect := func(sort string, isDraft *bool) ([]int, error) {
+	collect := func(filter usecase.ResponseFilter) ([]int, error) {
 		var ids []int
-		err := respondentImpl.StreamRespondentDetails(ctx, questionnaireID, sort, false, "", isDraft, func(detail RespondentDetail, _ bool) error {
+		err := respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", filter, func(detail RespondentDetail, _ bool) error {
 			ids = append(ids, detail.ResponseID)
 			return nil
 		})
@@ -363,11 +364,11 @@ func TestStreamRespondentDetailsControl(t *testing.T) {
 		t.Parallel()
 		submitted, draft := false, true
 
-		ids, err := collect("", &submitted)
+		ids, err := collect(usecase.ResponseFilter{IsDraft: &submitted})
 		require.NoError(t, err)
 		assert.Equal(t, submittedIDs, ids)
 
-		ids, err = collect("", &draft)
+		ids, err = collect(usecase.ResponseFilter{IsDraft: &draft})
 		require.NoError(t, err)
 		assert.Equal(t, []int{draftID}, ids)
 	})
@@ -375,27 +376,27 @@ func TestStreamRespondentDetailsControl(t *testing.T) {
 	t.Run("sorted by answer", func(t *testing.T) {
 		t.Parallel()
 		submitted := false
-		ids, err := collect("1", &submitted)
+		ids, err := collect(usecase.ResponseFilter{SortByAnswer: 1, IsDraft: &submitted})
 		require.NoError(t, err)
 		assert.Equal(t, []int{submittedIDs[1], submittedIDs[0], submittedIDs[2]}, ids)
 	})
 
 	t.Run("invalid sort is rejected before yielding", func(t *testing.T) {
 		t.Parallel()
-		for _, sort := range []string{"not-a-column", "2", "-2"} {
-			ids, err := collect(sort, nil)
-			assert.Error(t, err, sort)
-			assert.Empty(t, ids, sort)
+		for _, filter := range []usecase.ResponseFilter{{Sort: usecase.ResponseSort(255)}, {SortByAnswer: 2}, {SortByAnswer: -2}} {
+			ids, err := collect(filter)
+			assert.Error(t, err, filter)
+			assert.Empty(t, ids, filter)
 		}
 	})
 
 	// yield がエラーを返したら以降の回答を流さず、そのエラーをそのまま返す
-	for _, sort := range []string{"", "1"} {
-		t.Run("yield error stops streaming/sort="+sort, func(t *testing.T) {
+	for name, filter := range map[string]usecase.ResponseFilter{"default": {}, "answer": {SortByAnswer: 1}} {
+		t.Run("yield error stops streaming/"+name, func(t *testing.T) {
 			t.Parallel()
 			errStop := errors.New("client disconnected")
 			calls := 0
-			err := respondentImpl.StreamRespondentDetails(ctx, questionnaireID, sort, false, "", nil, func(RespondentDetail, bool) error {
+			err := respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", filter, func(RespondentDetail, bool) error {
 				calls++
 				return errStop
 			})

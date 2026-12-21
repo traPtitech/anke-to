@@ -22,15 +22,28 @@ func NewQuestionnaireQuery(questionnaire model.IQuestionnaire, respondent model.
 	return &QuestionnaireQuery{questionnaires: questionnaire, respondents: respondent, questions: questions}
 }
 
-func questionnaireSearchFromAPI(userID string, params openapi.GetQuestionnairesParams) usecase.QuestionnaireSearch {
+var questionnaireSortFromAPI = map[openapi.SortInQuery]usecase.QuestionnaireSort{
+	openapi.SortTypeCreatedAtASC:   usecase.QuestionnaireCreatedAtAsc,
+	openapi.SortTypeCreatedAtDESC:  usecase.QuestionnaireCreatedAtDesc,
+	openapi.SortTypeModifiedAtASC:  usecase.QuestionnaireModifiedAtAsc,
+	openapi.SortTypeModifiedAtDESC: usecase.QuestionnaireModifiedAtDesc,
+	openapi.SortTypeTitleASC:       usecase.QuestionnaireTitleAsc,
+	openapi.SortTypeTitleDESC:      usecase.QuestionnaireTitleDesc,
+}
+
+func questionnaireSearchFromAPI(userID string, params openapi.GetQuestionnairesParams) (usecase.QuestionnaireSearch, error) {
 	s := usecase.QuestionnaireSearch{
 		UserID:        userID,
 		HasMyResponse: params.HasMyResponse,
 		HasMyDraft:    params.HasMyDraft,
 		IsDraft:       params.IsDraft,
 	}
-	if params.Sort != nil {
-		s.Sort = string(*params.Sort)
+	if params.Sort != nil && *params.Sort != "" {
+		order, ok := questionnaireSortFromAPI[*params.Sort]
+		if !ok {
+			return usecase.QuestionnaireSearch{}, echo.NewHTTPError(http.StatusBadRequest, "invalid sort type")
+		}
+		s.Sort = order
 	}
 	if params.Search != nil {
 		s.Search = string(*params.Search)
@@ -42,14 +55,17 @@ func questionnaireSearchFromAPI(userID string, params openapi.GetQuestionnairesP
 	s.OnlyAdministratedByMe = params.OnlyAdministratedByMe != nil && *params.OnlyAdministratedByMe
 	s.NotOverDue = params.NotOverDue != nil && *params.NotOverDue
 	s.CountOnly = params.CountOnly != nil && *params.CountOnly
-	return usecase.NormalizeQuestionnaireSearch(s)
+	return usecase.NormalizeQuestionnaireSearch(s), nil
 }
 
 func (s *QuestionnaireQuery) GetQuestionnaires(c *echo.Context, userID string, params openapi.GetQuestionnairesParams) (openapi.QuestionnaireList, error) {
 	ctx := c.Request().Context()
 	res := openapi.QuestionnaireList{Questionnaires: []openapi.QuestionnaireSummary{}}
 
-	search := questionnaireSearchFromAPI(userID, params)
+	search, err := questionnaireSearchFromAPI(userID, params)
+	if err != nil {
+		return res, err
+	}
 	page, err := s.questionnaires.GetQuestionnaires(ctx, search)
 	if err != nil {
 		return res, err

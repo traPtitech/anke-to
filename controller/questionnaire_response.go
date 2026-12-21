@@ -15,28 +15,42 @@ import (
 	"github.com/traPtitech/anke-to/usecase"
 )
 
-func responseFilterFromAPI(params openapi.GetQuestionnaireResponsesParams) usecase.ResponseFilter {
+var responseSortFromAPI = map[openapi.ResponseSortInQuery]usecase.ResponseSort{
+	openapi.ResponseSortTypeSubmittedAtASC:  usecase.ResponseSubmittedAtAsc,
+	openapi.ResponseSortTypeSubmittedAtDESC: usecase.ResponseSubmittedAtDesc,
+	openapi.ResponseSortTypeModifiedAtASC:   usecase.ResponseModifiedAtAsc,
+	openapi.ResponseSortTypeModifiedAtDESC:  usecase.ResponseModifiedAtDesc,
+	openapi.ResponseSortTypeTraqIdASC:       usecase.ResponseTraQIDAsc,
+	openapi.ResponseSortTypeTraqIdDESC:      usecase.ResponseTraQIDDesc,
+}
+
+func responseFilterFromAPI(params openapi.GetQuestionnaireResponsesParams) (usecase.ResponseFilter, error) {
 	f := usecase.ResponseFilter{IsDraft: params.IsDraft}
-	if params.Sort != nil {
-		f.Sort = string(*params.Sort)
+	if params.Sort != nil && *params.Sort != "" {
+		order, ok := responseSortFromAPI[*params.Sort]
+		if !ok {
+			return usecase.ResponseFilter{}, echo.NewHTTPError(http.StatusBadRequest, "invalid sort type")
+		}
+		f.Sort = order
 	}
 	if params.OnlyMyResponse != nil {
 		f.OnlyMyResponse = *params.OnlyMyResponse
 	}
-	return usecase.NormalizeResponseFilter(f)
+	return usecase.NormalizeResponseFilter(f), nil
 }
 
 func (r *Response) StreamQuestionnaireResponses(c *echo.Context, questionnaireID int, params openapi.GetQuestionnaireResponsesParams, userID string, yield func(openapi.Response) error) error {
-	filter := responseFilterFromAPI(params)
+	filter, err := responseFilterFromAPI(params)
+	if err != nil {
+		return err
+	}
 
 	var streamYieldErr error
-	err := r.respondents.StreamRespondentDetails(
+	err = r.respondents.StreamRespondentDetails(
 		c.Request().Context(),
 		questionnaireID,
-		filter.Sort,
-		filter.OnlyMyResponse,
 		userID,
-		filter.IsDraft,
+		filter,
 		func(detail model.RespondentDetail, isAnonymous bool) error {
 			traqID := detail.TraqID
 			response, err := respondentDetailToAPI(detail, &traqID, isAnonymous)

@@ -484,7 +484,7 @@ func (*Questionnaire) GetQuestionnaireInfo(ctx context.Context, questionnaireID 
 }
 
 // GetTargettedQuestionnaires targetになっているアンケートの取得
-func (*Questionnaire) GetTargettedQuestionnaires(ctx context.Context, userID string, answered string, sort string) ([]TargettedQuestionnaire, error) {
+func (*Questionnaire) GetTargettedQuestionnaires(ctx context.Context, userID string, answered string, order usecase.QuestionnaireSort) ([]TargettedQuestionnaire, error) {
 	db, err := getTx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tx: %w", err)
@@ -501,7 +501,7 @@ func (*Questionnaire) GetTargettedQuestionnaires(ctx context.Context, userID str
 		Group("questionnaires.id,respondents.user_traqid").
 		Select("questionnaires.*, MAX(respondents.submitted_at) AS responded_at, COUNT(respondents.response_id) != 0 AS has_response")
 
-	query, err = setQuestionnairesOrder(query, sort)
+	query, err = setQuestionnairesOrder(query, order)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set the order of the questionnaire table: %w", err)
 	}
@@ -692,21 +692,21 @@ func (*Questionnaire) GetQuestionnaireIsPublished(ctx context.Context, questionn
 	return isPublished, nil
 }
 
-func setQuestionnairesOrder(query *gorm.DB, sort string) (*gorm.DB, error) {
-	switch sort {
-	case "created_at":
+func setQuestionnairesOrder(query *gorm.DB, order usecase.QuestionnaireSort) (*gorm.DB, error) {
+	switch order {
+	case usecase.QuestionnaireCreatedAtAsc:
 		query = query.Order("questionnaires.created_at")
-	case "-created_at":
+	case usecase.QuestionnaireCreatedAtDesc:
 		query = query.Order("questionnaires.created_at desc")
-	case "title":
+	case usecase.QuestionnaireTitleAsc:
 		query = query.Order("questionnaires.title")
-	case "-title":
+	case usecase.QuestionnaireTitleDesc:
 		query = query.Order("questionnaires.title desc")
-	case "modified_at":
+	case usecase.QuestionnaireModifiedAtAsc:
 		query = query.Order("questionnaires.modified_at")
-	case "-modified_at":
+	case usecase.QuestionnaireModifiedAtDesc:
 		query = query.Order("questionnaires.modified_at desc")
-	case "":
+	case usecase.QuestionnaireSortDefault:
 	default:
 		return nil, ErrInvalidSortParam
 	}

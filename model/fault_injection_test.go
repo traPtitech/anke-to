@@ -9,6 +9,7 @@ import (
 	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/traPtitech/anke-to/usecase"
 	"gorm.io/driver/mysql"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
@@ -72,9 +73,9 @@ func TestMultiStepOperationsPropagateLaterFailures(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, responseImpl.InsertResponses(ctx, responseID, []*ResponseMeta{{QuestionID: questionID, Data: "a"}}))
 
-	streamAll := func(sort string) func(ctx context.Context) error {
+	streamAll := func(question int) func(ctx context.Context) error {
 		return func(ctx context.Context) error {
-			return respondentImpl.StreamRespondentDetails(ctx, questionnaireID, sort, false, "", nil, func(RespondentDetail, bool) error { return nil })
+			return respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", usecase.ResponseFilter{SortByAnswer: question}, func(RespondentDetail, bool) error { return nil })
 		}
 	}
 	getQuestionnaireInfo := func(ctx context.Context) error {
@@ -117,10 +118,10 @@ func TestMultiStepOperationsPropagateLaterFailures(t *testing.T) {
 			_, err := respondentImpl.GetRespondentDetail(ctx, responseID)
 			return err
 		}},
-		{"StreamRespondentDetails anonymity", opQuery, "questionnaires", streamAll("")},
-		{"StreamRespondentDetails questions", opQuery, "question", streamAll("")},
-		{"StreamRespondentDetails responses", opQuery, "responses", streamAll("")},
-		{"StreamRespondentDetails sorted responses", opQuery, "responses", streamAll("1")},
+		{"StreamRespondentDetails anonymity", opQuery, "questionnaires", streamAll(0)},
+		{"StreamRespondentDetails questions", opQuery, "question", streamAll(0)},
+		{"StreamRespondentDetails responses", opQuery, "responses", streamAll(0)},
+		{"StreamRespondentDetails sorted responses", opQuery, "responses", streamAll(1)},
 		{"GetMyResponseGroups questions", opQuery, "question", func(ctx context.Context) error {
 			_, _, err := respondentImpl.GetMyResponseGroups(ctx, userOne, []int{questionnaireID}, nil, 1)
 			return err

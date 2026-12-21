@@ -16,6 +16,7 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 	"go.uber.org/mock/gomock"
 )
 
@@ -49,8 +50,8 @@ func TestGetQuestionnaireResponsesAbortsWhenClientDisconnects(t *testing.T) {
 			mockRespondent := mock_model.NewMockIRespondent(ctrl)
 			yielded := 0
 			mockRespondent.EXPECT().
-				StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ int, _ string, _ bool, _ string, _ *bool, yield func(model.RespondentDetail, bool) error) error {
+				StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ int, _ string, _ usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 					for i := 0; i < tc.count; i++ {
 						yielded++
 						if err := yield(model.RespondentDetail{
