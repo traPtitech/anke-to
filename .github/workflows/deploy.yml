@@ -1,0 +1,24 @@
+name: Deploy
+
+# タグの push でも、manifest への認証は main 上のこの workflow だけが行う。
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  update:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    concurrency:
+      group: deploy-anke-to-${{ github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event != 'workflow_dispatch' && 'dev' || 'production' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    # この SHA は trap-manifest-updater の OIDC ポリシーの job_workflow_ref と揃える。
+    uses: traPtitech/manifest/.github/workflows/update-anke-to.yaml@bd25bf6771dd5c7d5434f46626baa48ee0286973

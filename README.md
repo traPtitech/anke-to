@@ -34,13 +34,20 @@ mise run dev
 
 [Actions の Release](https://github.com/traPtitech/anke-to/actions/workflows/release.yml) で **Run workflow** を開き、`main` と更新する桁 (`patch`、`minor`、`major`) を選びます。たとえば最新の安定版が `v3.6.1` なら、`patch` で `v3.6.2`、`minor` で `v3.7.0` になります。
 
-実行時点のコミットで CI と E2E が通り、両イメージの公開に成功すると、タグとリリースノートを作り、manifest の Renovate を起動します。同じコミットに安定版のタグがあるときは新しいバージョンを発行しません。
+実行時点のコミットで CI と E2E が通り、両イメージの公開に成功すると、タグとリリースノートを作ります。同じコミットに安定版のタグがあるときは新しいバージョンを発行しません。
 
 Dependabot の PR は CI と E2E がすべて通り、更新がすべて minor または patch のときに自動で承認・マージします。メジャー更新、更新種別が不明なもの、別のコミットを追加した PR は手動で確認します。
 
 ## デプロイ
 
 手動リリースでも `v*.*.*` タグの直接 push でも、両イメージに Git と同じタグを付けます。たとえば `v3.6.2` なら `ghcr.io/traptitech/anke-to:v3.6.2` と `ghcr.io/traptitech/anke-to-ui:v3.6.2` を公開します。`main` の更新時は変更のあった側の `main` と `latest` を更新します。
+
+**安定版タグを直接 push した場合も本番に反映されます。** Release の成功後に [Deploy](.github/workflows/deploy.yml) が `main` 上で動き、[manifest](https://github.com/traPtitech/manifest) に環境ごとの更新 PR を作ります。検証と自動承認を通過した PR がマージされると Argo CD が反映します。
+
+- 開発環境では `main` の最新イメージの digest を反映します。
+- 本番では `v3.6.1` より新しい最新の安定版について、両イメージを同じタグに更新します。プレリリースは公開のみです。
+
+認証には GitHub App の OIDC を使います。再利用 workflow の参照先を更新するときは、[manifest の手順](https://github.com/traPtitech/manifest#anke-to-のイメージ更新) に従い、App の信頼ポリシーと Deploy の SHA を揃えてください。
 
 認証はリバースプロキシ側で行い、認証済みのユーザーIDで `X-Forwarded-User` を上書きしてから転送してください。ヘッダーが未指定、空、空白のみ、または `-` の場合、APIは401を返します。
 
