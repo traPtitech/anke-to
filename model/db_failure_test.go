@@ -218,6 +218,9 @@ func allRepositoryCalls() []repositoryCall {
 		{"GetIdempotencyKey", func(ctx context.Context) error {
 			return ignoreValue(NewIdempotencyKey().GetIdempotencyKey(ctx, userOne, "scope", "key"))
 		}},
+		{"DeleteExpiredIdempotencyKeys", func(ctx context.Context) error {
+			return ignoreValue(NewIdempotencyKey().DeleteExpiredIdempotencyKeys(ctx))
+		}},
 	}
 }
 
