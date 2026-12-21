@@ -14,7 +14,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write
-    uses: traPtitech/gha-security/.github/workflows/pin-support.yaml@main
+    uses: traPtitech/gha-security/.github/workflows/pin-support.yaml@6bb89207cf517f2811cc0b4c4053a16aec47959b
     with:
       mode: suggest # commit にすると PR ブランチへ直接修正コミットを push する（要 contents: write）
 
@@ -22,7 +22,7 @@ jobs:
   pin-check:
     permissions:
       contents: read
-    uses: traPtitech/gha-security/.github/workflows/pin-check.yaml@main
+    uses: traPtitech/gha-security/.github/workflows/pin-check.yaml@6bb89207cf517f2811cc0b4c4053a16aec47959b
 
   # 公開から日が浅い依存バージョンの混入を検出して fail し、違反内容を PR コメントで通知
   # 緊急時は PR に `cooldown-override` ラベルを付けるとスキップされる
@@ -31,7 +31,7 @@ jobs:
     permissions:
       contents: read
       pull-requests: write # 違反の PR コメント投稿用（pr-comment: false なら read のみで可）
-    uses: traPtitech/gha-security/.github/workflows/cooldown-check.yaml@main
+    uses: traPtitech/gha-security/.github/workflows/cooldown-check.yaml@4137fb75387547f926dd6ea3057f86c03c888c3c
     # with:
     #   pr-comment: false        # PR コメント通知を無効化する場合
     #   npm-min-age-days: 0      # npm チェックを無効化する場合
