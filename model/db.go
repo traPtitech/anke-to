@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"strconv"
 	"strings"
@@ -46,6 +47,14 @@ func dsnFromEnv(env string) (string, error) {
 	return fmt.Sprintf("%s:%s@tcp(%s:%s)/%s?parseTime=true&loc=Asia%%2FTokyo&charset=utf8mb4", values...), nil
 }
 
+func newTestDBLogger(w logger.Writer) logger.Interface {
+	return logger.New(w, logger.Config{
+		LogLevel:                  logger.Warn,
+		SlowThreshold:             200 * time.Millisecond,
+		IgnoreRecordNotFoundError: true,
+	})
+}
+
 // EstablishConnection DBと接続
 func EstablishConnection(env string) error {
 	dsn, err := dsnFromEnv(env)
@@ -53,14 +62,17 @@ func EstablishConnection(env string) error {
 		return fmt.Errorf("failed to read DB config: %w", err)
 	}
 
-	logLevel := logger.Info
-	if env == "production" {
-		logLevel = logger.Silent
+	sqlLogger := logger.Default.LogMode(logger.Info)
+	switch env {
+	case "production":
+		sqlLogger = logger.Default.LogMode(logger.Silent)
+	case "test":
+		sqlLogger = newTestDBLogger(log.Default())
 	}
 
 	tracing := newTracingPlugin(otel.GetTracerProvider())
 	conn, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
-		Logger: logger.Default.LogMode(logLevel),
+		Logger: sqlLogger,
 		// リクエストのトレースに、どのクエリにどれだけかかったかを載せる
 		Plugins: map[string]gorm.Plugin{tracing.Name(): tracing},
 	})

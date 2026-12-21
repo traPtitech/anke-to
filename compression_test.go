@@ -62,7 +62,7 @@ func newCompressionTestServer(t *testing.T, count, failAfter int) *httptest.Serv
 		Middleware: mw,
 	}
 	e := echo.New()
-	configureBaseMiddlewares(e)
+	configureBaseMiddlewares(e, "test")
 	e.Use(mw.SetUserIDMiddleware)
 	openapi.RegisterHandlersWithBaseURL(e, h, "/api")
 
@@ -172,7 +172,7 @@ func TestResponseCompression(t *testing.T) {
 	t.Run("oversized request bodies are still rejected with 413", func(t *testing.T) {
 		t.Parallel()
 		e := echo.New()
-		configureBaseMiddlewares(e)
+		configureBaseMiddlewares(e, "test")
 		e.POST("/api/questionnaires", func(c *echo.Context) error {
 			_, err := io.ReadAll(c.Request().Body)
 			if err != nil {
