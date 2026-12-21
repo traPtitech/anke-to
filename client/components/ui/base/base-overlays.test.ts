@@ -238,6 +238,9 @@ describe('BaseMultiSelect', () => {
     expect(last?.textContent).toContain('Bob');
     await key(field, 'ArrowLeft');
     expect(document.activeElement).toBe(last);
+    await key(last!, 'ArrowRight');
+    expect(document.activeElement).toBe(field);
+    await key(field, 'ArrowLeft');
     await key(last!, 'ArrowLeft');
     expect(document.activeElement).toBe(first);
     await key(first!, 'ArrowRight');
@@ -261,6 +264,7 @@ describe('BaseMultiSelect', () => {
     await click($('button[aria-label="すべての選択を外す"]'));
     expect(model()).toEqual(['alice']);
     await search('zzz');
+    await key(input(), 'ArrowDown');
     expect(active()).toBeNull();
     expect($('button[aria-label="すべて選択"]')).toBeNull();
     await key(input(), 'Enter');
@@ -290,8 +294,46 @@ describe('BaseMultiSelect', () => {
     expect(field.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('開閉ボタンで入力欄に移り、マウスで示した候補からキーボードで選べる', async () => {
+    const { model } = await mountSelector();
+    const button = $('button[aria-label="対象者のユーザーの候補を開く"]')!;
+    await click(button);
+    expect(document.activeElement).toBe(input());
+    $$('[role="option"]')[1]!.dispatchEvent(new MouseEvent('mousemove', { bubbles: true }));
+    await flushPromises();
+    expect(active()?.textContent).toContain('Bob');
+    await key(input(), 'ArrowDown');
+    await key(input(), 'Enter');
+    expect(model()).toEqual(['carol']);
+    await click(button);
+    expect($('[role="listbox"]')).toBeNull();
+    expect(document.activeElement).toBe(input());
+  });
+
+  const many = Array.from({ length: 100 }, (_, i) => ({ label: `user${i}`, value: `user${i}` }));
+  const middle = 50 * 52;
+  const scrollToMiddle = async (list: HTMLElement) => {
+    list.scrollTop = middle;
+    list.dispatchEvent(new Event('scroll'));
+    await flushPromises();
+  };
+
+  it('上キーで末尾へ進み、手でスクロールした後は見えている最終行から移動する', async () => {
+    await mountSelector([], many);
+    const field = input();
+    await key(field, 'ArrowUp');
+    const list = $('[role="listbox"]')!;
+    expect(active()?.textContent).toBe('user99');
+    expect(list.scrollTop).toBeGreaterThan(0);
+    await scrollToMiddle(list);
+    await key(field, 'ArrowUp');
+    expect(active()?.textContent).toBe('user55');
+    for (let i = 0; i < 6; i++) await key(field, 'ArrowUp');
+    expect(active()?.textContent).toBe('user49');
+    expect(list.scrollTop).toBeLessThan(middle);
+  });
+
   it('候補が多いときは見える範囲だけ描画し、画面外の候補を読み上げたり確定したりしない', async () => {
-    const many = Array.from({ length: 100 }, (_, i) => ({ label: `user${i}`, value: `user${i}` }));
     const { model } = await mountSelector([], many);
     const field = input();
     await key(field, 'ArrowDown');
@@ -299,9 +341,7 @@ describe('BaseMultiSelect', () => {
     expect(labels().length).toBeLessThan(15);
     expect(active()?.getAttribute('aria-setsize')).toBe('100');
     expect(active()?.getAttribute('aria-posinset')).toBe('1');
-    list.scrollTop = 2600;
-    list.dispatchEvent(new Event('scroll'));
-    await flushPromises();
+    await scrollToMiddle(list);
     expect(labels()).toContain('user50');
     expect(active()).toBeNull();
     await key(field, 'Enter');

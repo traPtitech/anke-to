@@ -9,32 +9,32 @@ import type { QuestionnaireFormSettings } from './type';
 const { users, groups } = vi.hoisted(() => ({
   users: [
     { id: 'u2', name: 'bob', display_name: 'ボブ', is_bot: false },
-    { id: 'u1', name: 'alice', is_bot: false },
+    { id: 'u1', name: 'alice', display_name: 'Alice', is_bot: false },
+    { id: 'u4', name: 'traP', is_bot: false },
     { id: 'u3', name: 'robot', is_bot: true },
   ],
   groups: [{ id: 'g1', name: '17B' }],
 }));
+const userData = ref<typeof users>();
+const groupData = ref<typeof groups>();
 mockNuxtImport('getUserAvatarUrl', () => (name: string) => `/avatar/${name}`);
 vi.mock('~/composables/type-fetch/anke-to/client', () => ({
-  useUsers: () => ({ data: ref(users) }),
-  useGroups: () => ({ data: ref(groups) }),
+  useUsers: () => ({ data: userData }),
+  useGroups: () => ({ data: groupData }),
 }));
 
 let wrapper: VueWrapper;
 beforeEach(() => {
+  userData.value = users;
+  groupData.value = groups;
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date(2026, 5, 10, 12, 0));
-  // happy-dom はレイアウトしないため、仮想スクロールが候補を描画できる寸法を与える
-  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320);
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320);
-  Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get: () => document.body });
 });
 afterEach(() => {
   wrapper?.unmount();
   document.body.innerHTML = '';
   vi.useRealTimers();
   vi.restoreAllMocks();
-  Reflect.deleteProperty(HTMLElement.prototype, 'offsetParent');
 });
 
 const mountInput = async (override: Partial<QuestionnaireFormSettings> = {}, disableAnonymousOption = false) => {
@@ -174,6 +174,22 @@ const choose = async (label: string) => {
   await option.trigger('click');
   await flushPromises();
 };
+
+it('一覧の取得中に入力しても検索語は残り、保存済みのグループを名前で表示する', async () => {
+  userData.value = undefined;
+  groupData.value = undefined;
+  const state = await mountInput({ admin: { users: [], groups: ['g1'] } });
+  const field = selector('対象者のユーザー');
+  await field.setValue('@ali');
+  expect(options()).toHaveLength(0);
+  userData.value = users;
+  groupData.value = groups;
+  await flushPromises();
+  expect(field.element.value).toBe('@ali');
+  expect(options().map((o) => o.text())).toEqual(['alice']);
+  expect(wrapper.get('button .group-chip-name').text()).toBe('@17B');
+  expect(state.admin.groups).toEqual(['g1']);
+});
 
 it('対象者を選ぶと回答期限が必須になり、bot は候補に出さない', async () => {
   const state = await mountInput();
