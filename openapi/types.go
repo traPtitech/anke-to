@@ -1134,9 +1134,11 @@ type TraqStamps = []TraqStamp
 
 // TraqUser defines model for TraqUser.
 type TraqUser struct {
-	IconFileId openapi_types.UUID `json:"icon_file_id"`
-	Id         openapi_types.UUID `json:"id"`
-	IsBot      bool               `json:"is_bot"`
+	// DisplayName traQの表示名
+	DisplayName *string            `json:"display_name,omitempty"`
+	IconFileId  openapi_types.UUID `json:"icon_file_id"`
+	Id          openapi_types.UUID `json:"id"`
+	IsBot       bool               `json:"is_bot"`
 
 	// Name traQ ID
 	Name string `json:"name"`

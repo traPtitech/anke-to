@@ -16,10 +16,11 @@ const props = withDefaults(
 
 <template>
   <Chip :highlighted="props.highlighted">
-    <Icon name="mdi:account-group" size="14px" class="group-chip-icon" />
-    <span>
+    <Icon name="mdi:account-group" size="14px" class="group-chip-icon" aria-hidden="true" />
+    <span class="group-chip-name">
       {{ props.prefixAt ? '@' + props.name : props.name }}
     </span>
+    <slot />
   </Chip>
 </template>
 

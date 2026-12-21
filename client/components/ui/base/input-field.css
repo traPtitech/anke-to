@@ -1,4 +1,4 @@
-/* BaseInputText と、同じ見た目の入力欄を持つ BaseInputNumber・BaseDatePicker・BaseMultiSelect で共有する */
+/* BaseInputText と、同じ見た目の入力欄を持つ BaseInputNumber・BaseDatePicker で共有する */
 .base-inputtext {
   padding-block: 0.625rem;
   padding-inline: 0.75rem;

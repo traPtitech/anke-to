@@ -41,7 +41,7 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 				{
 					"id":          userID,
 					"name":        "alice",
-					"displayName": "Alice",
+					"displayName": "ありす",
 					"iconFileId":  iconID,
 					"bot":         false,
 					"state":       1,
@@ -114,6 +114,11 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/traq/users", nil)
 		require.NoError(t, h.GetTraqUsers(e.NewContext(req, rec)))
 		assert.Equal(t, http.StatusOK, rec.Code)
+		var users []openapi.TraqUser
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &users))
+		require.Len(t, users, 1)
+		require.NotNil(t, users[0].DisplayName)
+		assert.Equal(t, "ありす", *users[0].DisplayName)
 
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, "/api/traq/groups", nil)
@@ -238,7 +243,7 @@ func TestCurrentUserIsScopedToForwardedIdentity(t *testing.T) {
 			if tc.status == http.StatusOK {
 				var got openapi.TraqUser
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-				assert.Equal(t, openapi.TraqUser{Id: tc.id, Name: tc.name, IconFileId: icon}, got)
+				assert.Equal(t, openapi.TraqUser{Id: tc.id, Name: tc.name, DisplayName: &tc.name, IconFileId: icon}, got)
 			}
 		})
 	}
