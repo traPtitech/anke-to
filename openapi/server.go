@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/oapi-codegen/runtime"
 )
 
@@ -15,61 +15,61 @@ import (
 type ServerInterface interface {
 
 	// (GET /questionnaires)
-	GetQuestionnaires(ctx echo.Context, params GetQuestionnairesParams) error
+	GetQuestionnaires(ctx *echo.Context, params GetQuestionnairesParams) error
 
 	// (POST /questionnaires)
-	PostQuestionnaire(ctx echo.Context, params PostQuestionnaireParams) error
+	PostQuestionnaire(ctx *echo.Context, params PostQuestionnaireParams) error
 
 	// (DELETE /questionnaires/{questionnaireID})
-	DeleteQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	DeleteQuestionnaire(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (GET /questionnaires/{questionnaireID})
-	GetQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	GetQuestionnaire(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (PATCH /questionnaires/{questionnaireID})
-	EditQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	EditQuestionnaire(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (POST /questionnaires/{questionnaireID}/close)
-	CloseQuestionnaire(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	CloseQuestionnaire(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (GET /questionnaires/{questionnaireID}/myRemindStatus)
-	GetQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	GetQuestionnaireMyRemindStatus(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (PATCH /questionnaires/{questionnaireID}/myRemindStatus)
-	EditQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireID QuestionnaireIDInPath) error
+	EditQuestionnaireMyRemindStatus(ctx *echo.Context, questionnaireID QuestionnaireIDInPath) error
 
 	// (GET /questionnaires/{questionnaireID}/responses)
-	GetQuestionnaireResponses(ctx echo.Context, questionnaireID QuestionnaireIDInPath, params GetQuestionnaireResponsesParams) error
+	GetQuestionnaireResponses(ctx *echo.Context, questionnaireID QuestionnaireIDInPath, params GetQuestionnaireResponsesParams) error
 
 	// (POST /questionnaires/{questionnaireID}/responses)
-	PostQuestionnaireResponse(ctx echo.Context, questionnaireID QuestionnaireIDInPath, params PostQuestionnaireResponseParams) error
+	PostQuestionnaireResponse(ctx *echo.Context, questionnaireID QuestionnaireIDInPath, params PostQuestionnaireResponseParams) error
 
 	// (GET /responses/myResponses)
-	GetMyResponses(ctx echo.Context, params GetMyResponsesParams) error
+	GetMyResponses(ctx *echo.Context, params GetMyResponsesParams) error
 
 	// (DELETE /responses/{responseID})
-	DeleteResponse(ctx echo.Context, responseID ResponseIDInPath) error
+	DeleteResponse(ctx *echo.Context, responseID ResponseIDInPath) error
 
 	// (GET /responses/{responseID})
-	GetResponse(ctx echo.Context, responseID ResponseIDInPath) error
+	GetResponse(ctx *echo.Context, responseID ResponseIDInPath) error
 
 	// (PATCH /responses/{responseID})
-	EditResponse(ctx echo.Context, responseID ResponseIDInPath) error
+	EditResponse(ctx *echo.Context, responseID ResponseIDInPath) error
 
 	// (GET /traq/channels)
-	GetTraqChannels(ctx echo.Context) error
+	GetTraqChannels(ctx *echo.Context) error
 
 	// (GET /traq/groups)
-	GetTraqGroups(ctx echo.Context) error
+	GetTraqGroups(ctx *echo.Context) error
 
 	// (GET /traq/stamps)
-	GetTraqStamps(ctx echo.Context) error
+	GetTraqStamps(ctx *echo.Context) error
 
 	// (GET /traq/users)
-	GetTraqUsers(ctx echo.Context) error
+	GetTraqUsers(ctx *echo.Context) error
 
 	// (GET /traq/users/me)
-	GetTraqUsersMe(ctx echo.Context) error
+	GetTraqUsersMe(ctx *echo.Context) error
 }
 
 // ServerInterfaceWrapper converts echo contexts to parameters.
@@ -78,7 +78,7 @@ type ServerInterfaceWrapper struct {
 }
 
 // GetQuestionnaires converts echo context to params.
-func (w *ServerInterfaceWrapper) GetQuestionnaires(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetQuestionnaires(ctx *echo.Context) error {
 	var err error
 
 	// Parameter object where we will unmarshal all parameters from the context
@@ -159,7 +159,7 @@ func (w *ServerInterfaceWrapper) GetQuestionnaires(ctx echo.Context) error {
 }
 
 // PostQuestionnaire converts echo context to params.
-func (w *ServerInterfaceWrapper) PostQuestionnaire(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) PostQuestionnaire(ctx *echo.Context) error {
 	var err error
 
 	// Parameter object where we will unmarshal all parameters from the context
@@ -188,7 +188,7 @@ func (w *ServerInterfaceWrapper) PostQuestionnaire(ctx echo.Context) error {
 }
 
 // DeleteQuestionnaire converts echo context to params.
-func (w *ServerInterfaceWrapper) DeleteQuestionnaire(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) DeleteQuestionnaire(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -204,7 +204,7 @@ func (w *ServerInterfaceWrapper) DeleteQuestionnaire(ctx echo.Context) error {
 }
 
 // GetQuestionnaire converts echo context to params.
-func (w *ServerInterfaceWrapper) GetQuestionnaire(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetQuestionnaire(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -220,7 +220,7 @@ func (w *ServerInterfaceWrapper) GetQuestionnaire(ctx echo.Context) error {
 }
 
 // EditQuestionnaire converts echo context to params.
-func (w *ServerInterfaceWrapper) EditQuestionnaire(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) EditQuestionnaire(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -236,7 +236,7 @@ func (w *ServerInterfaceWrapper) EditQuestionnaire(ctx echo.Context) error {
 }
 
 // CloseQuestionnaire converts echo context to params.
-func (w *ServerInterfaceWrapper) CloseQuestionnaire(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) CloseQuestionnaire(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -252,7 +252,7 @@ func (w *ServerInterfaceWrapper) CloseQuestionnaire(ctx echo.Context) error {
 }
 
 // GetQuestionnaireMyRemindStatus converts echo context to params.
-func (w *ServerInterfaceWrapper) GetQuestionnaireMyRemindStatus(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetQuestionnaireMyRemindStatus(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -268,7 +268,7 @@ func (w *ServerInterfaceWrapper) GetQuestionnaireMyRemindStatus(ctx echo.Context
 }
 
 // EditQuestionnaireMyRemindStatus converts echo context to params.
-func (w *ServerInterfaceWrapper) EditQuestionnaireMyRemindStatus(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) EditQuestionnaireMyRemindStatus(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -284,7 +284,7 @@ func (w *ServerInterfaceWrapper) EditQuestionnaireMyRemindStatus(ctx echo.Contex
 }
 
 // GetQuestionnaireResponses converts echo context to params.
-func (w *ServerInterfaceWrapper) GetQuestionnaireResponses(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetQuestionnaireResponses(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -323,7 +323,7 @@ func (w *ServerInterfaceWrapper) GetQuestionnaireResponses(ctx echo.Context) err
 }
 
 // PostQuestionnaireResponse converts echo context to params.
-func (w *ServerInterfaceWrapper) PostQuestionnaireResponse(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) PostQuestionnaireResponse(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "questionnaireID" -------------
 	var questionnaireID QuestionnaireIDInPath
@@ -359,7 +359,7 @@ func (w *ServerInterfaceWrapper) PostQuestionnaireResponse(ctx echo.Context) err
 }
 
 // GetMyResponses converts echo context to params.
-func (w *ServerInterfaceWrapper) GetMyResponses(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetMyResponses(ctx *echo.Context) error {
 	var err error
 
 	// Parameter object where we will unmarshal all parameters from the context
@@ -391,7 +391,7 @@ func (w *ServerInterfaceWrapper) GetMyResponses(ctx echo.Context) error {
 }
 
 // DeleteResponse converts echo context to params.
-func (w *ServerInterfaceWrapper) DeleteResponse(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) DeleteResponse(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "responseID" -------------
 	var responseID ResponseIDInPath
@@ -407,7 +407,7 @@ func (w *ServerInterfaceWrapper) DeleteResponse(ctx echo.Context) error {
 }
 
 // GetResponse converts echo context to params.
-func (w *ServerInterfaceWrapper) GetResponse(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetResponse(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "responseID" -------------
 	var responseID ResponseIDInPath
@@ -423,7 +423,7 @@ func (w *ServerInterfaceWrapper) GetResponse(ctx echo.Context) error {
 }
 
 // EditResponse converts echo context to params.
-func (w *ServerInterfaceWrapper) EditResponse(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) EditResponse(ctx *echo.Context) error {
 	var err error
 	// ------------- Path parameter "responseID" -------------
 	var responseID ResponseIDInPath
@@ -439,7 +439,7 @@ func (w *ServerInterfaceWrapper) EditResponse(ctx echo.Context) error {
 }
 
 // GetTraqChannels converts echo context to params.
-func (w *ServerInterfaceWrapper) GetTraqChannels(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetTraqChannels(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
@@ -448,7 +448,7 @@ func (w *ServerInterfaceWrapper) GetTraqChannels(ctx echo.Context) error {
 }
 
 // GetTraqGroups converts echo context to params.
-func (w *ServerInterfaceWrapper) GetTraqGroups(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetTraqGroups(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
@@ -457,7 +457,7 @@ func (w *ServerInterfaceWrapper) GetTraqGroups(ctx echo.Context) error {
 }
 
 // GetTraqStamps converts echo context to params.
-func (w *ServerInterfaceWrapper) GetTraqStamps(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetTraqStamps(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
@@ -466,7 +466,7 @@ func (w *ServerInterfaceWrapper) GetTraqStamps(ctx echo.Context) error {
 }
 
 // GetTraqUsers converts echo context to params.
-func (w *ServerInterfaceWrapper) GetTraqUsers(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetTraqUsers(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
@@ -475,7 +475,7 @@ func (w *ServerInterfaceWrapper) GetTraqUsers(ctx echo.Context) error {
 }
 
 // GetTraqUsersMe converts echo context to params.
-func (w *ServerInterfaceWrapper) GetTraqUsersMe(ctx echo.Context) error {
+func (w *ServerInterfaceWrapper) GetTraqUsersMe(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
@@ -487,15 +487,15 @@ func (w *ServerInterfaceWrapper) GetTraqUsersMe(ctx echo.Context) error {
 // are present on both echo.Echo and echo.Group, since we want to allow using
 // either of them for path registration
 type EchoRouter interface {
-	CONNECT(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	DELETE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	GET(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	HEAD(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	OPTIONS(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	PATCH(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	POST(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	PUT(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
-	TRACE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) *echo.Route
+	CONNECT(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	DELETE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	GET(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	HEAD(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	OPTIONS(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	PATCH(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	POST(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	PUT(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
+	TRACE(path string, h echo.HandlerFunc, m ...echo.MiddlewareFunc) echo.RouteInfo
 }
 
 // RegisterHandlersOptions configures RegisterHandlersWithOptions.

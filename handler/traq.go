@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 	"github.com/traPtitech/anke-to/openapi"
 	traqAPI "github.com/traPtitech/anke-to/traq"
@@ -57,7 +57,7 @@ func (c *traqResponseCache) set(key string, body []byte, expiresAt time.Time) {
 	c.mu.Unlock()
 }
 
-func (h Handler) serveCachedTraqJSON(ctx echo.Context, key string, fetch func(context.Context) (any, error)) error {
+func (h Handler) serveCachedTraqJSON(ctx *echo.Context, key string, fetch func(context.Context) (any, error)) error {
 	cache := h.traqCache
 	ttl := h.TraqClient.CacheTTL()
 	if cache == nil || ttl <= 0 {
@@ -105,7 +105,7 @@ func (h Handler) serveCachedTraqJSON(ctx echo.Context, key string, fetch func(co
 		return ctx.Request().Context().Err()
 	case res := <-ch:
 		if res.Err != nil {
-			ctx.Logger().Errorf("failed to get traq %s: %+v", key, res.Err)
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get traq data", "key", key, "error", res.Err)
 			return res.Err
 		}
 		return ctx.JSONBlob(http.StatusOK, res.Val.([]byte))
@@ -113,23 +113,23 @@ func (h Handler) serveCachedTraqJSON(ctx echo.Context, key string, fetch func(co
 }
 
 // (GET /traq/users)
-func (h Handler) GetTraqUsers(ctx echo.Context) error {
+func (h Handler) GetTraqUsers(ctx *echo.Context) error {
 	return h.serveCachedTraqJSON(ctx, "users", func(fetchCtx context.Context) (any, error) {
 		users, err := h.TraqClient.GetUsers(fetchCtx)
 		if err != nil {
-			return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get traq users: %w", err))
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "failed to get traq users").Wrap(err)
 		}
 
 		traqUsers := make(openapi.TraqUsers, 0, len(users))
 		for _, user := range users {
 			userUUID, err := parseOpenAPIUUID(user.Id)
 			if err != nil {
-				return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid traq user uuid: %w", err))
+				return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid traq user uuid").Wrap(err)
 			}
 
 			userIconFileUUID, err := parseOpenAPIUUID(user.IconFileId)
 			if err != nil {
-				return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid user icon file uuid: %w", err))
+				return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid user icon file uuid").Wrap(err)
 			}
 
 			traqUsers = append(traqUsers, openapi.TraqUser{
@@ -145,17 +145,17 @@ func (h Handler) GetTraqUsers(ctx echo.Context) error {
 }
 
 // (GET /traq/users/me)
-func (h Handler) GetTraqUsersMe(ctx echo.Context) error {
+func (h Handler) GetTraqUsersMe(ctx *echo.Context) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	users, err := h.TraqClient.GetUsersByName(ctx.Request().Context(), userID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get traq user by name: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get traq user by name: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get traq user by name", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get traq user by name").Wrap(err)
 	}
 	if len(users) == 0 {
 		return echo.NewHTTPError(http.StatusNotFound, "traq user not found")
@@ -165,14 +165,14 @@ func (h Handler) GetTraqUsersMe(ctx echo.Context) error {
 	user := users[0]
 	userUUID, err := parseOpenAPIUUID(user.Id)
 	if err != nil {
-		ctx.Logger().Errorf("invalid user uuid: %s", user.Id)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid user uuid: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "invalid user uuid", "id", user.Id)
+		return echo.NewHTTPError(http.StatusInternalServerError, "invalid user uuid").Wrap(err)
 	}
 
 	userIconFileUUID, err := parseOpenAPIUUID(user.IconFileId)
 	if err != nil {
-		ctx.Logger().Errorf("invalid user icon file uuid: %s", user.IconFileId)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid user icon file uuid: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "invalid user icon file uuid", "id", user.IconFileId)
+		return echo.NewHTTPError(http.StatusInternalServerError, "invalid user icon file uuid").Wrap(err)
 	}
 
 	return ctx.JSON(http.StatusOK, openapi.TraqUser{
@@ -184,25 +184,25 @@ func (h Handler) GetTraqUsersMe(ctx echo.Context) error {
 }
 
 // (GET /traq/groups)
-func (h Handler) GetTraqGroups(ctx echo.Context) error {
+func (h Handler) GetTraqGroups(ctx *echo.Context) error {
 	return h.serveCachedTraqJSON(ctx, "groups", func(fetchCtx context.Context) (any, error) {
 		groups, err := h.TraqClient.GetGroups(fetchCtx)
 		if err != nil {
-			return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get traq groups: %w", err))
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "failed to get traq groups").Wrap(err)
 		}
 
 		traqGroups := make(openapi.TraqGroups, 0, len(groups))
 		for _, group := range groups {
 			groupUUID, err := parseOpenAPIUUID(group.Id)
 			if err != nil {
-				return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid traq group uuid: %w", err))
+				return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid traq group uuid").Wrap(err)
 			}
 
 			groupMembers := make(openapi.TraqUserGroupMembers, 0, len(group.Members))
 			for _, member := range group.Members {
 				memberUUID, err := parseOpenAPIUUID(member.Id)
 				if err != nil {
-					return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid traq group member uuid: %w", err))
+					return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid traq group member uuid").Wrap(err)
 				}
 
 				groupMembers = append(groupMembers, openapi.TraqUserGroupMember{
@@ -223,23 +223,23 @@ func (h Handler) GetTraqGroups(ctx echo.Context) error {
 }
 
 // (GET /traq/stamps)
-func (h Handler) GetTraqStamps(ctx echo.Context) error {
+func (h Handler) GetTraqStamps(ctx *echo.Context) error {
 	return h.serveCachedTraqJSON(ctx, "stamps", func(fetchCtx context.Context) (any, error) {
 		stamps, err := h.TraqClient.GetStamps(fetchCtx)
 		if err != nil {
-			return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get traq stamps: %w", err))
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "failed to get traq stamps").Wrap(err)
 		}
 
 		traqStamps := make(openapi.TraqStamps, 0, len(stamps))
 		for _, stamp := range stamps {
 			stampUUID, err := parseOpenAPIUUID(stamp.Id)
 			if err != nil {
-				return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid traq stamp uuid: %w", err))
+				return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid traq stamp uuid").Wrap(err)
 			}
 
 			fileUUID, err := parseOpenAPIUUID(stamp.FileId)
 			if err != nil {
-				return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid traq stamp file uuid: %w", err))
+				return nil, echo.NewHTTPError(http.StatusInternalServerError, "invalid traq stamp file uuid").Wrap(err)
 			}
 
 			traqStamps = append(traqStamps, openapi.TraqStamp{
@@ -254,11 +254,11 @@ func (h Handler) GetTraqStamps(ctx echo.Context) error {
 }
 
 // (GET /traq/channels)
-func (h Handler) GetTraqChannels(ctx echo.Context) error {
+func (h Handler) GetTraqChannels(ctx *echo.Context) error {
 	return h.serveCachedTraqJSON(ctx, "channels", func(fetchCtx context.Context) (any, error) {
 		channels, err := h.TraqClient.GetChannels(fetchCtx)
 		if err != nil {
-			return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get traq channels: %w", err))
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "failed to get traq channels").Wrap(err)
 		}
 		if channels == nil {
 			return openapi.TraqChannels{}, nil
@@ -266,7 +266,7 @@ func (h Handler) GetTraqChannels(ctx echo.Context) error {
 
 		traqChannels, err := mapTraqChannels(channels.Public)
 		if err != nil {
-			return nil, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to map traq channels: %w", err))
+			return nil, echo.NewHTTPError(http.StatusInternalServerError, "failed to map traq channels").Wrap(err)
 		}
 
 		return traqChannels, nil

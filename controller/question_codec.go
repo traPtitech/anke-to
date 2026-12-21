@@ -8,7 +8,7 @@ import (
 	"strconv"
 
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"

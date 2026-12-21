@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
@@ -42,7 +42,7 @@ func NewResponse(
 	}
 }
 
-func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponsesParams, userID string) (openapi.ResponsesWithQuestionnaireInfo, error) {
+func (r *Response) GetMyResponses(ctx *echo.Context, params openapi.GetMyResponsesParams, userID string) (openapi.ResponsesWithQuestionnaireInfo, error) {
 	res := openapi.ResponsesWithQuestionnaireInfo{
 		ResponseGroups: []openapi.ResponseWithQuestionnaireInfoItem{},
 	}
@@ -62,11 +62,11 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 	responseGroups, pageMax, err := r.respondents.GetMyResponseGroups(ctx.Request().Context(), userID, questionnaireIDs, params.IsDraft, pageNum)
 	if err != nil {
 		if errors.Is(err, model.ErrTooLargePageNum) {
-			ctx.Logger().Infof("invalid myResponses params: %+v", err)
-			return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusBadRequest, err)
+			ctx.Logger().InfoContext(ctx.Request().Context(), "invalid myResponses params", "error", err)
+			return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusBadRequest, err.Error())
 		}
-		ctx.Logger().Errorf("failed to get my response groups: %+v", err)
-		return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire responses: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get my response groups", "error", err)
+		return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire responses").Wrap(err)
 	}
 	res.PageMax = pageMax
 
@@ -92,8 +92,8 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 			respondent := userID
 			response, err := respondentDetailToAPI(responseDetail, &respondent, responseGroup.QuestionnaireInfo.IsAnonymous)
 			if err != nil {
-				ctx.Logger().Errorf("failed to convert respondent detail into response: %+v", err)
-				return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to convert respondent detail into response: %w", err))
+				ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to convert respondent detail into response", "error", err)
+				return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert respondent detail into response").Wrap(err)
 			}
 
 			groupItem.Responses = append(groupItem.Responses, response)
@@ -105,41 +105,41 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 	return res, nil
 }
 
-func (r *Response) GetResponse(ctx echo.Context, responseID openapi.ResponseIDInPath) (openapi.Response, error) {
+func (r *Response) GetResponse(ctx *echo.Context, responseID openapi.ResponseIDInPath) (openapi.Response, error) {
 	responseDetail, err := r.respondents.GetRespondentDetail(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			ctx.Logger().Errorf("failed to find response by response ID: %+v", err)
-			return openapi.Response{}, echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to find response by response ID", "error", err)
+			return openapi.Response{}, echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get respondent detail: %+v", err)
-		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent detail: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get respondent detail", "error", err)
+		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get respondent detail").Wrap(err)
 	}
 
 	isAnonymous, err := r.questionnaires.GetResponseIsAnonymousByQuestionnaireID(ctx.Request().Context(), responseDetail.QuestionnaireID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get response is anonymous: %+v", err)
-		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response is anonymous: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get response is anonymous", "error", err)
+		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get response is anonymous").Wrap(err)
 	}
 	res, err := respondentDetailToAPI(responseDetail, &responseDetail.TraqID, isAnonymous)
 	if err != nil {
-		ctx.Logger().Errorf("failed to convert respondent detail into response: %+v", err)
-		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to convert respondent detail into response: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to convert respondent detail into response", "error", err)
+		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert respondent detail into response").Wrap(err)
 	}
 
 	res.Revision = &responseDetail.Revision
 	return res, nil
 }
 
-func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseIDInPath) error {
+func (r *Response) DeleteResponse(ctx *echo.Context, responseID openapi.ResponseIDInPath) error {
 	resp, err := r.respondents.GetRespondent(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			ctx.Logger().Infof("failed to find response by response ID: %+v", err)
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			ctx.Logger().InfoContext(ctx.Request().Context(), "failed to find response by response ID", "error", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get respondent: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get respondent", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get respondent").Wrap(err)
 	}
 
 	err = r.transaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
@@ -147,24 +147,24 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 		lockedQ, err := r.questionnaires.LockQuestionnaireForUpdate(c, resp.QuestionnaireID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
-				ctx.Logger().Infof("questionnaire not found for response: %+v", err)
-				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+				ctx.Logger().InfoContext(ctx.Request().Context(), "questionnaire not found for response", "error", err)
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %v", err))
 			}
-			ctx.Logger().Errorf("failed to lock questionnaire: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock questionnaire: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to lock questionnaire", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to lock questionnaire").Wrap(err)
 		}
 
 		lockedResp, err := r.respondents.LockRespondentForUpdate(c, responseID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
-				ctx.Logger().Infof("failed to find response by response ID: %+v", err)
-				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+				ctx.Logger().InfoContext(ctx.Request().Context(), "failed to find response by response ID", "error", err)
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 			}
-			ctx.Logger().Errorf("failed to lock respondent: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock respondent: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to lock respondent", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to lock respondent").Wrap(err)
 		}
 		if lockedResp.QuestionnaireID != lockedQ.ID {
-			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
+			return echo.NewHTTPError(http.StatusInternalServerError, "respondent questionnaire mismatch")
 		}
 		decision := domain.AuthorizeResponseMutation(
 			domain.QuestionnaireAccess{
@@ -178,20 +178,20 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 			if !lockedQ.IsPublished {
 				return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
 			}
-			ctx.Logger().Errorf("unable delete the expired response")
-			return echo.NewHTTPError(DecisionStatus(decision), fmt.Errorf("unable delete the expired response"))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "unable delete the expired response")
+			return echo.NewHTTPError(DecisionStatus(decision), "unable delete the expired response")
 		}
 
 		err = r.respondents.DeleteRespondent(c, responseID)
 		if err != nil {
-			ctx.Logger().Errorf("failed to delete respondent: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete respondent: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to delete respondent", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to delete respondent").Wrap(err)
 		}
 
 		err = r.responses.DeleteResponse(c, responseID)
 		if err != nil && !errors.Is(err, model.ErrNoRecordDeleted) {
-			ctx.Logger().Errorf("failed to delete response: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to delete response", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to delete response").Wrap(err)
 		}
 
 		return nil
@@ -201,45 +201,45 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 		if errors.As(err, &httpErr) {
 			return httpErr
 		}
-		ctx.Logger().Errorf("failed to delete response: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to delete response", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to delete response").Wrap(err)
 	}
 
 	return nil
 }
 
-func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDInPath, req openapi.EditResponseJSONRequestBody) error {
+func (r *Response) EditResponse(ctx *echo.Context, responseID openapi.ResponseIDInPath, req openapi.EditResponseJSONRequestBody) error {
 	limit, err := r.questionnaires.GetQuestionnaireLimitByResponseID(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			ctx.Logger().Infof("failed to find response by response ID: %+v", err)
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			ctx.Logger().InfoContext(ctx.Request().Context(), "failed to find response by response ID", "error", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get questionnaire limit by response ID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire limit by response ID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get questionnaire limit by response ID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire limit by response ID").Wrap(err)
 	}
 
 	if limit.Valid && limit.Time.Before(time.Now()) {
-		ctx.Logger().Info("unable to edit the expired response")
-		return echo.NewHTTPError(http.StatusMethodNotAllowed, fmt.Errorf("unable edit the expired response"))
+		ctx.Logger().InfoContext(ctx.Request().Context(), "unable to edit the expired response")
+		return echo.NewHTTPError(http.StatusMethodNotAllowed, "unable edit the expired response")
 	}
 
 	respondentDetail, err := r.respondents.GetRespondentDetail(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get respondent detail: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent detail: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get respondent detail", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get respondent detail").Wrap(err)
 	}
 
 	privInfo, err := r.questionnaires.GetResponseReadPrivilegeInfoByQuestionnaireID(ctx.Request().Context(), "", respondentDetail.QuestionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get questionnaire privilege info: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire privilege info: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get questionnaire privilege info", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire privilege info").Wrap(err)
 	}
 	if decision := domain.AuthorizeResponseMutation(
 		domain.QuestionnaireAccess{IsPublished: privInfo.IsPublished},
@@ -253,7 +253,7 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		return echo.NewHTTPError(http.StatusConflict, "response has been updated")
 	}
 	if decision := domain.AuthorizeResponseDraftTransition(respondentDetail.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
-		ctx.Logger().Infof("unable to update the response to draft")
+		ctx.Logger().InfoContext(ctx.Request().Context(), "unable to update the response to draft")
 		return echo.NewHTTPError(DecisionStatus(decision), "unable to update the response to draft")
 	}
 
@@ -261,22 +261,22 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		lockedQ, err := r.questionnaires.LockQuestionnaireForUpdate(c, respondentDetail.QuestionnaireID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
-				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %v", err))
 			}
-			ctx.Logger().Errorf("failed to lock questionnaire: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock questionnaire: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to lock questionnaire", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to lock questionnaire").Wrap(err)
 		}
 
 		lockedResp, err := r.respondents.LockRespondentForUpdate(c, responseID)
 		if err != nil {
 			if errors.Is(err, model.ErrRecordNotFound) {
-				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("failed to find response by response ID: %v", err))
 			}
-			ctx.Logger().Errorf("failed to lock respondent: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock respondent: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to lock respondent", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to lock respondent").Wrap(err)
 		}
 		if lockedResp.QuestionnaireID != lockedQ.ID {
-			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
+			return echo.NewHTTPError(http.StatusInternalServerError, "respondent questionnaire mismatch")
 		}
 		if decision := domain.AuthorizeResponseMutation(
 			domain.QuestionnaireAccess{
@@ -289,7 +289,7 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 			if !lockedQ.IsPublished {
 				return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
 			}
-			return echo.NewHTTPError(DecisionStatus(decision), fmt.Errorf("unable edit the expired response"))
+			return echo.NewHTTPError(DecisionStatus(decision), "unable edit the expired response")
 		}
 		if req.Revision != nil && *req.Revision != lockedResp.Revision {
 			return echo.NewHTTPError(http.StatusConflict, "response has been updated")
@@ -300,33 +300,33 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 
 		responseMetas, err := r.questions.buildAnswers(c, lockedResp.QuestionnaireID, req.Body, req.IsDraft)
 		if err != nil {
-			ctx.Logger().Infof("invalid response: %+v", err)
+			ctx.Logger().InfoContext(ctx.Request().Context(), "invalid response", "error", err)
 			return err
 		}
 
 		err = r.responses.DeleteResponse(c, responseID)
 		if err != nil && !errors.Is(err, model.ErrNoRecordDeleted) {
-			ctx.Logger().Errorf("failed to delete response: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to delete response", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to delete response").Wrap(err)
 		}
 		if !lockedResp.SubmittedAt.Valid && !req.IsDraft {
 			err = r.respondents.UpdateSubmittedAt(c, responseID)
 			if err != nil {
-				ctx.Logger().Errorf("failed to update submitted at: %+v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update submitted at: %w", err))
+				ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to update submitted at", "error", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to update submitted at").Wrap(err)
 			}
 		}
 		err = r.respondents.UpdateModifiedAt(c, responseID)
 		if err != nil {
-			ctx.Logger().Errorf("failed to update modified at: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update modified at: %w", err))
+			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to update modified at", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to update modified at").Wrap(err)
 		}
 
 		if len(responseMetas) > 0 {
 			err = r.responses.InsertResponses(c, responseID, responseMetas)
 			if err != nil {
-				ctx.Logger().Errorf("failed to insert responses: %+v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to insert responses: %w", err))
+				ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to insert responses", "error", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to insert responses").Wrap(err)
 			}
 		}
 
@@ -337,8 +337,8 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		if errors.As(err, &httpErr) {
 			return httpErr
 		}
-		ctx.Logger().Errorf("failed to update response: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update response: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to update response", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update response").Wrap(err)
 	}
 
 	return nil

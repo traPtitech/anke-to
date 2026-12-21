@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 )
@@ -53,7 +53,7 @@ var adminUserIDs = []string{"ryoha", "xxarupakaxx", "kaitoyama", "cp20", "itzmeo
 
 // SetUserIDMiddleware X-Forwarded-UserからユーザーIDを取得しセットする
 func (m *Middleware) SetUserIDMiddleware(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		userID := strings.TrimSpace(c.Request().Header.Get("X-Forwarded-User"))
 		c.Set(userIDKey, userID)
 
@@ -63,16 +63,16 @@ func (m *Middleware) SetUserIDMiddleware(next echo.HandlerFunc) echo.HandlerFunc
 
 // TraPMemberAuthenticate traP部員かの認証
 func (m *Middleware) TraPMemberAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		// トークンを持たないユーザはアクセスできない
 		if userID == "" || userID == "-" {
-			c.Logger().Info("not logged in")
+			c.Logger().InfoContext(c.Request().Context(), "not logged in")
 			return echo.NewHTTPError(http.StatusUnauthorized, "You are not logged in")
 		}
 
@@ -84,11 +84,13 @@ func (m *Middleware) TraPMemberAuthenticate(next echo.HandlerFunc) echo.HandlerF
 func (m *Middleware) TrapRateLimitMiddlewareFunc() echo.MiddlewareFunc {
 	config := middleware.RateLimiterConfig{
 		Store: middleware.NewRateLimiterMemoryStore(60),
-		IdentifierExtractor: func(c echo.Context) (string, error) {
+		// ユーザー情報を取り出せないのはサーバー側の不備なので、既定の403に変換しない。
+		ErrorHandler: func(_ *echo.Context, err error) error { return err },
+		IdentifierExtractor: func(c *echo.Context) (string, error) {
 			userID, err := m.GetUserID(c)
 			if err != nil {
-				c.Logger().Errorf("failed to get userID: %+v", err)
-				return "", echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+				c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+				return "", echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 			}
 
 			return userID, nil
@@ -100,19 +102,19 @@ func (m *Middleware) TrapRateLimitMiddlewareFunc() echo.MiddlewareFunc {
 
 // QuestionnaireReadAuthenticate アンケートの閲覧権限があるかの認証
 func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		strQuestionnaireID := c.Param("questionnaireID")
 		questionnaireID, err := strconv.Atoi(strQuestionnaireID)
 		if err != nil {
-			c.Logger().Infof("failed to convert questionnaireID to int: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid questionnaireID:%s(error: %w)", strQuestionnaireID, err))
+			c.Logger().InfoContext(c.Request().Context(), "failed to convert questionnaireID to int", "error", err)
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid questionnaireID:%s(error: %v)", strQuestionnaireID, err))
 		}
 
 		// 管理者ならOK
@@ -125,8 +127,8 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 		}
 		isAdmin, err := m.IAdministrator.CheckQuestionnaireAdmin(c.Request().Context(), userID, questionnaireID)
 		if err != nil {
-			c.Logger().Errorf("failed to check questionnaire admin: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check if you are administrator: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check questionnaire admin", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check if you are administrator").Wrap(err)
 		}
 		if isAdmin {
 			c.Set(questionnaireIDKey, questionnaireID)
@@ -137,12 +139,12 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 		// 公開状態だけ分かればよいので、対象者・回答者一覧まで取る GetQuestionnaireInfo は使わない
 		isPublished, err := m.IQuestionnaire.GetQuestionnaireIsPublished(c.Request().Context(), questionnaireID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("questionnaire not found: %+v", err)
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found:%d", questionnaireID))
+			c.Logger().InfoContext(c.Request().Context(), "questionnaire not found", "error", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found:%d", questionnaireID))
 		}
 		if err != nil {
-			c.Logger().Errorf("failed to get questionnaire read privilege info: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire read privilege info: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get questionnaire read privilege info", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire read privilege info").Wrap(err)
 		}
 		decision := domain.AuthorizeQuestionnaireRead(
 			domain.QuestionnaireAccess{IsPublished: isPublished},
@@ -160,19 +162,19 @@ func (m *Middleware) QuestionnaireReadAuthenticate(next echo.HandlerFunc) echo.H
 
 // QuestionnaireAdministratorAuthenticate アンケートの管理者かどうかの認証
 func (m *Middleware) QuestionnaireAdministratorAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		strQuestionnaireID := c.Param("questionnaireID")
 		questionnaireID, err := strconv.Atoi(strQuestionnaireID)
 		if err != nil {
-			c.Logger().Infof("failed to convert questionnaireID to int: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid questionnaireID:%s(error: %w)", strQuestionnaireID, err))
+			c.Logger().InfoContext(c.Request().Context(), "failed to convert questionnaireID to int", "error", err)
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid questionnaireID:%s(error: %v)", strQuestionnaireID, err))
 		}
 
 		for _, adminID := range adminUserIDs {
@@ -184,8 +186,8 @@ func (m *Middleware) QuestionnaireAdministratorAuthenticate(next echo.HandlerFun
 		}
 		isAdmin, err := m.IAdministrator.CheckQuestionnaireAdmin(c.Request().Context(), userID, questionnaireID)
 		if err != nil {
-			c.Logger().Errorf("failed to check questionnaire admin: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check if you are administrator: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check questionnaire admin", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check if you are administrator").Wrap(err)
 		}
 		if !isAdmin {
 			return c.String(http.StatusForbidden, "You are not a administrator of this questionnaire.")
@@ -199,49 +201,49 @@ func (m *Middleware) QuestionnaireAdministratorAuthenticate(next echo.HandlerFun
 
 // ResponseReadAuthenticate 回答閲覧権限があるかの認証
 func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		strResponseID := c.Param("responseID")
 		responseID, err := strconv.Atoi(strResponseID)
 		if err != nil {
-			c.Logger().Infof("failed to convert responseID to int: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid responseID:%s(error: %w)", strResponseID, err))
+			c.Logger().InfoContext(c.Request().Context(), "failed to convert responseID to int", "error", err)
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid responseID:%s(error: %v)", strResponseID, err))
 		}
 
 		// 回答者ならOK
 		respondent, err := m.IRespondent.GetRespondent(c.Request().Context(), responseID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("response not found: %+v", err)
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("response not found:%d", responseID))
+			c.Logger().InfoContext(c.Request().Context(), "response not found", "error", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 		}
 		if err != nil {
-			c.Logger().Errorf("failed to check if you are a respondent: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check if you are a respondent: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check if you are a respondent", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check if you are a respondent").Wrap(err)
 		}
 		if respondent == nil {
-			c.Logger().Error("respondent is nil")
-			return echo.NewHTTPError(http.StatusInternalServerError)
+			c.Logger().ErrorContext(c.Request().Context(), "respondent is nil")
+			return echo.NewHTTPError(http.StatusInternalServerError, "")
 		}
 		if respondent.UserTraqid == userID {
 			privilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, respondent.QuestionnaireID)
 			if errors.Is(err, model.ErrRecordNotFound) {
-				c.Logger().Infof("questionnaire not found for response: %+v", err)
+				c.Logger().InfoContext(c.Request().Context(), "questionnaire not found for response", "error", err)
 				return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 			}
 			if err != nil {
-				c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
+				c.Logger().ErrorContext(c.Request().Context(), "failed to get parent questionnaire privilege info", "error", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to get parent questionnaire privilege info").Wrap(err)
 			}
 			viewableBy, err := domain.ParseDBResSharedTo(privilegeInfo.ResSharedTo)
 			if err != nil {
-				c.Logger().Errorf("failed to check response read privilege: %+v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+				c.Logger().ErrorContext(c.Request().Context(), "failed to check response read privilege", "error", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to check response read privilege").Wrap(err)
 			}
 			decision, err := domain.AuthorizeResponseRead(
 				domain.QuestionnaireAccess{
@@ -259,8 +261,8 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 				},
 			)
 			if err != nil {
-				c.Logger().Errorf("failed to check response read privilege: %+v", err)
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+				c.Logger().ErrorContext(c.Request().Context(), "failed to check response read privilege", "error", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, "failed to check response read privilege").Wrap(err)
 			}
 			if decision != domain.DecisionAllowed {
 				return c.String(DecisionStatus(decision), "You do not have permission to view this response.")
@@ -270,26 +272,26 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 
 		// 回答者以外は一時保存の回答は閲覧できない
 		if !respondent.SubmittedAt.Valid {
-			c.Logger().Info("not submitted")
+			c.Logger().InfoContext(c.Request().Context(), "not submitted")
 
 			// Note: 一時保存の回答の存在もわかってはいけないので、Respondentが見つからない時と全く同じエラーを返す
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("response not found:%d", responseID))
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 		}
 
 		// アンケートごとの回答閲覧権限チェック
 		responseReadPrivilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByResponseID(c.Request().Context(), userID, responseID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("response not found: %+v", err)
+			c.Logger().InfoContext(c.Request().Context(), "response not found", "error", err)
 			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 		} else if err != nil {
-			c.Logger().Errorf("failed to get response read privilege info: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response read privilege info: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get response read privilege info", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get response read privilege info").Wrap(err)
 		}
 
 		haveReadPrivilege, err := checkResponseReadPrivilege(responseReadPrivilegeInfo)
 		if err != nil {
-			c.Logger().Errorf("failed to check response read privilege: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check response read privilege", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check response read privilege").Wrap(err)
 		}
 		if !haveReadPrivilege {
 			return c.String(http.StatusForbidden, "You do not have permission to view this response.")
@@ -301,42 +303,42 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 
 // RespondentAuthenticate 回答者かどうかの認証
 func (m *Middleware) RespondentAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		strResponseID := c.Param("responseID")
 		responseID, err := strconv.Atoi(strResponseID)
 		if err != nil {
-			c.Logger().Infof("failed to convert responseID to int: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid responseID:%s(error: %w)", strResponseID, err))
+			c.Logger().InfoContext(c.Request().Context(), "failed to convert responseID to int", "error", err)
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid responseID:%s(error: %v)", strResponseID, err))
 		}
 
 		respondent, err := m.IRespondent.GetRespondent(c.Request().Context(), responseID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("response not found: %+v", err)
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("response not found:%d", responseID))
-		}
-		if err != nil {
-			c.Logger().Errorf("failed to check if you are a respondent: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check if you are a respondent: %w", err))
-		}
-		if respondent == nil {
-			c.Logger().Error("respondent is nil")
-			return echo.NewHTTPError(http.StatusInternalServerError)
-		}
-		privilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, respondent.QuestionnaireID)
-		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("questionnaire not found for response: %+v", err)
+			c.Logger().InfoContext(c.Request().Context(), "response not found", "error", err)
 			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
 		}
 		if err != nil {
-			c.Logger().Errorf("failed to get parent questionnaire privilege info: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get parent questionnaire privilege info: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check if you are a respondent", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check if you are a respondent").Wrap(err)
+		}
+		if respondent == nil {
+			c.Logger().ErrorContext(c.Request().Context(), "respondent is nil")
+			return echo.NewHTTPError(http.StatusInternalServerError, "")
+		}
+		privilegeInfo, err := m.IQuestionnaire.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, respondent.QuestionnaireID)
+		if errors.Is(err, model.ErrRecordNotFound) {
+			c.Logger().InfoContext(c.Request().Context(), "questionnaire not found for response", "error", err)
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("response not found:%d", responseID))
+		}
+		if err != nil {
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get parent questionnaire privilege info", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get parent questionnaire privilege info").Wrap(err)
 		}
 		decision := domain.AuthorizeResponseMutation(
 			domain.QuestionnaireAccess{IsPublished: privilegeInfo.IsPublished},
@@ -361,33 +363,33 @@ func (m *Middleware) RespondentAuthenticate(next echo.HandlerFunc) echo.HandlerF
 
 // ResultAuthenticate アンケートの回答を確認できるかの認証
 func (m Middleware) ResultAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		userID, err := m.GetUserID(c)
 		if err != nil {
-			c.Logger().Errorf("failed to get userID: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get userID", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 		}
 
 		strQuestionnaireID := c.Param("questionnaireID")
 		questionnaireID, err := strconv.Atoi(strQuestionnaireID)
 		if err != nil {
-			c.Logger().Infof("failed to convert questionnaireID to int: %+v", err)
-			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid questionnaireID:%s(error: %w)", strQuestionnaireID, err))
+			c.Logger().InfoContext(c.Request().Context(), "failed to convert questionnaireID to int", "error", err)
+			return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("invalid questionnaireID:%s(error: %v)", strQuestionnaireID, err))
 		}
 
 		responseReadPrivilegeInfo, err := m.GetResponseReadPrivilegeInfoByQuestionnaireID(c.Request().Context(), userID, questionnaireID)
 		if errors.Is(err, model.ErrRecordNotFound) {
-			c.Logger().Infof("questionnaire not found: %+v", err)
+			c.Logger().InfoContext(c.Request().Context(), "questionnaire not found", "error", err)
 			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %d", questionnaireID))
 		} else if err != nil {
-			c.Logger().Errorf("failed to get responseReadPrivilegeInfo: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response read privilege info: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get responseReadPrivilegeInfo", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get response read privilege info").Wrap(err)
 		}
 
 		haveReadPrivilege, err := checkResponseReadPrivilege(responseReadPrivilegeInfo)
 		if err != nil {
-			c.Logger().Errorf("failed to check response read privilege: %+v", err)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to check response read privilege: %w", err))
+			c.Logger().ErrorContext(c.Request().Context(), "failed to check response read privilege", "error", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, "failed to check response read privilege").Wrap(err)
 		}
 		if !haveReadPrivilege {
 			return c.String(http.StatusForbidden, "You do not have permission to view this response.")
@@ -399,7 +401,7 @@ func (m Middleware) ResultAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
 
 // ResultOrMyResponseAuthenticate 全体結果か自分の回答一覧かに応じて認証を切り替える
 func (m Middleware) ResultOrMyResponseAuthenticate(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		onlyMyResponse, err := strconv.ParseBool(c.QueryParam("onlyMyResponse"))
 		isDraft, draftErr := strconv.ParseBool(c.QueryParam("isDraft"))
 		if (err == nil && onlyMyResponse) || (draftErr == nil && isDraft) {
@@ -411,7 +413,7 @@ func (m Middleware) ResultOrMyResponseAuthenticate(next echo.HandlerFunc) echo.H
 }
 
 // GetUserID ユーザーIDを取得する
-func (m *Middleware) GetUserID(c echo.Context) (string, error) {
+func (m *Middleware) GetUserID(c *echo.Context) (string, error) {
 	rowUserID := c.Get(userIDKey)
 	userID, ok := rowUserID.(string)
 	if !ok {

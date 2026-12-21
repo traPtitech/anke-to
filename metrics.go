@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
@@ -42,7 +42,7 @@ var (
 
 func prometheusMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			echoRequestsInFlight.Inc()
 			defer echoRequestsInFlight.Dec()
 			start := time.Now()
@@ -66,17 +66,9 @@ func prometheusMiddleware() echo.MiddlewareFunc {
 }
 
 // responseStatusCode はハンドラーの戻り値から、エラーハンドラーが最終的に返すステータスを求める
-func responseStatusCode(c echo.Context, err error) int {
-	statusCode := c.Response().Status
-	if err != nil {
-		var httpErr *echo.HTTPError
-		if errors.As(err, &httpErr) {
-			statusCode = httpErr.Code
-		} else if statusCode == 0 || statusCode == http.StatusOK {
-			statusCode = http.StatusInternalServerError
-		}
-	}
-	return statusCode
+func responseStatusCode(c *echo.Context, err error) int {
+	_, status := echo.ResolveResponseStatus(c.Response(), err)
+	return status
 }
 
 func normalizeHTTPMethod(method string) string {

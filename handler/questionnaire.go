@@ -7,18 +7,18 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 )
 
-func unwrapHTTPError(ctx echo.Context, msg string, err error) error {
+func unwrapHTTPError(ctx *echo.Context, msg string, err error) error {
 	var httpErr *echo.HTTPError
 	if errors.As(err, &httpErr) {
 		return httpErr
 	}
-	ctx.Logger().Errorf("%s: %+v", msg, err)
-	return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("%s: %w", msg, err))
+	ctx.Logger().ErrorContext(ctx.Request().Context(), msg, "error", err)
+	return echo.NewHTTPError(http.StatusInternalServerError, msg).Wrap(err)
 }
 
 // idempotencyKey 省略された Idempotency-Key ヘッダーを空文字列 (冪等化しない) として扱う
@@ -30,11 +30,11 @@ func idempotencyKey(header *openapi.IdempotencyKeyInHeader) string {
 }
 
 // (GET /questionnaires)
-func (h Handler) GetQuestionnaires(ctx echo.Context, params openapi.GetQuestionnairesParams) error {
+func (h Handler) GetQuestionnaires(ctx *echo.Context, params openapi.GetQuestionnairesParams) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	res, err := h.QuestionnaireQuery.GetQuestionnaires(ctx, userID, params)
@@ -52,17 +52,17 @@ func (h Handler) GetQuestionnaires(ctx echo.Context, params openapi.GetQuestionn
 }
 
 // (POST /questionnaires)
-func (h Handler) PostQuestionnaire(ctx echo.Context, params openapi.PostQuestionnaireParams) error {
+func (h Handler) PostQuestionnaire(ctx *echo.Context, params openapi.PostQuestionnaireParams) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	body := openapi.PostQuestionnaireJSONRequestBody{}
 	if err := ctx.Bind(&body); err != nil {
-		ctx.Logger().Errorf("failed to bind request body: %+v", err)
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("failed to bind request body: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to bind request body", "error", err)
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("failed to bind request body: %v", err))
 	}
 
 	res, err := h.QuestionnaireCommand.PostQuestionnaireWithIdempotencyKey(ctx, body, userID, idempotencyKey(params.IdempotencyKey))
@@ -74,29 +74,29 @@ func (h Handler) PostQuestionnaire(ctx echo.Context, params openapi.PostQuestion
 }
 
 // (GET /questionnaires/{questionnaireID})
-func (h Handler) GetQuestionnaire(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) GetQuestionnaire(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	res, err := h.QuestionnaireQuery.GetQuestionnaire(ctx, questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Sprintf("questionnaire not found: %v", err))
 		}
-		ctx.Logger().Errorf("failed to get questionnaire: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get questionnaire", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire").Wrap(err)
 	}
 	return ctx.JSON(200, res)
 }
 
 // (PATCH /questionnaires/{questionnaireID})
-func (h Handler) EditQuestionnaire(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) EditQuestionnaire(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	params := openapi.EditQuestionnaireJSONRequestBody{}
 	if err := ctx.Bind(&params); err != nil {
-		ctx.Logger().Errorf("failed to bind request body: %+v", err)
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("failed to bind request body: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to bind request body", "error", err)
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("failed to bind request body: %v", err))
 	}
 
 	err := h.QuestionnaireCommand.EditQuestionnaire(ctx, questionnaireID, params)
 	if err != nil {
-		ctx.Logger().Errorf("failed to edit questionnaire: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to edit questionnaire", "error", err)
 		return err
 	}
 
@@ -104,17 +104,17 @@ func (h Handler) EditQuestionnaire(ctx echo.Context, questionnaireID openapi.Que
 }
 
 // (POST /questionnaires/{questionnaireID}/close)
-func (h Handler) CloseQuestionnaire(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) CloseQuestionnaire(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	err := h.QuestionnaireCommand.CloseQuestionnaire(ctx, questionnaireID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to close questionnaire: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to close questionnaire", "error", err)
 		return err
 	}
 	return ctx.NoContent(200)
 }
 
 // (DELETE /questionnaires/{questionnaireID})
-func (h Handler) DeleteQuestionnaire(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) DeleteQuestionnaire(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	err := h.QuestionnaireCommand.DeleteQuestionnaire(ctx, questionnaireID)
 	if err != nil {
 		return unwrapHTTPError(ctx, "failed to delete questionnaire", err)
@@ -124,17 +124,17 @@ func (h Handler) DeleteQuestionnaire(ctx echo.Context, questionnaireID openapi.Q
 }
 
 // (GET /questionnaires/{questionnaireID}/myRemindStatus)
-func (h Handler) GetQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) GetQuestionnaireMyRemindStatus(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	res := openapi.QuestionnaireIsRemindEnabled{}
 	status, err := h.RemindStatus.GetQuestionnaireMyRemindStatus(ctx, questionnaireID, userID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get questionnaire my remind status: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get questionnaire my remind status", "error", err)
 		return err
 	}
 	res.IsRemindEnabled = status
@@ -143,33 +143,33 @@ func (h Handler) GetQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireI
 }
 
 // (PATCH /questionnaires/{questionnaireID}/myRemindStatus)
-func (h Handler) EditQuestionnaireMyRemindStatus(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
+func (h Handler) EditQuestionnaireMyRemindStatus(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	params := openapi.EditQuestionnaireMyRemindStatusJSONRequestBody{}
 	if err := ctx.Bind(&params); err != nil {
-		ctx.Logger().Errorf("failed to bind request body: %+v", err)
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("failed to bind request body: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to bind request body", "error", err)
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("failed to bind request body: %v", err))
 	}
 
 	err = h.RemindStatus.EditQuestionnaireMyRemindStatus(ctx, questionnaireID, userID, params.IsRemindEnabled)
 	if err != nil {
-		ctx.Logger().Errorf("failed to edit questionnaire my remind status: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to edit questionnaire my remind status", "error", err)
 		return err
 	}
 	return ctx.NoContent(200)
 }
 
 // (GET /questionnaires/{questionnaireID}/responses)
-func (h Handler) GetQuestionnaireResponses(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath, params openapi.GetQuestionnaireResponsesParams) error {
+func (h Handler) GetQuestionnaireResponses(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath, params openapi.GetQuestionnaireResponsesParams) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	w := ctx.Response()
@@ -194,7 +194,7 @@ func (h Handler) GetQuestionnaireResponses(ctx echo.Context, questionnaireID ope
 		return writeErr
 	})
 	if err != nil {
-		ctx.Logger().Errorf("failed to get questionnaire responses: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get questionnaire responses", "error", err)
 		if !started {
 			return err
 		}
@@ -207,29 +207,29 @@ func (h Handler) GetQuestionnaireResponses(ctx echo.Context, questionnaireID ope
 	}
 	_, _ = bw.WriteString("]")
 	if err := bw.Flush(); err != nil {
-		ctx.Logger().Errorf("failed to flush streaming questionnaire responses: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to flush streaming questionnaire responses", "error", err)
 		panic(http.ErrAbortHandler)
 	}
 	return nil
 }
 
 // (POST /questionnaires/{questionnaireID}/responses)
-func (h Handler) PostQuestionnaireResponse(ctx echo.Context, questionnaireID openapi.QuestionnaireIDInPath, params openapi.PostQuestionnaireResponseParams) error {
+func (h Handler) PostQuestionnaireResponse(ctx *echo.Context, questionnaireID openapi.QuestionnaireIDInPath, params openapi.PostQuestionnaireResponseParams) error {
 	userID, err := h.Middleware.GetUserID(ctx)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get userID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get userID: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get userID", "error", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get userID").Wrap(err)
 	}
 
 	body := openapi.PostQuestionnaireResponseJSONRequestBody{}
 	if err := ctx.Bind(&body); err != nil {
-		ctx.Logger().Errorf("failed to bind request body: %+v", err)
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("failed to bind request body: %w", err))
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to bind request body", "error", err)
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("failed to bind request body: %v", err))
 	}
 
 	res, err := h.Response.PostQuestionnaireResponseWithIdempotencyKey(ctx, questionnaireID, body, userID, idempotencyKey(params.IdempotencyKey))
 	if err != nil {
-		ctx.Logger().Errorf("failed to post questionnaire response: %+v", err)
+		ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to post questionnaire response", "error", err)
 		return err
 	}
 

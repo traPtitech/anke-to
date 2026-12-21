@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"

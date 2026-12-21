@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -136,7 +136,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := e.NewContext(req, rec)
 
-			err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+			err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 				return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 			})(c)
 			require.NoError(t, err)
@@ -180,7 +180,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+		err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})(c)
 		var httpErr *echo.HTTPError
@@ -222,7 +222,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+		err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})(c)
 		var httpErr *echo.HTTPError
@@ -265,7 +265,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		e := echo.New()
 		e.Use(middleware.Recover())
 		e.Use(mw.SetUserIDMiddleware)
-		e.GET("/api/questionnaires/:questionnaireID/responses", func(c echo.Context) error {
+		e.GET("/api/questionnaires/:questionnaireID/responses", func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})
 

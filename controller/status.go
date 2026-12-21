@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/usecase"
 )
@@ -47,7 +47,7 @@ var badRequestErrors = []error{
 }
 
 // usecaseHTTPError usecase の判断による拒否を HTTP のエラーにする。それ以外の失敗は 500 にする
-func usecaseHTTPError(err error) *echo.HTTPError {
+func usecaseHTTPError(err error) error {
 	if errors.Is(err, usecase.ErrAnonymityRevert) {
 		return echo.NewHTTPError(DecisionStatus(domain.DecisionDisallowMutation), err.Error())
 	}
@@ -56,5 +56,5 @@ func usecaseHTTPError(err error) *echo.HTTPError {
 			return echo.NewHTTPError(http.StatusBadRequest, err.Error())
 		}
 	}
-	return echo.NewHTTPError(http.StatusInternalServerError, err.Error())
+	return echo.ErrInternalServerError.Wrap(err)
 }

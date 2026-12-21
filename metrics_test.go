@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
@@ -30,7 +30,7 @@ func readGaugeValue(t *testing.T, g prometheus.Gauge) float64 {
 func TestPrometheusMiddlewareAndHandler(t *testing.T) {
 	e := echo.New()
 	e.Use(prometheusMiddleware())
-	e.GET("/api/test-metrics/:id", func(c echo.Context) error {
+	e.GET("/api/test-metrics/:id", func(c *echo.Context) error {
 		if c.Param("id") == "abort" {
 			panic(http.ErrAbortHandler)
 		}

@@ -11,7 +11,7 @@ import (
 	"testing"
 
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/model"
@@ -119,7 +119,7 @@ func TestGetQuestionnairesMapsStorageErrorsToStatus(t *testing.T) {
 		{"page beyond last", fmt.Errorf("wrapped: %w", model.ErrTooLargePageNum), http.StatusBadRequest},
 		{"unknown sort key", model.ErrInvalidSortParam, http.StatusBadRequest},
 		{"query timeout", model.ErrDeadlineExceeded, http.StatusServiceUnavailable},
-		{"explicit http error is kept", echo.NewHTTPError(http.StatusTeapot), http.StatusTeapot},
+		{"explicit http error is kept", echo.NewHTTPError(http.StatusTeapot, ""), http.StatusTeapot},
 		{"unexpected failure", errors.New("connection reset"), http.StatusInternalServerError},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -129,6 +129,9 @@ func TestGetQuestionnairesMapsStorageErrorsToStatus(t *testing.T) {
 				Return(model.QuestionnairePage{}, tc.err)
 			rec := serve(e, http.MethodGet, "/api/questionnaires", "")
 			assert.Equal(t, tc.status, rec.Code)
+			if tc.status == http.StatusInternalServerError {
+				assert.JSONEq(t, `{"message":"failed to get questionnaires"}`, rec.Body.String())
+			}
 		})
 	}
 }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
@@ -95,23 +95,23 @@ func (s *QuestionnaireCommand) writeWithReminder(ctx context.Context, id *int, p
 }
 
 // rollOutAdministrators 管理者を展開して検証する。管理者一覧はキャッシュを使わず最新を引く
-func (s *QuestionnaireCommand) rollOutAdministrators(c echo.Context, admin openapi.UsersAndGroups) (model.QuestionnaireMembers, error) {
+func (s *QuestionnaireCommand) rollOutAdministrators(c *echo.Context, admin openapi.UsersAndGroups) (model.QuestionnaireMembers, error) {
 	all, err := rollOutUsersAndGroups(traq.WithBypassCache(c.Request().Context()), s.traqClient, admin.Users, admin.Groups)
 	if err != nil {
-		c.Logger().Errorf("failed to roll out administrators: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to roll out administrators", "error", err)
 		return model.QuestionnaireMembers{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out administrators")
 	}
 	if err := usecase.ValidateAdministrators(all); err != nil {
-		c.Logger().Errorf("invalid administrators: %v", all)
+		c.Logger().ErrorContext(c.Request().Context(), "invalid administrators", "administrators", all)
 		return model.QuestionnaireMembers{}, usecaseHTTPError(err)
 	}
 	return model.QuestionnaireMembers{All: all, Users: admin.Users, Groups: admin.Groups}, nil
 }
 
-func (s *QuestionnaireCommand) rollOutTargets(c echo.Context, target openapi.UsersAndGroups) (model.QuestionnaireMembers, error) {
+func (s *QuestionnaireCommand) rollOutTargets(c *echo.Context, target openapi.UsersAndGroups) (model.QuestionnaireMembers, error) {
 	all, err := rollOutUsersAndGroups(c.Request().Context(), s.traqClient, target.Users, target.Groups)
 	if err != nil {
-		c.Logger().Errorf("failed to roll out users and groups: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to roll out users and groups", "error", err)
 		return model.QuestionnaireMembers{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to roll out users and groups")
 	}
 	return model.QuestionnaireMembers{All: all, Users: target.Users, Groups: target.Groups}, nil
@@ -147,23 +147,23 @@ func (p publicationMessages) build(questionnaireID int, title, description strin
 }
 
 // postMessages 通知の失敗はログに残すだけで、書き込み自体は成功として扱う
-func (s *QuestionnaireCommand) postMessages(c echo.Context, questionnaireID int, messages []string) {
+func (s *QuestionnaireCommand) postMessages(c *echo.Context, questionnaireID int, messages []string) {
 	for _, message := range messages {
 		if err := s.webhook.PostMessage(message); err != nil {
-			c.Logger().Errorf("failed to post questionnaire publication message (questionnaireID: %d): %+v", questionnaireID, err)
+			c.Logger().ErrorContext(c.Request().Context(), "failed to post questionnaire publication message", "questionnaire_id", questionnaireID, "error", err)
 		}
 	}
 }
 
 // PostQuestionnaire Idempotency-Key なしでアンケートを作成する
-func (s *QuestionnaireCommand) PostQuestionnaire(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody) (openapi.QuestionnaireDetail, error) {
+func (s *QuestionnaireCommand) PostQuestionnaire(c *echo.Context, params openapi.PostQuestionnaireJSONRequestBody) (openapi.QuestionnaireDetail, error) {
 	return s.PostQuestionnaireWithIdempotencyKey(c, params, "", "")
 }
 
 // PostQuestionnaireWithIdempotencyKey アンケートを作成する。idempotencyKey が空でなければ、
 // userID が同じキーで同じ内容をすでに送っていた場合は作成せずにそのアンケートを返す。
 // 作成のコミット後に読み出しが失敗しても、同じキーで再送すれば重複せずに取得できる。
-func (s *QuestionnaireCommand) PostQuestionnaireWithIdempotencyKey(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody, userID string, idempotencyKey string) (openapi.QuestionnaireDetail, error) {
+func (s *QuestionnaireCommand) PostQuestionnaireWithIdempotencyKey(c *echo.Context, params openapi.PostQuestionnaireJSONRequestBody, userID string, idempotencyKey string) (openapi.QuestionnaireDetail, error) {
 	idem, err := newIdempotentCreation(s.idempotencyKeys, userID, idempotencyScopePostQuestionnaire, idempotencyKey, params)
 	if err != nil {
 		return openapi.QuestionnaireDetail{}, err
@@ -176,16 +176,16 @@ func (s *QuestionnaireCommand) PostQuestionnaireWithIdempotencyKey(c echo.Contex
 		if errors.As(err, &httpErr) {
 			return openapi.QuestionnaireDetail{}, httpErr
 		}
-		c.Logger().Errorf("failed to create a questionnaire: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to create a questionnaire", "error", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to create a questionnaire")
 	}
 	return s.query.getCreated(c, questionnaireID)
 }
 
 // createQuestionnaire アンケートを作成してコミットし、公開時は通知を送って、作成したIDを返す
-func (s *QuestionnaireCommand) createQuestionnaire(c echo.Context, params openapi.PostQuestionnaireJSONRequestBody, idem *idempotentCreation) (int, error) {
+func (s *QuestionnaireCommand) createQuestionnaire(c *echo.Context, params openapi.PostQuestionnaireJSONRequestBody, idem *idempotentCreation) (int, error) {
 	if err := usecase.ValidateQuestionnaireFields(params.Title, params.ResponseDueDateTime, time.Now()); err != nil {
-		c.Logger().Infof("invalid questionnaire: %+v", err)
+		c.Logger().InfoContext(c.Request().Context(), "invalid questionnaire", "error", err)
 		return 0, usecaseHTTPError(err)
 	}
 	params.Target = uniqueUsersAndGroups(params.Target)
@@ -206,7 +206,7 @@ func (s *QuestionnaireCommand) createQuestionnaire(c echo.Context, params openap
 	var names publicationMessages
 	if params.IsPublished {
 		if names, err = s.groupNames(c.Request().Context(), targets.Groups, admins.Groups); err != nil {
-			c.Logger().Errorf("failed to get group names: %+v", err)
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get group names", "error", err)
 			return 0, echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
 		}
 	}
@@ -249,14 +249,14 @@ func (s *QuestionnaireCommand) createQuestionnaire(c echo.Context, params openap
 	return questionnaireID, nil
 }
 
-func (s *QuestionnaireCommand) EditQuestionnaire(c echo.Context, questionnaireID int, params openapi.EditQuestionnaireJSONRequestBody) error {
+func (s *QuestionnaireCommand) EditQuestionnaire(c *echo.Context, questionnaireID int, params openapi.EditQuestionnaireJSONRequestBody) error {
 	reqCtx := c.Request().Context()
 	before, err := s.questionnaires.GetQuestionnaireInfo(reqCtx, questionnaireID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			return echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
 		}
-		c.Logger().Errorf("failed to get questionnaire info before edit: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to get questionnaire info before edit", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info before edit")
 	}
 	targets, admins := before.Targets, before.Administrators
@@ -270,14 +270,14 @@ func (s *QuestionnaireCommand) EditQuestionnaire(c echo.Context, questionnaireID
 
 	isAnonymous, err := s.questionnaires.GetResponseIsAnonymousByQuestionnaireID(reqCtx, questionnaireID)
 	if err != nil {
-		c.Logger().Errorf("failed to get anonymous info: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to get anonymous info", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to get anonymous info")
 	}
 	if err := usecase.CheckAnonymityChange(isAnonymous, params.IsAnonymous); err != nil {
 		return usecaseHTTPError(err)
 	}
 	if err := usecase.ValidateQuestionnaireFields(params.Title, params.ResponseDueDateTime, time.Now()); err != nil {
-		c.Logger().Infof("invalid questionnaire: %+v", err)
+		c.Logger().InfoContext(c.Request().Context(), "invalid questionnaire", "error", err)
 		return usecaseHTTPError(err)
 	}
 	questions, err := editQuestionSpecsFromAPI(params.Questions)
@@ -294,7 +294,7 @@ func (s *QuestionnaireCommand) EditQuestionnaire(c echo.Context, questionnaireID
 	namesResolved := false
 	if domain.ShouldNotifyPublished(before.Questionnaire.IsPublished, params.IsPublished) {
 		if names, err = s.groupNames(reqCtx, targets.Groups, admins.Groups); err != nil {
-			c.Logger().Errorf("failed to get group names: %+v", err)
+			c.Logger().ErrorContext(c.Request().Context(), "failed to get group names", "error", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, "failed to get group names")
 		}
 		namesResolved = true
@@ -345,7 +345,7 @@ func (s *QuestionnaireCommand) EditQuestionnaire(c echo.Context, questionnaireID
 		if errors.As(err, &httpErr) {
 			return httpErr
 		}
-		c.Logger().Errorf("failed to update a questionnaire: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to update a questionnaire", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to update a questionnaire")
 	}
 
@@ -354,10 +354,10 @@ func (s *QuestionnaireCommand) EditQuestionnaire(c echo.Context, questionnaireID
 		// 名前を引けなかったグループは宛先から外して通知する
 		if !namesResolved {
 			if names.targetGroupNames, err = uuid2GroupNames(reqCtx, s.traqClient, targets.Groups); err != nil {
-				c.Logger().Errorf("failed to get target group names: %+v", err)
+				c.Logger().ErrorContext(c.Request().Context(), "failed to get target group names", "error", err)
 			}
 			if names.adminGroupNames, err = uuid2GroupNames(reqCtx, s.traqClient, admins.Groups); err != nil {
-				c.Logger().Errorf("failed to get admin group names: %+v", err)
+				c.Logger().ErrorContext(c.Request().Context(), "failed to get admin group names", "error", err)
 			}
 		}
 		s.postMessages(c, questionnaireID, names.build(questionnaireID, params.Title, params.Description, due, targets, admins))
@@ -410,7 +410,7 @@ func (s *QuestionnaireCommand) replaceQuestions(ctx context.Context, questionnai
 	return nil
 }
 
-func (s *QuestionnaireCommand) DeleteQuestionnaire(c echo.Context, questionnaireID int) error {
+func (s *QuestionnaireCommand) DeleteQuestionnaire(c *echo.Context, questionnaireID int) error {
 	err := s.writeWithReminder(c.Request().Context(), &questionnaireID, false, nil, func(ctx context.Context) error {
 		if err := s.questionnaires.DeleteQuestionnaire(ctx, questionnaireID); err != nil {
 			return err
@@ -428,13 +428,13 @@ func (s *QuestionnaireCommand) DeleteQuestionnaire(c echo.Context, questionnaire
 		if errors.As(err, &httpError) {
 			return httpError
 		}
-		c.Logger().Errorf("failed to delete questionnaire: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to delete questionnaire", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to delete a questionnaire")
 	}
 	return nil
 }
 
-func (s *QuestionnaireCommand) CloseQuestionnaire(c echo.Context, questionnaireID int) error {
+func (s *QuestionnaireCommand) CloseQuestionnaire(c *echo.Context, questionnaireID int) error {
 	now := null.TimeFrom(time.Now())
 	err := s.writeWithReminder(c.Request().Context(), &questionnaireID, false, nil, func(ctx context.Context) error {
 		return s.questionnaires.UpdateQuestionnaireLimit(ctx, questionnaireID, now)
@@ -443,7 +443,7 @@ func (s *QuestionnaireCommand) CloseQuestionnaire(c echo.Context, questionnaireI
 		if errors.Is(err, model.ErrNoRecordUpdated) {
 			return echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
 		}
-		c.Logger().Errorf("failed to close questionnaire: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to close questionnaire", "error", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, "failed to close questionnaire")
 	}
 	return nil

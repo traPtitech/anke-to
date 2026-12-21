@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/guregu/null/v6"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/domain"
@@ -245,5 +245,7 @@ func TestDecisionAndUsecaseErrorStatus(t *testing.T) {
 	assert.Equal(t, http.StatusMethodNotAllowed, status(usecase.ErrAnonymityRevert))
 	assert.Equal(t, http.StatusBadRequest, status(usecase.ErrRequiredUnanswered))
 	assert.Equal(t, http.StatusInternalServerError, status(usecase.ErrInconsistentStorage))
-	assert.Equal(t, http.StatusInternalServerError, status(errors.New("db down")))
+	cause := errors.New("db down")
+	assert.Equal(t, http.StatusInternalServerError, status(cause))
+	assert.ErrorIs(t, usecaseHTTPError(cause), cause)
 }
