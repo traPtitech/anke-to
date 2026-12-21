@@ -171,6 +171,12 @@ func TestCacheExpiryRecorderKeepsEarliestExpiry(t *testing.T) {
 	assert.Equal(t, t0, got)
 }
 
+func TestETagCacheTransport_DefaultTransport(t *testing.T) {
+	t.Parallel()
+	tr := newETagCacheTransport(nil, time.Minute)
+	assert.Same(t, http.DefaultTransport, tr.(*etagCacheTransport).base)
+}
+
 func TestETagCacheTransport_CacheEligibility(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -189,7 +195,8 @@ func TestETagCacheTransport_CacheEligibility(t *testing.T) {
 			var calls atomic.Int32
 			tr := newETagCacheTransport(roundTripperFunc(func(req *http.Request) (*http.Response, error) {
 				calls.Add(1)
-				return okUsersResponse(req, ""), nil // ETag がなくても TTL 内は再利用する
+				// ヘッダーがない応答も TTL 内は再利用できる。
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
 			}), time.Minute)
 
 			for i := range 2 {
@@ -197,6 +204,11 @@ func TestETagCacheTransport_CacheEligibility(t *testing.T) {
 				resp, err := tr.RoundTrip(req)
 				require.NoError(t, err)
 				resp.Body.Close()
+				if tc.cacheable {
+					require.NotNil(t, resp.Header)
+					assert.Empty(t, resp.Header.Get("X-Caller"), "each caller gets independent headers")
+					resp.Header.Set("X-Caller", "local")
+				}
 				if tc.cacheable && i == 1 {
 					assert.Equal(t, "hit", resp.Header.Get("X-AnkeTo-Cache"))
 					assert.Equal(t, int32(1), calls.Load())
