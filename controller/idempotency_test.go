@@ -304,6 +304,35 @@ func questionnaireAllowingOneAnswer(t *testing.T, admin string) openapi.Question
 	return detail
 }
 
+func TestConcurrentResponsesToDifferentQuestionnaires(t *testing.T) {
+	t.Parallel()
+	// One user answering several single-response questionnaires hits adjacent
+	// keys in the respondents index. Each questionnaire must accept one answer.
+	user := uniqueUser("irgap")
+	const n = 6
+	var submit [n]func() error
+	for i := range submit {
+		detail := questionnaireAllowingOneAnswer(t, uniqueUser("iradmin"))
+		answers := sampleAnswersFor(t, detail.QuestionnaireId, false)
+		submit[i] = func() error {
+			_, err := q.PostQuestionnaireResponse(newTestEchoContext(), detail.QuestionnaireId, answers, user)
+			return err
+		}
+	}
+	start := make(chan struct{})
+	results := make(chan error, n)
+	for _, post := range submit {
+		go func() {
+			<-start
+			results <- post()
+		}()
+	}
+	close(start)
+	for range n {
+		assert.NoError(t, <-results)
+	}
+}
+
 func TestPostQuestionnaireResponseWithIdempotencyKey(t *testing.T) {
 	t.Parallel()
 

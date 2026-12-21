@@ -6,16 +6,44 @@ on:
       - main
       - develop
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 # 各ジョブはローカルと同じ mise のタスクを実行する。タスクの一覧は mise tasks で見られる
 jobs:
+  automation:
+    name: Workflow tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      e2e: ${{ steps.changes.outputs.e2e }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - run: node --test .github/scripts/*.test.mjs
+      - id: changes
+        if: github.event_name == 'pull_request'
+        # PR のマージ結果を第1親と比較し、Markdown だけの変更では E2E を省く。
+        run: |
+          if git diff --quiet HEAD^1 HEAD -- . ':(exclude)*.md' && git diff --quiet HEAD^1 HEAD -- e2e/README.md; then
+            echo 'e2e=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'e2e=true' >> "$GITHUB_OUTPUT"
+          fi
+
+  e2e:
+    needs: automation
+    if: needs.automation.outputs.e2e == 'true' || github.event_name == 'workflow_dispatch'
+    uses: ./.github/workflows/e2e.yml
+
   generated:
     name: Generated code
     runs-on: ubuntu-24.04
@@ -147,3 +175,41 @@ jobs:
       - run: mise run spec-check
       - run: mise run spec-traces --check
       - run: mise run spec-verify
+
+  dependabot:
+    name: Merge Dependabot minor and patch updates
+    needs: [automation, generated, server, server-test, client, client-test, spec, e2e]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.repository == 'traPtitech/anke-to' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.base_ref == 'main' && startsWith(github.head_ref, 'dependabot/') &&
+      github.event.pull_request.commits == 1 && !github.event.pull_request.draft
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      # 書き込み権限を持つジョブでは PR のコードを checkout しない。
+      - uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        id: metadata
+      - name: Approve and merge the tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          UPDATES: ${{ steps.metadata.outputs.updated-dependencies-json }}
+        run: |
+          if ! jq -e 'length > 0 and all(.[]; .updateType == "version-update:semver-patch" or .updateType == "version-update:semver-minor")' <<< "$UPDATES"; then
+            echo 'Major or unknown update. Leaving this PR for review.'
+            exit 0
+          fi
+          url="repos/$GITHUB_REPOSITORY/pulls/$PR"
+          gh api "$url" | jq -e --arg sha "$HEAD_SHA" '
+            .state == "open" and .draft == false and .head.sha == $sha and .base.ref == "main" and .commits == 1'
+          gh api "$url/reviews" -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
+          merged=$(gh api -X PUT "$url/merge" -f sha="$HEAD_SHA" -f merge_method=merge | jq -er 'select(.merged) | .sha')
+          # GITHUB_TOKEN でマージしても push ワークフローは起動しない。
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=dependabot-merged -f "client_payload[sha]=$merged"

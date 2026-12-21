@@ -71,7 +71,7 @@ const model = defineModel<string | null | undefined>();
   /* 空でも 2 行分の高さは取る (padding と枠の分を足す) */
   min-block-size: calc(2lh + 1.25rem + 2px);
   overflow: hidden;
-  resize: none;
   field-sizing: content;
+  resize: none;
 }
 </style>

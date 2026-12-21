@@ -2,6 +2,7 @@ package controller
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"net/http"
@@ -161,7 +162,9 @@ func (r *Response) createQuestionnaireResponse(c echo.Context, questionnaireID i
 	}
 
 	var responseID int
-	err = r.transaction.Do(reqCtx, nil, func(ctx context.Context) error {
+	// 同じアンケートへの回答は親行のロックで直列化する。別のアンケートへの
+	// INSERT 同士が重複確認時のギャップロックで競合しないようにする。
+	err = r.transaction.Do(reqCtx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context) error {
 		if err := idem.reserve(ctx); err != nil {
 			return err
 		}

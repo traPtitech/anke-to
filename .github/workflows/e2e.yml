@@ -1,10 +1,7 @@
 name: E2E
 
 on:
-  pull_request:
-    paths-ignore:
-      - "**/*.md"
-      - "!e2e/README.md"
+  workflow_call:
   push:
     branches:
       - main
@@ -16,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-e2e-${{ github.event.pull_request.number || github.ref }}
+  group: ci-e2e-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
