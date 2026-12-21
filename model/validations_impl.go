@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
-	"gopkg.in/guregu/null.v4"
+	"github.com/guregu/null/v6"
 )
 
 var legacyMaxLengthPattern = regexp.MustCompile(`^\^\.\{0,([0-9]+)\}\$$`)

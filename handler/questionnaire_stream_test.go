@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 // disconnectedWriter はヘッダ送信後にクライアントが切断した接続を模す。
@@ -80,7 +80,7 @@ func TestGetQuestionnaireResponsesAbortsWhenClientDisconnects(t *testing.T) {
 			c := echo.New().NewContext(req, w)
 
 			assert.PanicsWithValue(t, http.ErrAbortHandler, func() {
-				_ = mw.SetUserIDMiddleware(func(c echo.Context) error {
+				_ = mw.SetUserIDMiddleware(func(c *echo.Context) error {
 					return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 				})(c)
 			})

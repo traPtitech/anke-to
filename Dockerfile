@@ -1,7 +1,7 @@
-# syntax = docker/dockerfile:1.21.0
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
 
 # build backend
-FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa as server-build
+FROM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS server-build
 RUN --mount=type=cache,target=/var/cache/apk \
   apk add --update git
 
@@ -29,4 +29,4 @@ RUN apk --update --no-cache add ca-certificates \
   && rm -rf /usr/share/ca-certificates
 
 COPY --from=server-build /anke-to ./
-ENTRYPOINT ./anke-to
+ENTRYPOINT ["./anke-to"]

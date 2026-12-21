@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -22,7 +23,6 @@ import (
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 // newCompressionTestServer は本番と同じ共通ミドルウェアの下に回答一覧のストリーミングハンドラを載せる。
@@ -62,7 +62,6 @@ func newCompressionTestServer(t *testing.T, count, failAfter int) *httptest.Serv
 		Middleware: mw,
 	}
 	e := echo.New()
-	e.HideBanner = true
 	configureBaseMiddlewares(e)
 	e.Use(mw.SetUserIDMiddleware)
 	openapi.RegisterHandlersWithBaseURL(e, h, "/api")
@@ -174,7 +173,7 @@ func TestResponseCompression(t *testing.T) {
 		t.Parallel()
 		e := echo.New()
 		configureBaseMiddlewares(e)
-		e.POST("/api/questionnaires", func(c echo.Context) error {
+		e.POST("/api/questionnaires", func(c *echo.Context) error {
 			_, err := io.ReadAll(c.Request().Body)
 			if err != nil {
 				return err

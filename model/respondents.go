@@ -6,7 +6,7 @@ import (
 	"context"
 	"time"
 
-	"gopkg.in/guregu/null.v4"
+	"github.com/guregu/null/v6"
 )
 
 type MyResponseQuestionnaireInfo struct {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -34,12 +34,12 @@ func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPatch} {
 		called := false
 		if method == http.MethodGet {
-			e.GET("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+			e.GET("/api/questionnaires/:questionnaireID/myRemindStatus", func(c *echo.Context) error {
 				called = true
 				return c.NoContent(http.StatusOK)
 			})
 		} else {
-			e.PATCH("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+			e.PATCH("/api/questionnaires/:questionnaireID/myRemindStatus", func(c *echo.Context) error {
 				called = true
 				return c.NoContent(http.StatusNoContent)
 			})
@@ -100,7 +100,7 @@ func TestEveryAPIRouteDeclaresAuthorization(t *testing.T) {
 	e := echo.New()
 	openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{}, "/api")
 	var registered []string
-	for _, r := range e.Routes() {
+	for _, r := range e.Router().Routes() {
 		if strings.HasPrefix(r.Path, "/api/") {
 			registered = append(registered, r.Method+" "+r.Path)
 		}

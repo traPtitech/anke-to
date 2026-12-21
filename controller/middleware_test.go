@@ -9,19 +9,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 type CallChecker struct {
 	IsCalled bool
 }
 
-func (cc *CallChecker) Handler(c echo.Context) error {
+func (cc *CallChecker) Handler(c *echo.Context) error {
 	cc.IsCalled = true
 
 	return c.NoContent(http.StatusOK)
@@ -32,7 +32,7 @@ func TestForwardedIdentity(t *testing.T) {
 	mw := &Middleware{}
 	e := echo.New()
 	e.Use(mw.SetUserIDMiddleware, mw.TraPMemberAuthenticate)
-	e.GET("/", func(c echo.Context) error {
+	e.GET("/", func(c *echo.Context) error {
 		user, err := mw.GetUserID(c)
 		if err != nil {
 			return err
@@ -318,8 +318,7 @@ func TestResponseReadAuthenticate(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPath("/responses/:responseID")
-		c.SetParamNames("responseID")
-		c.SetParamValues(strconv.Itoa(responseID))
+		c.SetPathValues(echo.PathValues{{Name: "responseID", Value: strconv.Itoa(responseID)}})
 		c.Set(userIDKey, testCase.args.userID)
 
 		mockRespondent.
@@ -341,7 +340,7 @@ func TestResponseReadAuthenticate(t *testing.T) {
 
 		callChecker := CallChecker{}
 
-		e.HTTPErrorHandler(middleware.ResponseReadAuthenticate(callChecker.Handler)(c), c)
+		e.HTTPErrorHandler(c, middleware.ResponseReadAuthenticate(callChecker.Handler)(c))
 
 		assertion.Equalf(testCase.expect.statusCode, rec.Code, testCase.description, "status code")
 		assertion.Equalf(testCase.expect.isCalled, callChecker.IsCalled, testCase.description, "isCalled")
@@ -442,8 +441,7 @@ func TestRespondentAuthenticate(t *testing.T) {
 		req := httptest.NewRequest(http.MethodPatch, "/responses/1", nil)
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
-		c.SetParamNames("responseID")
-		c.SetParamValues("1")
+		c.SetPathValues(echo.PathValues{{Name: "responseID", Value: "1"}})
 		c.Set(userIDKey, tc.userID)
 
 		mockRespondent.EXPECT().
@@ -456,7 +454,7 @@ func TestRespondentAuthenticate(t *testing.T) {
 		}
 
 		callChecker := CallChecker{}
-		e.HTTPErrorHandler(middleware.RespondentAuthenticate(callChecker.Handler)(c), c)
+		e.HTTPErrorHandler(c, middleware.RespondentAuthenticate(callChecker.Handler)(c))
 		assert.Equal(t, tc.expectedStatusCode, rec.Code, tc.description)
 		assert.Equal(t, tc.expectedCalledStatus, callChecker.IsCalled, tc.description)
 	}
@@ -573,8 +571,7 @@ func TestResultAuthenticate(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPath("/results/:questionnaireID")
-		c.SetParamNames("questionnaireID")
-		c.SetParamValues(strconv.Itoa(questionnaireID))
+		c.SetPathValues(echo.PathValues{{Name: "questionnaireID", Value: strconv.Itoa(questionnaireID)}})
 		c.Set(userIDKey, userID)
 
 		mockQuestionnaire.
@@ -584,7 +581,7 @@ func TestResultAuthenticate(t *testing.T) {
 
 		callChecker := CallChecker{}
 
-		e.HTTPErrorHandler(middleware.ResultAuthenticate(callChecker.Handler)(c), c)
+		e.HTTPErrorHandler(c, middleware.ResultAuthenticate(callChecker.Handler)(c))
 
 		assertion.Equalf(testCase.expect.statusCode, rec.Code, testCase.description, "status code")
 		assertion.Equalf(testCase.expect.isCalled, callChecker.IsCalled, testCase.description, "isCalled")
@@ -871,8 +868,7 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 		c.SetPath("/questionnaires/:questionnaireID/responses")
-		c.SetParamNames("questionnaireID")
-		c.SetParamValues(strconv.Itoa(questionnaireID))
+		c.SetPathValues(echo.PathValues{{Name: "questionnaireID", Value: strconv.Itoa(questionnaireID)}})
 		c.Set(userIDKey, userID)
 
 		if testCase.args.query == "?onlyMyResponse=true" || testCase.args.query == "?isDraft=true" {
@@ -897,7 +893,7 @@ func TestResultOrMyResponseAuthenticate(t *testing.T) {
 
 		callChecker := CallChecker{}
 
-		e.HTTPErrorHandler(middleware.ResultOrMyResponseAuthenticate(callChecker.Handler)(c), c)
+		e.HTTPErrorHandler(c, middleware.ResultOrMyResponseAuthenticate(callChecker.Handler)(c))
 
 		assertion.Equalf(testCase.expect.statusCode, rec.Code, testCase.description, "status code")
 		assertion.Equalf(testCase.expect.isCalled, callChecker.IsCalled, testCase.description, "isCalled")

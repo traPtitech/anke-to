@@ -250,7 +250,15 @@ export const startFakeTraq = async ({ port = 0, host = '127.0.0.1', webhookSecre
         sendJson(res, 404, { message: 'User not found' });
         return;
       }
-      sendJson(res, 200, user);
+      sendJson(res, 200, {
+        ...user,
+        twitterId: '',
+        lastOnline: null,
+        tags: [],
+        groups: FAKE_GROUPS.filter((g) => g.members.some((member) => member.id === user.id)).map((g) => g.id),
+        bio: '',
+        homeChannel: null,
+      });
       return;
     }
 

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // errInjected is returned by repository methods selected in a faultPlan.
@@ -600,7 +600,7 @@ func newFaultyControllers(p *faultPlan, webhook *recordingWebhook) (*questionnai
 	return api, api.Response
 }
 
-func newTestEchoContext() echo.Context {
+func newTestEchoContext() *echo.Context {
 	return echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
 }
 

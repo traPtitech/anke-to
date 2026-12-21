@@ -5,8 +5,8 @@ package model
 import (
 	"context"
 
+	"github.com/guregu/null/v6"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // IQuestionnaire QuestionnaireのRepository

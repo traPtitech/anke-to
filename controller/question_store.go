@@ -4,9 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
@@ -226,7 +225,7 @@ func (s *QuestionStore) answerChecker(questions []storedQuestion) usecase.Answer
 func (s *QuestionStore) buildAnswers(ctx context.Context, questionnaireID int, body []openapi.NewResponseBody, isDraft bool) ([]*model.ResponseMeta, error) {
 	questions, err := s.load(ctx, questionnaireID)
 	if err != nil {
-		return nil, echo.NewHTTPError(http.StatusInternalServerError, err)
+		return nil, echo.ErrInternalServerError.Wrap(err)
 	}
 	answers, err := answersFromAPI(body)
 	if err != nil {

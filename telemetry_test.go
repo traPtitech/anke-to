@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
@@ -57,10 +57,10 @@ func tracedServer(t *testing.T, logs *bytes.Buffer) (http.Handler, *tracetest.Sp
 	e := echo.New()
 	e.Use(newRequestLogger(newLogger("production", logs)))
 	e.Use(traceRouteMiddleware())
-	e.GET("/api/questionnaires/:questionnaireID", func(c echo.Context) error {
+	e.GET("/api/questionnaires/:questionnaireID", func(c *echo.Context) error {
 		switch c.Param("questionnaireID") {
 		case "missing":
-			return echo.NewHTTPError(http.StatusNotFound)
+			return echo.NewHTTPError(http.StatusNotFound, "")
 		case "broken":
 			return errors.New("database is down")
 		}

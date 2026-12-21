@@ -4,7 +4,7 @@ import (
 	"time"
 
 	"github.com/go-gormigrate/gormigrate/v2"
-	"gopkg.in/guregu/null.v4"
+	"github.com/guregu/null/v6"
 	"gorm.io/gorm"
 )
 

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -69,13 +69,14 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 			stampsHits.Add(1)
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{
-					"id":        stampID,
-					"name":      "thumbsup",
-					"creatorId": userID,
-					"createdAt": "2026-01-01T00:00:00Z",
-					"updatedAt": "2026-01-01T00:00:00Z",
-					"fileId":    stampFileID,
-					"isUnicode": false,
+					"id":           stampID,
+					"name":         "thumbsup",
+					"creatorId":    userID,
+					"createdAt":    "2026-01-01T00:00:00Z",
+					"updatedAt":    "2026-01-01T00:00:00Z",
+					"fileId":       stampFileID,
+					"isUnicode":    false,
+					"hasThumbnail": true,
 				},
 			})
 		case "/channels":

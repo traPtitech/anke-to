@@ -10,9 +10,9 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/guregu/null.v4"
 )
 
 func TestInsertAdministratorGroups(t *testing.T) {

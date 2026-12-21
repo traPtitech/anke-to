@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
@@ -45,7 +45,7 @@ func questionnaireSearchFromAPI(userID string, params openapi.GetQuestionnairesP
 	return usecase.NormalizeQuestionnaireSearch(s)
 }
 
-func (s *QuestionnaireQuery) GetQuestionnaires(c echo.Context, userID string, params openapi.GetQuestionnairesParams) (openapi.QuestionnaireList, error) {
+func (s *QuestionnaireQuery) GetQuestionnaires(c *echo.Context, userID string, params openapi.GetQuestionnairesParams) (openapi.QuestionnaireList, error) {
 	ctx := c.Request().Context()
 	res := openapi.QuestionnaireList{Questionnaires: []openapi.QuestionnaireSummary{}}
 
@@ -85,14 +85,14 @@ func (s *QuestionnaireQuery) GetQuestionnaires(c echo.Context, userID string, pa
 }
 
 // GetQuestionnaire 見つからなければ model.ErrRecordNotFound を返す
-func (s *QuestionnaireQuery) GetQuestionnaire(c echo.Context, questionnaireID int) (openapi.QuestionnaireDetail, error) {
+func (s *QuestionnaireQuery) GetQuestionnaire(c *echo.Context, questionnaireID int) (openapi.QuestionnaireDetail, error) {
 	detail, err := s.questionnaires.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
 	if err != nil {
 		return openapi.QuestionnaireDetail{}, err
 	}
 	res, err := s.toAPI(c.Request().Context(), *detail)
 	if err != nil {
-		c.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to convert questionnaire to questionnaire detail", "error", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
 	}
 	return res, nil
@@ -107,18 +107,18 @@ func (s *QuestionnaireQuery) toAPI(ctx context.Context, detail model.Questionnai
 }
 
 // getCreated 作成直後 (または同じキーでの再送時) のアンケートを読む。消えていれば 404 にする
-func (s *QuestionnaireQuery) getCreated(c echo.Context, questionnaireID int) (openapi.QuestionnaireDetail, error) {
+func (s *QuestionnaireQuery) getCreated(c *echo.Context, questionnaireID int) (openapi.QuestionnaireDetail, error) {
 	detail, err := s.questionnaires.GetQuestionnaireInfo(c.Request().Context(), questionnaireID)
 	if errors.Is(err, model.ErrRecordNotFound) {
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusNotFound, "questionnaire not found")
 	}
 	if err != nil {
-		c.Logger().Errorf("failed to get questionnaire info: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to get questionnaire info", "error", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to get questionnaire info")
 	}
 	res, err := s.toAPI(c.Request().Context(), *detail)
 	if err != nil {
-		c.Logger().Errorf("failed to convert questionnaire to questionnaire detail: %+v", err)
+		c.Logger().ErrorContext(c.Request().Context(), "failed to convert questionnaire to questionnaire detail", "error", err)
 		return openapi.QuestionnaireDetail{}, echo.NewHTTPError(http.StatusInternalServerError, "failed to convert questionnaire to questionnaire detail")
 	}
 	return res, nil
