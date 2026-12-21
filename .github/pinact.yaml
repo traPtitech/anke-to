@@ -1,0 +1,18 @@
+version: 3
+# gha-security の公式テンプレートで指定されたタグなし SHA のみを許可する。
+# https://github.com/traPtitech/gha-security/blob/main/templates/workflows/security-checks.yaml
+rules:
+  - ignore: true
+    conditions:
+      - expr: |
+          ActionName == "traPtitech/gha-security/.github/workflows/pin-support.yaml" &&
+          ActionVersion == "6bb89207cf517f2811cc0b4c4053a16aec47959b" &&
+          VersionComment == ""
+      - expr: |
+          ActionName == "traPtitech/gha-security/.github/workflows/pin-check.yaml" &&
+          ActionVersion == "6bb89207cf517f2811cc0b4c4053a16aec47959b" &&
+          VersionComment == ""
+      - expr: |
+          ActionName == "traPtitech/gha-security/.github/workflows/cooldown-check.yaml" &&
+          ActionVersion == "4137fb75387547f926dd6ea3057f86c03c888c3c" &&
+          VersionComment == ""
