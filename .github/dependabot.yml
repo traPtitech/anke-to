@@ -36,6 +36,7 @@ updates:
         update-types: [minor, patch]
 
   # ---- クライアント (Nuxt) ----
+  # vue-tsc、openapi-typescript、typescript-eslintがTypeScript 7に対応するまで、E2Eも6系に揃える。
   - package-ecosystem: npm
     directory: "/client"
     schedule:
@@ -46,6 +47,9 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       # メジャー更新で他の更新が止まらないように分ける
       nuxt:
@@ -86,6 +90,9 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 7
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       e2e-minor:
         update-types: [minor, patch]

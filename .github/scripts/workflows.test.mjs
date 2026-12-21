@@ -2,6 +2,14 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+test('クライアントとE2EはどちらもTypeScript 6系を使う', () => {
+  for (const dir of ['client', 'e2e']) {
+    const manifest = new URL(`../../${dir}/package.json`, import.meta.url);
+    const { devDependencies } = JSON.parse(readFileSync(manifest, 'utf8'));
+    assert.match(devDependencies.typescript, /^\^?6\.\d+\.\d+$/, `${dir} のTypeScriptは6系を指定してください`);
+  }
+});
+
 test('GitHub Actions の Ubuntu ランナーは ubuntu-latest に揃える', () => {
   const dir = new URL('../workflows/', import.meta.url);
   for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
