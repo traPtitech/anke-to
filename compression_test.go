@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -22,7 +23,6 @@ import (
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 // newCompressionTestServer は本番と同じ共通ミドルウェアの下に回答一覧のストリーミングハンドラを載せる。

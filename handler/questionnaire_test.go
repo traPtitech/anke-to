@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 	"github.com/stretchr/testify/assert"
@@ -19,7 +20,6 @@ import (
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 func TestGetQuestionnaireResponsesStreaming(t *testing.T) {

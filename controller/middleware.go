@@ -210,7 +210,7 @@ func (m *Middleware) ResponseReadAuthenticate(next echo.HandlerFunc) echo.Handle
 		strResponseID := c.Param("responseID")
 		responseID, err := strconv.Atoi(strResponseID)
 		if err != nil {
-			c.Logger().Info("failed to convert responseID to int: %+v", err)
+			c.Logger().Infof("failed to convert responseID to int: %+v", err)
 			return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid responseID:%s(error: %w)", strResponseID, err))
 		}
 

@@ -126,7 +126,7 @@ func (t *APIClient) authContext(ctx context.Context) context.Context {
 }
 
 func (t *APIClient) GetGroupMembers(ctx context.Context, groupID string) ([]traq.UserGroupMember, error) {
-	v, _, err := t.client.GroupApi.GetUserGroupMembers(t.authContext(ctx), groupID).Execute()
+	v, _, err := t.client.GroupAPI.GetUserGroupMembers(t.authContext(ctx), groupID).Execute()
 	if err != nil {
 		return nil, err
 	}
@@ -134,7 +134,7 @@ func (t *APIClient) GetGroupMembers(ctx context.Context, groupID string) ([]traq
 }
 
 func (t *APIClient) GetUserTraqID(ctx context.Context, userUUID string) (string, error) {
-	v, _, err := t.client.UserApi.GetUser(t.authContext(ctx), userUUID).Execute()
+	v, _, err := t.client.UserAPI.GetUser(t.authContext(ctx), userUUID).Execute()
 	if err != nil {
 		return "", err
 	}
@@ -142,7 +142,7 @@ func (t *APIClient) GetUserTraqID(ctx context.Context, userUUID string) (string,
 }
 
 func (t *APIClient) GetGroupName(ctx context.Context, groupID string) (string, error) {
-	v, _, err := t.client.GroupApi.GetUserGroup(t.authContext(ctx), groupID).Execute()
+	v, _, err := t.client.GroupAPI.GetUserGroup(t.authContext(ctx), groupID).Execute()
 	if err != nil {
 		return "", err
 	}
@@ -150,7 +150,7 @@ func (t *APIClient) GetGroupName(ctx context.Context, groupID string) (string, e
 }
 
 func (t *APIClient) GetUsers(ctx context.Context) ([]traq.User, error) {
-	v, _, err := t.client.UserApi.GetUsers(t.authContext(ctx)).Execute()
+	v, _, err := t.client.UserAPI.GetUsers(t.authContext(ctx)).Execute()
 	if err != nil {
 		return nil, err
 	}
@@ -158,7 +158,7 @@ func (t *APIClient) GetUsers(ctx context.Context) ([]traq.User, error) {
 }
 
 func (t *APIClient) GetUsersByName(ctx context.Context, name string) ([]traq.User, error) {
-	v, _, err := t.client.UserApi.GetUsers(t.authContext(ctx)).Name(name).Execute()
+	v, _, err := t.client.UserAPI.GetUsers(t.authContext(ctx)).Name(name).Execute()
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +166,7 @@ func (t *APIClient) GetUsersByName(ctx context.Context, name string) ([]traq.Use
 }
 
 func (t *APIClient) GetGroups(ctx context.Context) ([]traq.UserGroup, error) {
-	v, _, err := t.client.GroupApi.GetUserGroups(t.authContext(ctx)).Execute()
+	v, _, err := t.client.GroupAPI.GetUserGroups(t.authContext(ctx)).Execute()
 	if err != nil {
 		return nil, err
 	}
@@ -174,7 +174,7 @@ func (t *APIClient) GetGroups(ctx context.Context) ([]traq.UserGroup, error) {
 }
 
 func (t *APIClient) GetStamps(ctx context.Context) ([]traq.StampWithThumbnail, error) {
-	v, _, err := t.client.StampApi.GetStamps(t.authContext(ctx)).Execute()
+	v, _, err := t.client.StampAPI.GetStamps(t.authContext(ctx)).Execute()
 	if err != nil {
 		return nil, err
 	}
@@ -182,7 +182,7 @@ func (t *APIClient) GetStamps(ctx context.Context) ([]traq.StampWithThumbnail, e
 }
 
 func (t *APIClient) GetChannels(ctx context.Context) (*traq.ChannelList, error) {
-	v, _, err := t.client.ChannelApi.GetChannels(t.authContext(ctx)).Execute()
+	v, _, err := t.client.ChannelAPI.GetChannels(t.authContext(ctx)).Execute()
 	if err != nil {
 		return nil, err
 	}

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
@@ -15,7 +16,6 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/traq/mock_traq"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 // channelWebhook hands every posted message to the test goroutine.

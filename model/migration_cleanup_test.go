@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
-	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 )
 

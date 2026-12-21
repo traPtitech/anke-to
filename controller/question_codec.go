@@ -7,12 +7,12 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/guregu/null/v6"
 	"github.com/labstack/echo/v4"
 	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // OpenAPI の question_type と、保存する設問の種類の対応

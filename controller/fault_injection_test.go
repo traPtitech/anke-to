@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // errInjected is returned by repository methods selected in a faultPlan.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/guregu/null/v6"
 	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/controller"
@@ -18,7 +19,6 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 type handlerMocks struct {

@@ -56,7 +56,7 @@ func TestTraqListEndpointsReportUpstreamOutageWithoutCachingIt(t *testing.T) {
 	healthyBody := map[string]any{
 		"/users":    []any{map[string]any{"id": id, "name": "alice", "displayName": "Alice", "iconFileId": icon, "bot": false, "state": 1, "updatedAt": "2026-01-01T00:00:00Z"}},
 		"/groups":   []any{map[string]any{"id": id, "name": "g", "description": "", "type": "", "icon": icon, "members": []any{}, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "admins": []string{}}},
-		"/stamps":   []any{map[string]any{"id": id, "name": "s", "creatorId": id, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "fileId": icon, "isUnicode": false}},
+		"/stamps":   []any{map[string]any{"id": id, "name": "s", "creatorId": id, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "fileId": icon, "isUnicode": false, "hasThumbnail": true}},
 		"/channels": map[string]any{"public": []any{}, "dm": []any{}},
 	}
 
@@ -99,7 +99,7 @@ func TestTraqListEndpointsRejectMalformedIdentifiers(t *testing.T) {
 		return map[string]any{"id": id, "name": "g", "description": "", "type": "", "icon": good, "members": []any{map[string]any{"id": member, "role": ""}}, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "admins": []string{}}
 	}
 	stamp := func(id, file string) map[string]any {
-		return map[string]any{"id": id, "name": "s", "creatorId": good, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "fileId": file, "isUnicode": false}
+		return map[string]any{"id": id, "name": "s", "creatorId": good, "createdAt": "2026-01-01T00:00:00Z", "updatedAt": "2026-01-01T00:00:00Z", "fileId": file, "isUnicode": false, "hasThumbnail": true}
 	}
 	for _, tc := range []struct {
 		name string

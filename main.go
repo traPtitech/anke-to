@@ -66,7 +66,7 @@ func configureBaseMiddlewares(e *echo.Echo) {
 // servers に載っていないホスト (127.0.0.1 やポートフォワード先など) への正しいリクエストを 404 にしてしまう。
 // 検証では経路だけを見ればよいので、servers を共通のベースパスだけの相対 URL 1つに置き換える
 func validationSpec() (*openapi3.T, error) {
-	swagger, err := openapi.GetSwagger()
+	swagger, err := openapi.GetSpec()
 	if err != nil {
 		return nil, err
 	}
