@@ -59,6 +59,8 @@ test('手動リリースは main の未リリースコミットに限り、タ�
   const release = run('workflow_dispatch', 'refs/heads/main');
   assert.equal(release, 'tag=v3.6.2\nimages=["anke-to","anke-to-ui"]\n');
   assert.equal(run('push', 'refs/tags/v3.6.2'), release);
+  assert.equal(run('push', 'refs/tags/v3.7.0-rc.1'), 'tag=v3.7.0-rc.1\nimages=["anke-to","anke-to-ui"]\n');
+  assert.throws(() => run('push', 'refs/tags/3.6.2'), /Invalid release tag/);
   assert.throws(() => run('push', 'refs/tags/v1.2.3/invalid'), /Invalid release tag/);
 
   const before = git('rev-parse', 'HEAD');
