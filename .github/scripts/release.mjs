@@ -58,8 +58,6 @@ function plan() {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { tag, images } = plan();
-  // manifest はサーバーだけバージョンの先頭に v を付けない。
-  const builds = images.map((image) => ({ image, tag: image === 'anke-to' ? tag.replace(/^v/, '') : tag }));
-  console.log(tag, builds);
-  appendFileSync(process.env.GITHUB_OUTPUT, 'tag=' + tag + '\nimages=' + JSON.stringify(builds) + '\n');
+  console.log(tag, images);
+  appendFileSync(process.env.GITHUB_OUTPUT, 'tag=' + tag + '\nimages=' + JSON.stringify(images) + '\n');
 }

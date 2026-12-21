@@ -57,15 +57,10 @@ test('手動リリースは main の未リリースコミットに限り、タ�
   git('commit', '--allow-empty', '-m', 'next');
   assert.throws(() => run('workflow_dispatch', 'refs/heads/topic'), /main branch/);
   const release = run('workflow_dispatch', 'refs/heads/main');
-  assert.equal(
-    release,
-    'tag=v3.6.2\nimages=[{"image":"anke-to","tag":"3.6.2"},{"image":"anke-to-ui","tag":"v3.6.2"}]\n',
-  );
+  assert.equal(release, 'tag=v3.6.2\nimages=["anke-to","anke-to-ui"]\n');
   assert.equal(run('push', 'refs/tags/v3.6.2'), release);
-  assert.equal(
-    run('push', 'refs/tags/v3.7.0-rc.1'),
-    'tag=v3.7.0-rc.1\nimages=[{"image":"anke-to","tag":"3.7.0-rc.1"},{"image":"anke-to-ui","tag":"v3.7.0-rc.1"}]\n',
-  );
+  assert.equal(run('push', 'refs/tags/v3.7.0-rc.1'), 'tag=v3.7.0-rc.1\nimages=["anke-to","anke-to-ui"]\n');
+  assert.throws(() => run('push', 'refs/tags/3.6.2'), /Invalid release tag/);
   assert.throws(() => run('push', 'refs/tags/v1.2.3/invalid'), /Invalid release tag/);
 
   const before = git('rev-parse', 'HEAD');
@@ -73,7 +68,7 @@ test('手動リリースは main の未リリースコミットに限り、タ�
   git('add', 'go.mod');
   git('commit', '-m', 'update');
   const push = run('push', 'refs/heads/main', { BEFORE: before });
-  assert.equal(push, 'tag=main\nimages=[{"image":"anke-to","tag":"main"}]\n');
+  assert.equal(push, 'tag=main\nimages=["anke-to"]\n');
   assert.equal(run('repository_dispatch', 'refs/heads/main', { MERGED_SHA: git('rev-parse', 'HEAD') }), push);
   assert.throws(() => run('repository_dispatch', 'refs/heads/main', { MERGED_SHA: '--help' }), /Invalid commit/);
 });

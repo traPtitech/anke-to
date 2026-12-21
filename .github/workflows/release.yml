@@ -64,10 +64,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.plan.outputs.images) }}
+        image: ${{ fromJSON(needs.plan.outputs.images) }}
     concurrency:
-      group: image-${{ matrix.image }}-${{ matrix.tag }}
-      cancel-in-progress: ${{ matrix.tag == 'main' }}
+      group: image-${{ matrix.image }}-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: ${{ needs.plan.outputs.tag == 'main' }}
     env:
       IMAGE: ghcr.io/traptitech/${{ matrix.image }}
     steps:
@@ -86,8 +86,8 @@ jobs:
           platforms: linux/amd64
           push: true
           tags: |
-            ${{ env.IMAGE }}:${{ matrix.tag }}
-            ${{ matrix.tag == 'main' && format('{0}:latest', env.IMAGE) || '' }}
+            ${{ env.IMAGE }}:${{ needs.plan.outputs.tag }}
+            ${{ needs.plan.outputs.tag == 'main' && format('{0}:latest', env.IMAGE) || '' }}
           cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
           cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
 
