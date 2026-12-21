@@ -205,7 +205,11 @@ export async function openBrowser({ baseUrl, fakeTraqUrl, dir }) {
       if (req.resourceType() === 'image') {
         return route.fulfill({ status: 200, contentType: 'image/png', body: TRANSPARENT_PNG });
       }
-      if (req.isNavigationRequest()) notes.push(`外部への移動を遮断: ${short(u.origin + u.pathname, 80)}`);
+      if (req.isNavigationRequest()) {
+        notes.push(`外部への移動を遮断: ${short(u.origin + u.pathname, 80)}`);
+        // blockedbyclient だと Chromium がエラー画面に遷移し、戻っても入力内容が失われる。
+        return route.abort('aborted');
+      }
       return route.abort('blockedbyclient');
     });
     s = { context, pages: [] };

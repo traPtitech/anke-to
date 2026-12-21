@@ -54,7 +54,7 @@
     "vitest": "5.1.2",
     "vue": "3.5.48",
     "vue-router": "5.7.6",
-    "vue-tsc": "3.4.3"
+    "vue-tsc": "3.4.4"
   },
   "dependencies": {
     "@grafana/faro-web-sdk": "2.18.0",
