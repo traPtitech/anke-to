@@ -504,3 +504,42 @@ func TestEditResponseRechecksDraftStatusUnderLock(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, before, after)
 }
+
+// staleDeadlineReader returns the pre-expiry state only for the initial check.
+// LockQuestionnaireForUpdate still reads the expired deadline from the database.
+type staleDeadlineReader struct{ model.IQuestionnaire }
+
+func (staleDeadlineReader) GetQuestionnaireLimit(context.Context, int) (null.Time, error) {
+	return null.Time{}, nil
+}
+
+func (staleDeadlineReader) GetQuestionnaireLimitByResponseID(context.Context, int) (null.Time, error) {
+	return null.Time{}, nil
+}
+
+func TestResponseWritesRecheckDeadlineUnderLock(t *testing.T) {
+	t.Parallel()
+	id := createSampleQuestionnaire(t, newSampleQuestionnaire()).QuestionnaireId
+	responseID := postSampleResponse(t, id, userOne, false)
+	before, err := r.GetResponse(newTestEchoContext(), responseID)
+	require.NoError(t, err)
+	expireQuestionnaire(t, id)
+
+	repos := dbRepos()
+	repos.questionnaire = staleDeadlineReader{repos.questionnaire}
+	api := newQuestionnaireAPI(repos)
+
+	t.Run("post", func(t *testing.T) {
+		_, err := api.PostQuestionnaireResponse(newTestEchoContext(), id, sampleAnswersFor(t, id, false), userTwo)
+		requireHTTPStatus(t, err, http.StatusUnprocessableEntity)
+		assert.Empty(t, storedResponsesOf(t, userTwo, id))
+	})
+
+	t.Run("edit", func(t *testing.T) {
+		err := api.EditResponse(newTestEchoContext(), responseID, changedAnswers(t, id))
+		requireHTTPStatus(t, err, http.StatusMethodNotAllowed)
+		after, err := r.GetResponse(newTestEchoContext(), responseID)
+		require.NoError(t, err)
+		assert.Equal(t, before, after)
+	})
+}
