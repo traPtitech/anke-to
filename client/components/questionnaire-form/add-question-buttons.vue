@@ -29,7 +29,7 @@ const icons = {
         size="small"
         @click="$emit('add-question', type)"
       >
-        <Icon size="18px" :name="icons[type]" />
+        <Icon size="18px" :name="icons[type]" aria-hidden="true" />
         <span>{{ questionTypeEditorLabels[type] }}</span>
       </BaseButton>
     </div>

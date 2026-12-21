@@ -47,6 +47,7 @@ watch(
       {{ props.prefixAt ? '@' + props.username : props.username }}
     </span>
     <span v-if="props.count > 1" class="user-chip-count">({{ props.count }})</span>
+    <slot />
   </Chip>
 </template>
 

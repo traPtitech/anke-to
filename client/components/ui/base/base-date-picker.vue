@@ -216,7 +216,7 @@ const handleFocus = () => {
         :id="panelId"
         ref="overlay"
         popover="manual"
-        class="base-datepicker-panel base-anchored-overlay base-anchored-overlay-match-width"
+        class="base-datepicker-panel base-anchored-overlay base-anchored-overlay-scroll base-anchored-overlay-match-width"
         role="dialog"
         aria-label="日付を選ぶ"
         tabindex="-1"
@@ -337,15 +337,7 @@ const handleFocus = () => {
   gap: 8px;
   justify-content: space-evenly;
   width: auto;
-  /* 高さを後から縮める候補を試すと、WebKit では再配置時にスクロールが先頭へ戻る。
-     最初から各候補の高さを空き領域に収め、最も広い側に出す */
-  max-block-size: calc(100% - 12px);
   padding: 1rem;
-  position-try-order: most-height;
-  position-try-fallbacks:
-    flip-block,
-    flip-inline,
-    flip-block flip-inline;
   color: var(--app-surface-700);
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);

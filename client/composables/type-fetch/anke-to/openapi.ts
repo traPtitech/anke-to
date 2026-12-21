@@ -588,6 +588,8 @@ export interface components {
       id: string;
       /** @description traQ ID */
       name: string;
+      /** @description traQの表示名 */
+      display_name?: string;
       /** Format: uuid */
       icon_file_id: string;
       is_bot: boolean;

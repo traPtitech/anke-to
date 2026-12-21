@@ -3,7 +3,7 @@
 import { mountSuspended } from '@nuxt/test-utils/runtime';
 import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { h } from 'vue';
+import { h, reactive } from 'vue';
 import BaseDatePicker from './base-date-picker.vue';
 import BaseDialog from './base-dialog.vue';
 import BaseMenu from './base-menu.vue';
@@ -165,164 +165,152 @@ describe('BaseSelect', () => {
 describe('BaseMultiSelect', () => {
   const options = [
     { label: 'Alice', value: 'alice' },
-    { label: 'Bob', value: 'bob' },
+    { label: 'Bob', value: 'bob', displayName: 'ボブ' },
     { label: 'Carol', value: 'carol' },
   ];
 
-  it('候補を選ぶとチップで並び、チップの × で外せる。候補に無い値は値そのものを出す', async () => {
-    const { wrapper, model } = await mountWithModel(BaseMultiSelect, {
-      options,
-      modelValue: ['ghost'],
-      placeholder: '選ぶ',
-    });
-    expect(wrapper.findAll('.base-chip-label').map((c) => c.text())).toEqual(['ghost']);
-    await wrapper.get('.base-multiselect').trigger('click');
-    await click($$('[role="option"]').find((o) => o.textContent?.includes('Bob'))!);
-    expect(model()).toEqual(['ghost', 'bob']);
-    expect(wrapper.findAll('.base-chip-label').map((c) => c.text())).toEqual(['ghost', 'Bob']);
+  const mountSelector = (modelValue: string[] = [], choices = options) =>
+    mountWithModel(BaseMultiSelect, { options: choices, modelValue, label: '対象者のユーザー' });
+  const input = () => $<HTMLInputElement>('[role="combobox"]')!;
+  const labels = () => $$('[role="option"] .combo-name > span').map((o) => o.textContent);
+  const active = () => document.getElementById(input().getAttribute('aria-activedescendant') ?? '');
+  const search = async (value: string) => {
+    input().value = value;
+    input().dispatchEvent(new Event('input', { bubbles: true }));
+    await flushPromises();
+  };
 
-    expect(wrapper.findAll('[role="button"]').map((b) => b.attributes('aria-label'))).toEqual([
-      'ghost の選択を外す',
-      'Bob の選択を外す',
-    ]);
-    const chip = wrapper.get<HTMLElement>('.base-chip-remove-icon');
-    chip.element.focus();
-    await chip.trigger('keydown', { key: ' ' });
-    expect(document.activeElement).toBe(wrapper.get('[role="combobox"]').element);
+  it('同じ入力欄で候補を絞り、別の入力欄へフォーカスを移さず先頭から選択する', async () => {
+    const { model } = await mountSelector();
+    const field = input();
+    expect(field.readOnly).toBe(false);
+    expect(field.getAttribute('aria-label')).toBe('対象者のユーザー');
+    expect(field.getAttribute('aria-autocomplete')).toBe('list');
+    await click(field);
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute('aria-expanded')).toBe('true');
+    expect(field.getAttribute('aria-controls')).toBe($('[role="listbox"]')?.id);
+    expect($('[role="listbox"]')?.getAttribute('aria-multiselectable')).toBe('true');
+    expect(active()).toBeNull();
+    await search('  ＠ＢＯ ');
+    expect(labels()).toEqual(['Bob']);
+    expect(active()?.textContent).toContain('ボブ');
+    expect(active()?.getAttribute('aria-selected')).toBe('false');
+    await key(field, 'Enter', { isComposing: true });
+    expect(model()).toEqual([]);
+    await key(field, 'Enter', { keyCode: 229 });
+    expect(model()).toEqual([]);
+    await key(field, 'Enter');
     expect(model()).toEqual(['bob']);
-    expect($('.base-multiselect-overlay')).toBeNull();
-    await key(wrapper.get('[role="combobox"]').element, 'Enter');
-    await click($$('[role="option"]').find((o) => o.textContent?.includes('Bob'))!);
-    expect(model()).toEqual([]);
+    expect(active()?.getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(field);
+    expect($('[role="status"]')?.textContent).toContain('Bob');
+    await key(field, 'Escape');
+    expect(field.value).toBe('');
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+    expect(field.hasAttribute('aria-controls')).toBe(false);
+    expect(active()).toBeNull();
+    expect(document.activeElement).toBe(field);
   });
 
-  it('開いたままチップを押して外し、入力欄の再クリックで閉じる', async () => {
-    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: ['alice'] });
-    const trigger = wrapper.get('.base-multiselect-label').element;
-    await click(trigger);
-    for (const target of [wrapper.get('.base-chip-remove-icon').element, trigger]) {
-      const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
-      target.dispatchEvent(press);
-      expect(press.defaultPrevented).toBe(true);
-      expect($('.base-multiselect-overlay')).not.toBeNull();
-      await click(target);
-    }
-    expect(model()).toEqual([]);
-    expect($('.base-multiselect-overlay')).toBeNull();
-  });
-
-  it('全選択からのShift+Tabは入力欄に戻し、検索欄からのTabは既定の移動を続ける', async () => {
-    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
-    const input = wrapper.get('[role="combobox"]').element;
-    for (const shiftKey of [true, false]) {
-      await key(input, 'Enter');
-      await key(input, 'Tab');
-      const target = shiftKey ? $('.base-multiselect-header input')! : $('.base-multiselect-filter')!;
-      target.focus();
-      const tab = new KeyboardEvent('keydown', { key: 'Tab', shiftKey, bubbles: true, cancelable: true });
-      target.dispatchEvent(tab);
-      await flushPromises();
-      expect(tab.defaultPrevented).toBe(shiftKey);
-      expect(document.activeElement).toBe(input);
-      expect($('.base-multiselect-overlay')).toBeNull();
-    }
-  });
-
-  it('全選択のEnterで個別の候補を選択せず、検索欄のEnterでは選択する', async () => {
-    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
-    const input = wrapper.get('[role="combobox"]').element;
-    await key(input, 'ArrowDown');
-    await key(input, 'Tab');
-    await key(document.activeElement, 'Enter');
-    expect(model()).toEqual([]);
-    const filter = $('.base-multiselect-filter')!;
-    filter.focus();
-    await key(filter, 'Enter');
-    expect(model()).toEqual(['alice']);
-  });
-
-  it('複数選択を開き直すと候補の先頭から新しく検索できる', async () => {
-    const { wrapper } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
-    const input = wrapper.get('[role="combobox"]').element;
-    for (const k of ['ArrowDown', 'b', 'Escape', 'ArrowDown', 'c']) await key(input, k);
-    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Carol');
-  });
-
-  it('絞り込んだ候補だけを全選択・全解除し、一致しなければその旨を出す', async () => {
-    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: ['alice'] });
-    await wrapper.get('.base-multiselect').trigger('click');
-    const filter = $<HTMLInputElement>('.base-multiselect-filter')!;
-    filter.value = 'o';
-    filter.dispatchEvent(new Event('input'));
+  it('入力後に一覧が更新されたら同じ件数でも候補と読み上げ対象を更新する', async () => {
+    const choices = reactive([options[0]!]);
+    const { model } = await mountSelector([], choices);
+    await search('ボブ');
+    expect(labels()).toEqual([]);
+    expect($('[role="status"]')?.textContent).toContain('該当する候補がありません');
+    choices[0] = options[1]!;
     await flushPromises();
-    expect($$('[role="option"]').map((o) => o.textContent?.trim())).toEqual(['Bob', 'Carol']);
+    expect(labels()).toEqual(['Bob']);
+    expect(active()?.textContent).toContain('ボブ');
+    await key(input(), 'Enter');
+    expect(model()).toEqual(['bob']);
+  });
 
-    const selectAll = () => $<HTMLInputElement>('.base-multiselect-header .base-checkbox-input')!;
-    selectAll().dispatchEvent(new Event('change'));
-    await flushPromises();
+  it('選択済みの候補や一覧から消えた値も個別に外し、入力欄に戻れる', async () => {
+    const { model } = await mountSelector(['ghost']);
+    const field = input();
+    await click(field);
+    await click($$('[role="option"]')[1]!);
+    expect(model()).toEqual(['ghost', 'bob']);
+    const [first, last] = $$('button.combo-token');
+    expect(first?.textContent).toContain('ghost');
+    expect(last?.textContent).toContain('Bob');
+    await key(field, 'ArrowLeft');
+    expect(document.activeElement).toBe(last);
+    await key(last!, 'ArrowLeft');
+    expect(document.activeElement).toBe(first);
+    await key(first!, 'ArrowRight');
+    expect(document.activeElement).toBe(last);
+    await click(last!);
+    expect(document.activeElement).toBe(field);
+    expect(model()).toEqual(['ghost']);
+    await click(first!);
+    expect(model()).toEqual([]);
+    expect(field.getAttribute('aria-expanded')).toBe('true');
+    await pointerDownOutside();
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('絞り込み後の全選択と解除は、候補外の選択を維持する', async () => {
+    const { model } = await mountSelector(['alice']);
+    await search('o');
+    expect(labels()).toEqual(['Bob', 'Carol']);
+    await click($('button[aria-label="すべて選択"]'));
     expect(model()).toEqual(['alice', 'bob', 'carol']);
-    selectAll().dispatchEvent(new Event('change'));
-    await flushPromises();
+    await click($('button[aria-label="すべての選択を外す"]'));
     expect(model()).toEqual(['alice']);
-
-    filter.value = 'zzz';
-    filter.dispatchEvent(new Event('input'));
-    await flushPromises();
-    expect($('.base-multiselect-empty-message')?.textContent?.trim()).toBe('該当する候補がありません');
+    await search('zzz');
+    expect(active()).toBeNull();
+    expect($('button[aria-label="すべて選択"]')).toBeNull();
+    await key(input(), 'Enter');
+    expect(model()).toEqual(['alice']);
   });
 
-  it('キーボードで候補を移って選び、Escape で閉じる', async () => {
-    const { wrapper, model } = await mountWithModel(BaseMultiSelect, { options, modelValue: [] });
-    const input = wrapper.get('input[role="combobox"]').element;
-    // 閉じているときの下矢印で開いて先頭の候補に移り、そのまま Enter で選べる
-    await key(input, 'ArrowDown');
-    expect($('.base-multiselect-overlay')).not.toBeNull();
-    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Alice');
-    await key(input, 'ArrowDown');
-    await key(input, 'ArrowUp');
-    await key(input, 'Enter');
-    expect(model()).toEqual(['alice']);
-    await key(input, 'ArrowDown');
-    await key(input, ' ');
+  it('矢印とEnterで複数選択し、入力の編集キーを横取りしない', async () => {
+    const { model } = await mountSelector();
+    const field = input();
+    await key(field, 'ArrowDown');
+    expect(active()?.textContent).toBe('Alice');
+    await key(field, 'Enter');
+    await key(field, 'ArrowDown');
+    await key(field, 'ArrowDown');
+    await key(field, 'ArrowUp');
+    await key(field, 'Enter');
     expect(model()).toEqual(['alice', 'bob']);
-    await key(input, 'c');
-    expect($('.base-multiselect-option.base-focus')?.textContent).toContain('Carol');
-    await key(input, 'Escape');
-    expect($('.base-multiselect-overlay')).toBeNull();
-    await key(input, 'Enter');
-    expect($('.base-multiselect-overlay')).not.toBeNull();
-    await key(input, 'Tab');
-    const checkbox = $('.base-multiselect-header input[type="checkbox"]');
-    expect(checkbox).not.toBeNull();
-    expect(document.activeElement).toBe(checkbox);
-    $('.base-multiselect-filter')?.focus();
-    expect($('.base-multiselect-overlay')).not.toBeNull();
-    $('.base-multiselect-filter')?.dispatchEvent(
-      new FocusEvent('focusout', { bubbles: true, relatedTarget: document.body }),
-    );
-    await flushPromises();
-    expect($('.base-multiselect-overlay')).toBeNull();
+    await search('bo');
+    for (const key of [' ', 'Home', 'End', 'ArrowLeft', 'Backspace']) {
+      expect(field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))).toBe(true);
+    }
+    await key(field, 'Escape');
+    await key(field, 'Enter');
+    expect(labels()).toEqual(['Alice', 'Bob', 'Carol']);
+    expect(active()).toBeNull();
+    await key(field, 'Escape', { isComposing: true });
+    expect(field.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('候補が多いときは見えている分だけを描画し、スクロールで描画範囲が動く', async () => {
+  it('候補が多いときは見える範囲だけ描画し、画面外の候補を読み上げたり確定したりしない', async () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ label: `user${i}`, value: `user${i}` }));
-    const { wrapper } = await mountWithModel(BaseMultiSelect, {
-      options: many,
-      modelValue: [],
-      scrollHeight: 100,
-      itemSize: 50,
-    });
-    const input = wrapper.get('input[role="combobox"]');
-    await key(input.element, 'ArrowDown');
-    expect($$('[role="option"]').length).toBeLessThan(10);
-    expect(input.attributes('aria-activedescendant')).toBe($$('[role="option"]')[0]?.id);
-    const scroller = $('.base-virtualscroller')!;
-    scroller.scrollTop = 2500;
-    scroller.dispatchEvent(new Event('scroll'));
+    const { model } = await mountSelector([], many);
+    const field = input();
+    await key(field, 'ArrowDown');
+    const list = $('[role="listbox"]')!;
+    expect(labels().length).toBeLessThan(15);
+    expect(active()?.getAttribute('aria-setsize')).toBe('100');
+    expect(active()?.getAttribute('aria-posinset')).toBe('1');
+    list.scrollTop = 2600;
+    list.dispatchEvent(new Event('scroll'));
     await flushPromises();
-    expect($$('[role="option"]')[0]?.textContent).toContain('user50');
-    // 描画範囲から外れた候補の ID は伝えない
-    expect(input.attributes('aria-activedescendant')).toBeUndefined();
+    expect(labels()).toContain('user50');
+    expect(active()).toBeNull();
+    await key(field, 'Enter');
+    expect(model()).toEqual([]);
+    await key(field, 'ArrowDown');
+    expect(active()?.textContent).toBe('user50');
+    await search('user91');
+    expect(list.scrollTop).toBe(0);
+    expect(active()?.textContent).toBe('user91');
   });
 });
 

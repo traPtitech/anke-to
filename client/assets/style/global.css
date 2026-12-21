@@ -44,6 +44,17 @@
   position-area: block-start span-inline-end;
 }
 
+/* WebKitでは高さを後から縮めると、スクロール位置が再計算されて選択中の行が隠れる。
+   内部をスクロールするパネルは最初から空き領域に収め、上下の広い側に出す。 */
+.base-anchored-overlay-scroll {
+  max-block-size: calc(100% - 12px);
+  position-try-order: most-height;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+}
+
 .base-anchored-overlay-match-width {
   min-inline-size: anchor-size(inline);
   max-inline-size: 100%;

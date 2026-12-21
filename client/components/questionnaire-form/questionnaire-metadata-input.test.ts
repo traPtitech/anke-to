@@ -8,7 +8,7 @@ import type { QuestionnaireFormSettings } from './type';
 
 const { users, groups } = vi.hoisted(() => ({
   users: [
-    { id: 'u2', name: 'bob', is_bot: false },
+    { id: 'u2', name: 'bob', display_name: 'ボブ', is_bot: false },
     { id: 'u1', name: 'alice', is_bot: false },
     { id: 'u3', name: 'robot', is_bot: true },
   ],
@@ -162,14 +162,14 @@ it('過去の期限を指摘し、外部で期限が更新されると表示へ�
   expect(wrapper.text()).not.toContain('過去の日時を設定することはできません');
 });
 
-const selector = (index: number) => wrapper.findAll('.base-multiselect')[index]!;
-const open = async (index: number) => {
-  await selector(index).trigger('click');
+const selector = (label: string) => wrapper.get<HTMLInputElement>(`input[role="combobox"][aria-label="${label}"]`);
+const open = async (label: string) => {
+  await selector(label).trigger('click');
   await flushPromises();
 };
 const options = () => wrapper.findAll('[role="option"]');
 const choose = async (label: string) => {
-  const option = options().find((o) => o.text() === label);
+  const option = options().find((o) => o.get('.combo-name > span').text() === label);
   if (!option) throw new Error(label + ' がありません');
   await option.trigger('click');
   await flushPromises();
@@ -177,11 +177,19 @@ const choose = async (label: string) => {
 
 it('対象者を選ぶと回答期限が必須になり、bot は候補に出さない', async () => {
   const state = await mountInput();
-  await open(0);
-  expect(options().map((o) => o.text())).toEqual(['alice', 'bob']);
+  await open('対象者のユーザー');
+  expect(options().map((o) => o.get('.combo-name > span').text())).toEqual(['alice', 'bob']);
   expect(options()[0]!.get('img').attributes('src')).toBe('/avatar/alice');
   await choose('bob');
   expect(state.target.users).toEqual(['bob']);
+  const chip = wrapper.get('button .user-chip-name');
+  expect(chip.text()).toBe('@bob');
+  expect(chip.element.closest('.combo')?.querySelector('.combo-leading')).toBeNull();
+  const avatar = wrapper.get('button img.user-chip-avatar');
+  expect(avatar.attributes('src')).toBe('/avatar/bob');
+  expect(avatar.attributes('alt')).toBe('');
+  await avatar.trigger('error');
+  expect(wrapper.get('button svg.user-chip-avatar').attributes('style')).toContain('font-size: 18px');
   expect(local(state.response_due_date_time)).toEqual([6, 17, 23, 59]);
   await dueToggle().setValue(false);
   await flushPromises();
@@ -190,26 +198,47 @@ it('対象者を選ぶと回答期限が必須になり、bot は候補に出さ
 
 it('対象者候補のアバター取得に失敗してもアカウントアイコンを表示して選べる', async () => {
   const state = await mountInput();
-  await open(0);
+  await open('対象者のユーザー');
   await options()[0]!.get('img').trigger('error');
   expect(options()[0]!.find('img').exists()).toBe(false);
   const icon = options()[0]!.get('svg.user-icon');
   expect(icon.classes()).toContain('iconify--mdi');
-  expect(icon.attributes('style')).toContain('font-size: 24px');
+  expect(icon.attributes('style')).toContain('font-size: 28px');
   await choose('alice');
   expect(state.target.users).toEqual(['alice']);
 });
 
+it('表示名とグループ名で検索し、値にはtraQ IDとグループのUUIDを使う', async () => {
+  const state = await mountInput();
+  await open('対象者のユーザー');
+  await selector('対象者のユーザー').setValue('ﾎﾞﾌﾞ');
+  expect(options()).toHaveLength(1);
+  expect(options()[0]!.text()).toContain('ボブ');
+  await choose('bob');
+  expect(state.target.users).toEqual(['bob']);
+  await selector('対象者のユーザー').trigger('keydown', { key: 'Escape' });
+  await open('対象者のグループ');
+  await selector('対象者のグループ').setValue('g1');
+  expect(options()).toHaveLength(0);
+  await selector('対象者のグループ').setValue('＠１７ｂ');
+  expect(options().map((o) => o.text())).toEqual(['17B']);
+  await choose('17B');
+  expect(state.target.groups).toEqual(['g1']);
+  expect(wrapper.get('button .group-chip-icon + span').text()).toBe('@17B');
+  await selector('対象者のグループ').setValue('@trap');
+  expect(options().map((o) => o.text())).toEqual(['traP']);
+});
+
 it('全員グループは対象者にだけ指定でき、管理者には通常のユーザーとグループを指定する', async () => {
   const state = await mountInput();
-  await open(1);
+  await open('対象者のグループ');
   expect(options().map((o) => o.text())).toContain('traP');
   await choose('17B');
   expect(state.target.groups).toEqual(['g1']);
-  await selector(1).trigger('click');
+  await selector('対象者のグループ').trigger('keydown', { key: 'Escape' });
   await flushPromises();
-  await open(3);
-  const adminOptions = selector(3).findAll('[role="option"]');
+  await open('管理者のグループ');
+  const adminOptions = options();
   expect(adminOptions.map((o) => o.text())).toEqual(['17B']);
   await adminOptions[0]!.trigger('click');
   await flushPromises();
@@ -219,18 +248,15 @@ it('全員グループは対象者にだけ指定でき、管理者には通常�
 
 it('絞り込んだ候補の全選択と解除は、候補外の選択を変えない', async () => {
   const state = await mountInput({ admin: { users: ['bob'], groups: [] } });
-  await open(2);
-  const filter = wrapper.get('.base-multiselect-filter');
+  await open('管理者のユーザー');
+  const filter = selector('管理者のユーザー');
   await filter.setValue('ALI');
   await flushPromises();
   expect(options().map((o) => o.text())).toEqual(['alice']);
-  const selectAll = () => wrapper.get<HTMLInputElement>('.base-multiselect-header .base-checkbox-input');
-  expect(selectAll().element.checked).toBe(false);
-  await selectAll().trigger('change');
+  await wrapper.get('button[aria-label="すべて選択"]').trigger('click');
   await flushPromises();
   expect(state.admin.users).toEqual(['bob', 'alice']);
-  expect(selectAll().element.checked).toBe(true);
-  await selectAll().trigger('change');
+  await wrapper.get('button[aria-label="すべての選択を外す"]').trigger('click');
   await flushPromises();
   expect(state.admin.users).toEqual(['bob']);
 });

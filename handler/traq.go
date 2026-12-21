@@ -133,10 +133,11 @@ func (h Handler) GetTraqUsers(ctx *echo.Context) error {
 			}
 
 			traqUsers = append(traqUsers, openapi.TraqUser{
-				IconFileId: userIconFileUUID,
-				Id:         userUUID,
-				IsBot:      user.Bot,
-				Name:       user.Name,
+				DisplayName: &user.DisplayName,
+				IconFileId:  userIconFileUUID,
+				Id:          userUUID,
+				IsBot:       user.Bot,
+				Name:        user.Name,
 			})
 		}
 
@@ -176,10 +177,11 @@ func (h Handler) GetTraqUsersMe(ctx *echo.Context) error {
 	}
 
 	return ctx.JSON(http.StatusOK, openapi.TraqUser{
-		IconFileId: userIconFileUUID,
-		Id:         userUUID,
-		IsBot:      user.Bot,
-		Name:       user.Name,
+		DisplayName: &user.DisplayName,
+		IconFileId:  userIconFileUUID,
+		Id:          userUUID,
+		IsBot:       user.Bot,
+		Name:        user.Name,
 	})
 }
 
