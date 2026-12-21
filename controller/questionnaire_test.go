@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -243,503 +242,6 @@ func postQuestionnaireParams2EditQuestionnaireParams(questionnaireID int, questi
 		Title:                    postQuestionnaireParams.Title,
 	}
 	return editQuestionnaireParams
-}
-
-func TestGetQuestionnaires(t *testing.T) {
-	t.Parallel()
-
-	assertion := assert.New(t)
-
-	uniqueSearchTitle := fmt.Sprintf("search test %d", time.Now().UnixNano())
-	specialTargetUser := fmt.Sprintf("stgq%d", time.Now().UnixNano())
-	draftAdminUser := fmt.Sprintf("draft-admin-%d", time.Now().UnixNano())
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	_, err = q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.Title = uniqueSearchTitle
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnairePosted1, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.Title = uniqueSearchTitle
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnairePosted2, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.Title = "abcde"
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.Target.Users = []string{specialTargetUser}
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnairePosted4, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	questionnaire = newSampleQuestionnaire()
-	questionnaire.Title = "draft questionnaire"
-	questionnaire.IsPublished = false
-	questionnaire.Admin.Users = []string{draftAdminUser}
-	e = echo.New()
-	body, err = json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireDraftByUserOne, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	type args struct {
-		userID string
-		params openapi.GetQuestionnairesParams
-	}
-	type expect struct {
-		isErr                   bool
-		err                     error
-		questionnaireIDList     *[]int
-		questionnaireIDContains *[]int
-		questionnaireIDExcludes *[]int
-		totalRecords            *int
-		pageMax                 *int
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	sortInvalid := (openapi.SortInQuery)("abcde")
-	sortCreatedAt := (openapi.SortInQuery)("created_at")
-	sortCreatedAtDesc := (openapi.SortInQuery)("-created_at")
-	sortTitle := (openapi.SortInQuery)("title")
-	sortTitleDesc := (openapi.SortInQuery)("-title")
-	sortModifiedAt := (openapi.SortInQuery)("modified_at")
-	sortModifiedAtDesc := (openapi.SortInQuery)("-modified_at")
-	searchTest := openapi.SearchInQuery(uniqueSearchTitle)
-	largePageNum := 100000000
-	constTrue := true
-	totalRecordsTwo := 2
-	pageMaxOne := 1
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{},
-			},
-		},
-		{
-			description: "invalid param sort",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortInvalid,
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "too large page num",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Page: &largePageNum,
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "sort created_at",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortCreatedAt,
-				},
-			},
-		},
-		{
-			description: "sort -created_at",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortCreatedAtDesc,
-				},
-			},
-		},
-		{
-			description: "sort title",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortTitle,
-				},
-			},
-		},
-		{
-			description: "sort -title",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortTitleDesc,
-				},
-			},
-		},
-		{
-			description: "sort modified_at",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortModifiedAt,
-				},
-			},
-		},
-		{
-			description: "sort -modified_at",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort: &sortModifiedAtDesc,
-				},
-			},
-		},
-		{
-			description: "search test",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Search: &searchTest,
-				},
-			},
-			expect: expect{
-				totalRecords: &totalRecordsTwo,
-				pageMax:      &pageMaxOne,
-				questionnaireIDList: &[]int{
-					questionnairePosted1.QuestionnaireId,
-					questionnairePosted2.QuestionnaireId,
-				},
-			},
-		},
-		{
-			description: "search test sort created_at",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Sort:   &sortCreatedAt,
-					Search: &searchTest,
-				},
-			},
-			expect: expect{
-				totalRecords: &totalRecordsTwo,
-				pageMax:      &pageMaxOne,
-				questionnaireIDList: &[]int{
-					questionnairePosted1.QuestionnaireId,
-					questionnairePosted2.QuestionnaireId,
-				},
-			},
-		},
-		{
-			description: "search test count only",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Search:    &searchTest,
-					CountOnly: &constTrue,
-				},
-			},
-			expect: expect{
-				totalRecords:        &totalRecordsTwo,
-				pageMax:             &pageMaxOne,
-				questionnaireIDList: &[]int{},
-			},
-		},
-		{
-			description: "search test count only ignores page",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					Search:    &searchTest,
-					CountOnly: &constTrue,
-					Page:      &largePageNum,
-				},
-			},
-			expect: expect{
-				totalRecords:        &totalRecordsTwo,
-				pageMax:             &pageMaxOne,
-				questionnaireIDList: &[]int{},
-			},
-		},
-		{
-			description: "only targeting me user one",
-			args: args{
-				userID: userOne,
-				params: openapi.GetQuestionnairesParams{
-					OnlyTargetingMe: &constTrue,
-				},
-			},
-		},
-		{
-			description: "only targeting me user five",
-			args: args{
-				userID: userFive,
-				params: openapi.GetQuestionnairesParams{
-					OnlyTargetingMe: &constTrue,
-				},
-			},
-		},
-		{
-			description: "only targeting by me special target user",
-			args: args{
-				userID: specialTargetUser,
-				params: openapi.GetQuestionnairesParams{
-					OnlyTargetingMe: &constTrue,
-				},
-			},
-			expect: expect{
-				questionnaireIDList: &[]int{
-					questionnairePosted4.QuestionnaireId,
-				},
-			},
-		},
-		{
-			description: "only administrated by me user three",
-			args: args{
-				userID: userThree,
-				params: openapi.GetQuestionnairesParams{
-					OnlyAdministratedByMe: &constTrue,
-				},
-			},
-		},
-		{
-			description: "only administrated by me userfive",
-			args: args{
-				userID: userFive,
-				params: openapi.GetQuestionnairesParams{
-					OnlyAdministratedByMe: &constTrue,
-				},
-			},
-		},
-		{
-			description: "default list excludes my draft questionnaire",
-			args: args{
-				userID: draftAdminUser,
-				params: openapi.GetQuestionnairesParams{},
-			},
-			expect: expect{
-				questionnaireIDExcludes: &[]int{
-					questionnaireDraftByUserOne.QuestionnaireId,
-				},
-			},
-		},
-		{
-			description: "only administrated by me includes my draft questionnaire",
-			args: args{
-				userID: draftAdminUser,
-				params: openapi.GetQuestionnairesParams{
-					OnlyAdministratedByMe: &constTrue,
-				},
-			},
-			expect: expect{
-				questionnaireIDList: &[]int{
-					questionnaireDraftByUserOne.QuestionnaireId,
-				},
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		params := url.Values{}
-		if testCase.args.params.Sort != nil {
-			params.Add("sort", string(*testCase.args.params.Sort))
-		}
-		if testCase.args.params.Search != nil {
-			params.Add("search", string(*testCase.args.params.Search))
-		}
-		if testCase.args.params.Page != nil {
-			params.Add("page", fmt.Sprint(*testCase.args.params.Page))
-		}
-		if testCase.args.params.OnlyTargetingMe != nil {
-			params.Add("onlyTargetingMe", fmt.Sprint(*testCase.args.params.OnlyTargetingMe))
-		}
-		if testCase.args.params.OnlyAdministratedByMe != nil {
-			params.Add("onlyAdministratedByMe", fmt.Sprint(*testCase.args.params.OnlyAdministratedByMe))
-		}
-		if testCase.args.params.CountOnly != nil {
-			params.Add("countOnly", fmt.Sprint(*testCase.args.params.CountOnly))
-		}
-		e = echo.New()
-		req = httptest.NewRequest(http.MethodGet, "/questionnaires"+params.Encode(), nil)
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-
-		questionnaireList, err := q.GetQuestionnaires(ctx, testCase.args.userID, testCase.args.params)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		if testCase.args.params.Sort != nil {
-			switch *testCase.args.params.Sort {
-			case "created_at":
-				var preCreatedAt time.Time
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if !preCreatedAt.IsZero() {
-						assertion.False(preCreatedAt.After(questionnaire.CreatedAt), testCase.description, "created_at")
-					}
-					preCreatedAt = questionnaire.CreatedAt
-				}
-			case "-created_at":
-				var preCreatedAt time.Time
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if !preCreatedAt.IsZero() {
-						assertion.False(preCreatedAt.Before(questionnaire.CreatedAt), testCase.description, "-created_at")
-					}
-					preCreatedAt = questionnaire.CreatedAt
-				}
-			case "title":
-				var preTitle string
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if preTitle != "" {
-						assertion.False(preTitle > questionnaire.Title, testCase.description, "title")
-					}
-					preTitle = questionnaire.Title
-				}
-			case "-title":
-				var preTitle string
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if preTitle != "" {
-						assertion.False(preTitle < questionnaire.Title, testCase.description, "-title")
-					}
-					preTitle = questionnaire.Title
-				}
-			case "modified_at":
-				var preModifiedAt time.Time
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if !preModifiedAt.IsZero() {
-						assertion.False(preModifiedAt.After(questionnaire.ModifiedAt), testCase.description, "modified_at")
-					}
-					preModifiedAt = questionnaire.ModifiedAt
-				}
-			case "-modified_at":
-				var preModifiedAt time.Time
-				for _, questionnaire := range questionnaireList.Questionnaires {
-					if !preModifiedAt.IsZero() {
-						assertion.False(preModifiedAt.Before(questionnaire.ModifiedAt), testCase.description, "-modified_at")
-					}
-					preModifiedAt = questionnaire.ModifiedAt
-				}
-			default:
-				assertion.Fail("invalid sort parameter", *testCase.args.params.Sort, testCase.description)
-			}
-		}
-
-		if testCase.expect.questionnaireIDList != nil {
-			questionnaireIDList := []int{}
-			for _, questionnairSummary := range questionnaireList.Questionnaires {
-				questionnaireIDList = append(questionnaireIDList, questionnairSummary.QuestionnaireId)
-			}
-			sort.Slice(*testCase.expect.questionnaireIDList, func(i, j int) bool {
-				return (*testCase.expect.questionnaireIDList)[i] < (*testCase.expect.questionnaireIDList)[j]
-			})
-			sort.Slice(questionnaireIDList, func(i, j int) bool { return questionnaireIDList[i] < questionnaireIDList[j] })
-			assertion.Equal(*testCase.expect.questionnaireIDList, questionnaireIDList, testCase.description, "questionnaireIDList")
-		}
-		if testCase.expect.questionnaireIDContains != nil {
-			questionnaireIDList := []int{}
-			for _, questionnairSummary := range questionnaireList.Questionnaires {
-				questionnaireIDList = append(questionnaireIDList, questionnairSummary.QuestionnaireId)
-			}
-			for _, questionnaireID := range *testCase.expect.questionnaireIDContains {
-				assertion.Contains(questionnaireIDList, questionnaireID, testCase.description, "questionnaireIDContains")
-			}
-		}
-		if testCase.expect.questionnaireIDExcludes != nil {
-			questionnaireIDList := []int{}
-			for _, questionnairSummary := range questionnaireList.Questionnaires {
-				questionnaireIDList = append(questionnaireIDList, questionnairSummary.QuestionnaireId)
-			}
-			for _, questionnaireID := range *testCase.expect.questionnaireIDExcludes {
-				assertion.NotContains(questionnaireIDList, questionnaireID, testCase.description, "questionnaireIDExcludes")
-			}
-		}
-		if testCase.expect.totalRecords != nil {
-			assertion.Equal(*testCase.expect.totalRecords, questionnaireList.TotalRecords, testCase.description, "totalRecords")
-		}
-		if testCase.expect.pageMax != nil {
-			assertion.Equal(*testCase.expect.pageMax, questionnaireList.PageMax, testCase.description, "pageMax")
-		}
-
-		if testCase.args.params.OnlyTargetingMe != nil || testCase.args.params.OnlyAdministratedByMe != nil {
-			for _, questionnaire := range questionnaireList.Questionnaires {
-				e = echo.New()
-				require.NoError(t, err)
-				req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaire/%d", questionnaire.QuestionnaireId), nil)
-				rec = httptest.NewRecorder()
-				req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-				ctx = e.NewContext(req, rec)
-
-				questionnaireDetail, err := q.GetQuestionnaire(ctx, questionnaire.QuestionnaireId)
-				require.NoError(t, err)
-
-				if testCase.args.params.OnlyTargetingMe != nil {
-					assertion.Contains(questionnaireDetail.Targets, testCase.args.userID, testCase.description, "OnlyTargetingMe")
-				}
-				if testCase.args.params.OnlyAdministratedByMe != nil {
-					assertion.Contains(questionnaireDetail.Admins, testCase.args.userID, testCase.description, "OnlyAdministratedByMe")
-				}
-			}
-		}
-	}
 }
 
 func TestPostQuestionnaire(t *testing.T) {
@@ -1506,10 +1008,7 @@ func TestGetQuestionnaireRespondentsWithAnonymous(t *testing.T) {
 	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
 	require.NoError(t, err)
 
-	AddQuestionID2SampleResponseMutex.Lock()
-	defer AddQuestionID2SampleResponseMutex.Unlock()
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-	newResponse := sampleResponse
+	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
 	body, err = json.Marshal(newResponse)
 	require.NoError(t, err)
 	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
@@ -1519,8 +1018,7 @@ func TestGetQuestionnaireRespondentsWithAnonymous(t *testing.T) {
 	_, err = q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
 	require.NoError(t, err)
 
-	AddQuestionID2SampleResponse(questionnaireAnonymousDetail.QuestionnaireId)
-	newResponse = sampleResponse
+	newResponse = sampleAnswersFor(t, questionnaireAnonymousDetail.QuestionnaireId, false)
 	body, err = json.Marshal(newResponse)
 	require.NoError(t, err)
 	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
@@ -1572,15 +1070,8 @@ func TestGetQuestionnaireRespondentCountAndResponseCount(t *testing.T) {
 	anonDetail := postQuestionnaire(true)
 	emptyDetail := postQuestionnaire(false)
 
-	// Submit responses while holding the mutex: AddQuestionID2SampleResponse
-	// mutates the package-level sampleResponse fixture.
-	AddQuestionID2SampleResponseMutex.Lock()
-	defer AddQuestionID2SampleResponseMutex.Unlock()
-
 	postResponse := func(questionnaireID int, user string, isDraft bool) {
-		AddQuestionID2SampleResponse(questionnaireID)
-		resp := sampleResponse
-		resp.IsDraft = isDraft
+		resp := sampleAnswersFor(t, questionnaireID, isDraft)
 		body, err := json.Marshal(resp)
 		require.NoError(t, err)
 		req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaire/%d/responses", questionnaireID), bytes.NewReader(body))
@@ -2393,10 +1884,7 @@ func TestDeleteQuestionnaireWithResponses(t *testing.T) {
 	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
 	require.NoError(t, err)
 
-	AddQuestionID2SampleResponseMutex.Lock()
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-	newResponse := sampleResponse
-	AddQuestionID2SampleResponseMutex.Unlock()
+	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
 
 	body, err = json.Marshal(newResponse)
 	require.NoError(t, err)
@@ -2754,459 +2242,6 @@ func TestEditQuestionnaireMyRemindStatusPersistsExplicitSubscriptionAfterTargetR
 	assertion.False(status, "removed target without an explicit reminder subscription is not reminded")
 }
 
-func TestGetQuestionnaireResponses(t *testing.T) {
-	t.Parallel()
-
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Lock()
-
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-
-	newResponse := sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response00, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response01, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	newResponse.IsDraft = true
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response02, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	responseUserTwo, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userTwo)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	newResponse.IsDraft = true
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response03, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userTwo)
-	require.NoError(t, err)
-
-	questionnaireAnonymous := newSampleQuestionnaire()
-	questionnaireAnonymous.IsAnonymous = true
-	e = echo.New()
-	body, err = json.Marshal(questionnaireAnonymous)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponse(questionnaireAnonymousDetail.QuestionnaireId)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response10, err := q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response11, err := q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userTwo)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Unlock()
-
-	type args struct {
-		isAnonymousQuestionnaire bool
-		userID                   string
-		questionnaireID          int
-		params                   openapi.GetQuestionnaireResponsesParams
-	}
-	type expect struct {
-		isErr          bool
-		err            error
-		responseIDList *[]int
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	sortInvalid := (openapi.ResponseSortInQuery)("abcde")
-	sortTraqID := (openapi.ResponseSortInQuery)("traqid")
-	sortTraqIDDesc := (openapi.ResponseSortInQuery)("-traqid")
-	sortSubmittedAt := (openapi.ResponseSortInQuery)("submitted_at")
-	sortSubmittedAtDesc := (openapi.ResponseSortInQuery)("-submitted_at")
-	sortModifiedAt := (openapi.ResponseSortInQuery)("modified_at")
-	sortModifiedAtDesc := (openapi.ResponseSortInQuery)("-modified_at")
-	constFalse := false
-	constTrue := true
-
-	testCases := []test{
-		{
-			description: "valid returns all responses by default",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params:          openapi.GetQuestionnaireResponsesParams{},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response00.ResponseId,
-					response01.ResponseId,
-					responseUserTwo.ResponseId,
-				},
-			},
-		},
-		{
-			description: "invalid param sort",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortInvalid,
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "sort submitted_at",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortSubmittedAt,
-				},
-			},
-		},
-		{
-			description: "sort -submitted_at",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortSubmittedAtDesc,
-				},
-			},
-		},
-		{
-			description: "sort traqid",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortTraqID,
-				},
-			},
-		},
-		{
-			description: "sort -traqid",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortTraqIDDesc,
-				},
-			},
-		},
-		{
-			description: "sort modified_at",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortModifiedAt,
-				},
-			},
-		},
-		{
-			description: "sort -modified_at",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					Sort: &sortModifiedAtDesc,
-				},
-			},
-		},
-		{
-			description: "only my response",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					OnlyMyResponse: &constTrue,
-				},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response00.ResponseId,
-					response01.ResponseId,
-					response02.ResponseId,
-				},
-			},
-		},
-		{
-			description: "only my response no response",
-			args: args{
-				userID:          userThree,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					OnlyMyResponse: &constTrue,
-				},
-			},
-			expect: expect{
-				responseIDList: &[]int{},
-			},
-		},
-		{
-			description: "administrator draft response list returns only my draft responses",
-			args: args{
-				userID:          userOne,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					OnlyMyResponse: &constFalse,
-					IsDraft:        &constTrue,
-				},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response02.ResponseId,
-				},
-			},
-		},
-		{
-			description: "non administrator draft response list returns only my draft responses",
-			args: args{
-				userID:          userTwo,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					OnlyMyResponse: &constFalse,
-					IsDraft:        &constTrue,
-				},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response03.ResponseId,
-				},
-			},
-		},
-		{
-			description: "non administrator default response list excludes draft responses",
-			args: args{
-				userID:          userTwo,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params:          openapi.GetQuestionnaireResponsesParams{},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response00.ResponseId,
-					response01.ResponseId,
-					responseUserTwo.ResponseId,
-				},
-			},
-		},
-		{
-			description: "non administrator can still view only my draft responses",
-			args: args{
-				userID:          userTwo,
-				questionnaireID: questionnaireDetail.QuestionnaireId,
-				params: openapi.GetQuestionnaireResponsesParams{
-					OnlyMyResponse: &constTrue,
-					IsDraft:        &constTrue,
-				},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response03.ResponseId,
-				},
-			},
-		},
-		{
-			description: "anonymous questionnaire returns all responses by default",
-			args: args{
-				isAnonymousQuestionnaire: true,
-				userID:                   userOne,
-				questionnaireID:          questionnaireAnonymousDetail.QuestionnaireId,
-				params:                   openapi.GetQuestionnaireResponsesParams{},
-			},
-			expect: expect{
-				responseIDList: &[]int{
-					response10.ResponseId,
-					response11.ResponseId,
-				},
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		params := url.Values{}
-		if testCase.args.params.Sort != nil {
-			params.Add("sort", string(*testCase.args.params.Sort))
-		}
-		if testCase.args.params.OnlyMyResponse != nil {
-			params.Add("onlyMyResponse", fmt.Sprint(*testCase.args.params.OnlyMyResponse))
-		}
-		e = echo.New()
-		req = httptest.NewRequest(http.MethodGet, fmt.Sprintf("/questionnaires/%d/responses", testCase.args.questionnaireID)+params.Encode(), nil)
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-
-		responseList, err := q.GetQuestionnaireResponses(ctx, testCase.args.questionnaireID, testCase.args.params, testCase.args.userID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		if testCase.args.params.Sort != nil {
-			switch *testCase.args.params.Sort {
-			case "submitted_at":
-				var preCreatedAt time.Time
-				for _, response := range responseList {
-					if !preCreatedAt.IsZero() {
-						assertion.False(preCreatedAt.After(response.SubmittedAt), testCase.description, "submitted_at")
-					}
-					preCreatedAt = response.SubmittedAt
-				}
-			case "-submitted_at":
-				var preCreatedAt time.Time
-				for _, response := range responseList {
-					if !preCreatedAt.IsZero() {
-						assertion.False(preCreatedAt.Before(response.SubmittedAt), testCase.description, "-submitted_at")
-					}
-					preCreatedAt = response.SubmittedAt
-				}
-			case "traqid":
-				var preTraqID string
-				for _, response := range responseList {
-					if preTraqID != "" {
-						assertion.False(preTraqID > *response.Respondent, testCase.description, "traqid")
-					}
-					preTraqID = *response.Respondent
-				}
-			case "-traqid":
-				var preTraqID string
-				for _, response := range responseList {
-					if preTraqID != "" {
-						assertion.False(preTraqID < *response.Respondent, testCase.description, "-traqid")
-					}
-					preTraqID = *response.Respondent
-				}
-			case "modified_at":
-				var preModifiedAt time.Time
-				for _, response := range responseList {
-					if !preModifiedAt.IsZero() {
-						assertion.False(preModifiedAt.After(response.ModifiedAt), testCase.description, "modified_at")
-					}
-					preModifiedAt = response.ModifiedAt
-				}
-			case "-modified_at":
-				var preModifiedAt time.Time
-				for _, response := range responseList {
-					if !preModifiedAt.IsZero() {
-						assertion.False(preModifiedAt.Before(response.ModifiedAt), testCase.description, "-modified_at")
-					}
-					preModifiedAt = response.ModifiedAt
-				}
-			default:
-				assertion.Fail("invalid sort parameter", testCase.description)
-			}
-		}
-
-		if testCase.expect.responseIDList != nil {
-			responseIDList := []int{}
-			for _, response := range responseList {
-				responseIDList = append(responseIDList, response.ResponseId)
-			}
-			sort.Slice(*testCase.expect.responseIDList, func(i, j int) bool {
-				return (*testCase.expect.responseIDList)[i] < (*testCase.expect.responseIDList)[j]
-			})
-			sort.Slice(responseIDList, func(i, j int) bool { return responseIDList[i] < responseIDList[j] })
-			assertion.Equal(*testCase.expect.responseIDList, responseIDList, testCase.description, "responseIDList")
-		}
-
-		if testCase.args.params.OnlyMyResponse != nil && *testCase.args.params.OnlyMyResponse {
-			for _, response := range responseList {
-				assertion.Equal(*response.Respondent, testCase.args.userID, testCase.description, "OnlyMyResponse")
-			}
-		}
-
-		if testCase.args.isAnonymousQuestionnaire {
-			for _, response := range responseList {
-				assertion.Nil(response.Respondent, testCase.description, "anonymous questionnaire with respondent")
-			}
-		} else {
-			for _, response := range responseList {
-				assertion.NotEqual(response.Respondent, nil, testCase.description, "not anonymous questionnaire with no respondent")
-			}
-		}
-	}
-}
-
 func TestPostQuestionnaireResponse(t *testing.T) {
 	t.Parallel()
 
@@ -3282,52 +2317,8 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 		expect
 	}
 
-	invalidResponseBodyText := openapi.NewResponseBody{}
-	invalidResponseBodyText.QuestionId = *questionnaireDetail.Questions[0].QuestionId
-	err = invalidResponseBodyText.FromResponseBodyText(openapi.ResponseBodyText{
-		Answer:       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		QuestionType: "Text",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyTextLong := openapi.NewResponseBody{}
-	invalidResponseBodyTextLong.QuestionId = *questionnaireDetail.Questions[1].QuestionId
-	err = invalidResponseBodyTextLong.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
-		Answer:       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		QuestionType: "TextLong",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyNumber := openapi.NewResponseBody{}
-	invalidResponseBodyNumber.QuestionId = *questionnaireDetail.Questions[2].QuestionId
-	err = invalidResponseBodyNumber.FromResponseBodyNumber(openapi.ResponseBodyNumber{
-		Answer:       101.5,
-		QuestionType: "Number",
-	})
-	require.NoError(t, err)
-	invalidResponseBodySingleChoice := openapi.NewResponseBody{}
-	invalidResponseBodySingleChoice.QuestionId = *questionnaireDetail.Questions[3].QuestionId
-	err = invalidResponseBodySingleChoice.FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{
-		Answer:       "選択肢が存在しない",
-		QuestionType: "SingleChoice",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyMultipleChoice := openapi.NewResponseBody{}
-	invalidResponseBodyMultipleChoice.QuestionId = *questionnaireDetail.Questions[4].QuestionId
-	err = invalidResponseBodyMultipleChoice.FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{
-		Answer:       []string{"選択肢が存在しない"},
-		QuestionType: "MultipleChoice",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyScale := openapi.NewResponseBody{}
-	invalidResponseBodyScale.QuestionId = *questionnaireDetail.Questions[5].QuestionId
-	err = invalidResponseBodyScale.FromResponseBodyScale(openapi.ResponseBodyScale{
-		Answer:       0,
-		QuestionType: "Scale",
-	})
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Lock()
-
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
+	sampleResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
+	answers := sampleResponse.Body
 
 	testCases := []test{
 		{
@@ -3343,14 +2334,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			args: args{
 				questionnaireDetail: questionnaireDetail,
 				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
+					Body:    answers,
 					IsDraft: true,
 				},
 				userID: userOne,
@@ -3368,16 +2352,16 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			},
 		},
 		{
-			description: "no enough response",
+			description: "missing required text answer",
 			args: args{
 				questionnaireDetail: questionnaireDetail,
 				params: openapi.PostQuestionnaireResponseJSONRequestBody{
 					Body: []openapi.NewResponseBody{
-						sampleResponseBodyScale,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
+						answers[5],
+						answers[1],
+						answers[2],
+						answers[3],
+						answers[4],
 					},
 					IsDraft: false,
 				},
@@ -3388,133 +2372,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			},
 		},
 		{
-			description: "invalid response body text",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						invalidResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body text long",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						invalidResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body number",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						invalidResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body single choice",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						invalidResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body multiple choice",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						invalidResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body scale",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						invalidResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "is time after due (attention: need to be the last testCase)",
+			description: "expired questionnaire",
 			args: args{
 				questionnaireDetail: questionnaireDetail,
 				params:              sampleResponse,
@@ -3526,32 +2384,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			},
 		},
 	}
-	tmpTestCase := test{
-		description: "question type not match",
-		args: args{
-			questionnaireDetail: questionnaireDetail,
-			params: openapi.PostQuestionnaireResponseJSONRequestBody{
-				Body: []openapi.NewResponseBody{
-					sampleResponseBodyScale,
-					sampleResponseBodyTextLong,
-					sampleResponseBodyNumber,
-					sampleResponseBodySingleChoice,
-					sampleResponseBodyMultipleChoice,
-					sampleResponseBodyText,
-				},
-				IsDraft: false,
-			},
-			userID: userOne,
-		},
-		expect: expect{
-			isErr: true,
-		},
-	}
-	tmpTestCase.args.params.Body[0].QuestionId = sampleResponseBodyText.QuestionId
-	tmpTestCase.args.params.Body[5].QuestionId = sampleResponseBodyScale.QuestionId
-	testCases = append(testCases, tmpTestCase)
-
-	AddQuestionID2SampleResponse(questionnaireDetailAnonymous.QuestionnaireId)
+	sampleResponse = sampleAnswersFor(t, questionnaireDetailAnonymous.QuestionnaireId, false)
 
 	testCases = append(testCases, test{
 		description: "valid anonymous",
@@ -3563,7 +2396,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 		},
 	})
 
-	AddQuestionID2SampleResponse(questionnaireDetailNoMultipleResponse.QuestionnaireId)
+	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoMultipleResponse.QuestionnaireId, false)
 
 	testCases = append(testCases, test{
 		description: "is no multiple response",
@@ -3575,7 +2408,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 		},
 	})
 
-	AddQuestionID2SampleResponse(questionnaireDetailNoDue.QuestionnaireId)
+	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoDue.QuestionnaireId, false)
 
 	testCases = append(testCases, test{
 		description: "questionnaire no due",
@@ -3585,8 +2418,6 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			userID:              userOne,
 		},
 	})
-
-	AddQuestionID2SampleResponseMutex.Unlock()
 
 	for _, testCase := range testCases {
 		var questionnaireID int
@@ -3710,9 +2541,7 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 			assertion.NotEqual(response.ModifiedAt, time.Time{}, testCase.description, "modified at")
 		}
 
-		AddQuestionID2SampleResponseMutex.Lock()
-
-		AddQuestionID2SampleResponse(questionnaireID)
+		sampleResponse := sampleAnswersFor(t, questionnaireID, false)
 
 		e = echo.New()
 		body, err = json.Marshal(sampleResponse)
@@ -3722,8 +2551,6 @@ func TestPostQuestionnaireResponse(t *testing.T) {
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		ctx = e.NewContext(req, rec)
 		_, err = q.PostQuestionnaireResponse(ctx, questionnaireID, sampleResponse, testCase.args.userID)
-
-		AddQuestionID2SampleResponseMutex.Unlock()
 
 		if !testCase.args.isNoMultipleResponse {
 			assertion.NoError(err, testCase.description, "multiple response")

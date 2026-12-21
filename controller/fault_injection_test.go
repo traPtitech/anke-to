@@ -629,24 +629,3 @@ func createQuestionnaireFor(t *testing.T, admin, target string, published bool) 
 	t.Cleanup(func() { _ = q.DeleteQuestionnaire(newTestEchoContext(), detail.QuestionnaireId) })
 	return detail
 }
-
-// sampleAnswersFor answers every question of the sample questionnaire. It
-// builds fresh values instead of touching the shared sampleResponse* fixtures,
-// which other tests mutate under AddQuestionID2SampleResponseMutex.
-func sampleAnswersFor(t *testing.T, questionnaireID int, isDraft bool) openapi.NewResponse {
-	t.Helper()
-	questions, err := IQuestion.GetQuestions(context.Background(), questionnaireID)
-	require.NoError(t, err)
-	require.Len(t, questions, 6)
-	bodies := make([]openapi.NewResponseBody, 6)
-	require.NoError(t, bodies[0].FromResponseBodyText(openapi.ResponseBodyText{Answer: "テキスト", QuestionType: "Text"}))
-	require.NoError(t, bodies[1].FromResponseBodyTextLong(openapi.ResponseBodyTextLong{Answer: "ロングテキスト", QuestionType: "TextLong"}))
-	require.NoError(t, bodies[2].FromResponseBodyNumber(openapi.ResponseBodyNumber{Answer: 1.5, QuestionType: "Number"}))
-	require.NoError(t, bodies[3].FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{Answer: "選択肢B", QuestionType: "SingleChoice"}))
-	require.NoError(t, bodies[4].FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{Answer: []string{"選択肢B", "選択肢C"}, QuestionType: "MultipleChoice"}))
-	require.NoError(t, bodies[5].FromResponseBodyScale(openapi.ResponseBodyScale{Answer: 1, QuestionType: "Scale"}))
-	for i := range bodies {
-		bodies[i].QuestionId = questions[i].ID
-	}
-	return openapi.NewResponse{Body: bodies, IsDraft: isDraft}
-}

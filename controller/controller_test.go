@@ -149,7 +149,6 @@ func TestMain(m *testing.M) {
 	}
 
 	setupSampleQuestionnaire()
-	setupSampleResponse()
 
 	code := m.Run()
 	os.Exit(code)

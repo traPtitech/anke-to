@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"sort"
+	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -22,402 +22,81 @@ import (
 	"gopkg.in/guregu/null.v4"
 )
 
-var (
-	sampleResponseBodyText            = openapi.NewResponseBody{}
-	sampleResponseBodyTextLong        = openapi.NewResponseBody{}
-	sampleResponseBodyNumber          = openapi.NewResponseBody{}
-	sampleResponseBodySingleChoice    = openapi.NewResponseBody{}
-	sampleResponseBodyMultipleChoice  = openapi.NewResponseBody{}
-	sampleResponseBodyScale           = openapi.NewResponseBody{}
-	sampleResponse                    = openapi.NewResponse{}
-	AddQuestionID2SampleResponseMutex sync.Mutex
-)
-
-func setupSampleResponse() {
-	if len(sampleResponse.Body) > 0 {
-		return
-	}
-	err := sampleResponseBodyText.FromResponseBodyText(openapi.ResponseBodyText{
-		Answer:       "テキスト",
-		QuestionType: "Text",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodyText: %v", err))
-	}
-	err = sampleResponseBodyTextLong.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
-		Answer:       "ロングテキスト",
-		QuestionType: "TextLong",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodyTextLong: %v", err))
-	}
-	err = sampleResponseBodyNumber.FromResponseBodyNumber(openapi.ResponseBodyNumber{
-		Answer:       1.5,
-		QuestionType: "Number",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodyNumber: %v", err))
-	}
-	err = sampleResponseBodySingleChoice.FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{
-		Answer:       "選択肢B",
-		QuestionType: "SingleChoice",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodySingleChoice: %v", err))
-	}
-	err = sampleResponseBodyMultipleChoice.FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{
-		Answer:       []string{"選択肢B", "選択肢C"},
-		QuestionType: "MultipleChoice",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodyMultipleChoice: %v", err))
-	}
-	err = sampleResponseBodyScale.FromResponseBodyScale(openapi.ResponseBodyScale{
-		Answer:       1,
-		QuestionType: "Scale",
-	})
-	if err != nil {
-		panic(fmt.Sprintf("failed to set sampleResponseBodyScale: %v", err))
-	}
-	sampleResponse = openapi.NewResponse{
-		Body: []openapi.NewResponseBody{
-			sampleResponseBodyText,
-			sampleResponseBodyTextLong,
-			sampleResponseBodyNumber,
-			sampleResponseBodySingleChoice,
-			sampleResponseBodyMultipleChoice,
-			sampleResponseBodyScale,
-		},
-		IsDraft: false,
-	}
-}
-
-// sampleResponseのResponseBodyでquestionnaireIDに基づいてquestionIDを設定する
-func AddQuestionID2SampleResponse(questionnaireID int) {
+func sampleAnswersFor(t *testing.T, questionnaireID int, isDraft bool) openapi.NewResponse {
+	t.Helper()
 	questions, err := IQuestion.GetQuestions(context.Background(), questionnaireID)
-	if err != nil {
-		panic(fmt.Sprintf("failed to get questions: %v", err))
+	require.NoError(t, err)
+	require.Len(t, questions, 6)
+	bodies := make([]openapi.NewResponseBody, 6)
+	require.NoError(t, bodies[0].FromResponseBodyText(openapi.ResponseBodyText{Answer: "テキスト", QuestionType: "Text"}))
+	require.NoError(t, bodies[1].FromResponseBodyTextLong(openapi.ResponseBodyTextLong{Answer: "ロングテキスト", QuestionType: "TextLong"}))
+	require.NoError(t, bodies[2].FromResponseBodyNumber(openapi.ResponseBodyNumber{Answer: 1.5, QuestionType: "Number"}))
+	require.NoError(t, bodies[3].FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{Answer: "選択肢B", QuestionType: "SingleChoice"}))
+	require.NoError(t, bodies[4].FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{Answer: []string{"選択肢B", "選択肢C"}, QuestionType: "MultipleChoice"}))
+	require.NoError(t, bodies[5].FromResponseBodyScale(openapi.ResponseBodyScale{Answer: 1, QuestionType: "Scale"}))
+	for i := range bodies {
+		bodies[i].QuestionId = questions[i].ID
 	}
-	sampleResponseBodyText.QuestionId = questions[0].ID
-	sampleResponseBodyTextLong.QuestionId = questions[1].ID
-	sampleResponseBodyNumber.QuestionId = questions[2].ID
-	sampleResponseBodySingleChoice.QuestionId = questions[3].ID
-	sampleResponseBodyMultipleChoice.QuestionId = questions[4].ID
-	sampleResponseBodyScale.QuestionId = questions[5].ID
-	sampleResponse = openapi.NewResponse{
-		Body: []openapi.NewResponseBody{
-			sampleResponseBodyText,
-			sampleResponseBodyTextLong,
-			sampleResponseBodyNumber,
-			sampleResponseBodySingleChoice,
-			sampleResponseBodyMultipleChoice,
-			sampleResponseBodyScale,
-		},
-		IsDraft: false,
-	}
-	for i := range sampleResponse.Body {
-		sampleResponse.Body[i].QuestionId = questions[i].ID
-	}
+	return openapi.NewResponse{Body: bodies, IsDraft: isDraft}
 }
 
 func TestGetMyResponses(t *testing.T) {
 	t.Parallel()
+	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	body := newSampleQuestionnaire()
+	body.IsAnonymous = true
+	anon := postListQuestionnaire(t, body)
+	ids := []int{id, anon}
+	first := postSampleResponse(t, id, userOne, false)
+	second := postSampleResponse(t, id, userOne, false)
+	draft := postSampleResponse(t, id, userOne, true)
+	postSampleResponse(t, id, userTwo, false)
+	special := postSampleResponse(t, id, userFive, false)
+	anonymous := postSampleResponse(t, anon, userOne, false)
+	all := []int{first, second, draft, anonymous}
 
-	assertion := assert.New(t)
-
-	questionnaire := newSampleQuestionnaire()
-	e := echo.New()
-	body, err := json.Marshal(questionnaire)
-	require.NoError(t, err)
-	req := httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec := httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx := e.NewContext(req, rec)
-	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Lock()
-
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-
-	newResponse := sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response0, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response1, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	newResponse.IsDraft = true
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	responseDraft, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	_, err = q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, userTwo)
-	require.NoError(t, err)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	response4, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, "myResponsesSpecialUser")
-	require.NoError(t, err)
-
-	questionnaireAnonymous := newSampleQuestionnaire()
-	questionnaireAnonymous.IsAnonymous = true
-	e = echo.New()
-	body, err = json.Marshal(questionnaireAnonymous)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, "/questionnaires", bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponse(questionnaireAnonymousDetail.QuestionnaireId)
-
-	newResponse = sampleResponse
-	e = echo.New()
-	body, err = json.Marshal(newResponse)
-	require.NoError(t, err)
-	req = httptest.NewRequest(http.MethodPost, fmt.Sprintf("/questionnaires/%d/responses", questionnaireAnonymousDetail.QuestionnaireId), bytes.NewReader(body))
-	rec = httptest.NewRecorder()
-	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-	ctx = e.NewContext(req, rec)
-	responseAnonymous, err := q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userOne)
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Unlock()
-
-	type args struct {
-		userID string
-		params openapi.GetMyResponsesParams
-	}
-	type expect struct {
-		isErr                   bool
-		err                     error
-		pageMax                 *int
-		responseIDList          *[]int
-		nilRespondentResponseID *[]int
-	}
-	type test struct {
-		description string
-		args
-		expect
-	}
-
-	pageZero := 0
-	largePageNum := 100000000
-	pageOne := 1
-	constTrue := true
-	constFalse := false
-	questionnaireIDs := []int{questionnaireDetail.QuestionnaireId, questionnaireAnonymousDetail.QuestionnaireId}
-
-	testCases := []test{
-		{
-			description: "valid",
-			args: args{
-				userID: userOne,
-				params: openapi.GetMyResponsesParams{
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax:                 &pageOne,
-				nilRespondentResponseID: &[]int{responseAnonymous.ResponseId},
-			},
-		},
-		{
-			description: "page less than one treated as first page",
-			args: args{
-				userID: userOne,
-				params: openapi.GetMyResponsesParams{
-					Page:             &pageZero,
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax: &pageOne,
-			},
-		},
-		{
-			description: "too large page num",
-			args: args{
-				userID: userOne,
-				params: openapi.GetMyResponsesParams{
-					Page:             &largePageNum,
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "draft only",
-			args: args{
-				userID: userOne,
-				params: openapi.GetMyResponsesParams{
-					IsDraft:          &constTrue,
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax:                 &pageOne,
-				responseIDList:          &[]int{responseDraft.ResponseId},
-				nilRespondentResponseID: &[]int{},
-			},
-		},
-		{
-			description: "non draft only",
-			args: args{
-				userID: userOne,
-				params: openapi.GetMyResponsesParams{
-					IsDraft:          &constFalse,
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax:                 &pageOne,
-				responseIDList:          &[]int{response0.ResponseId, response1.ResponseId, responseAnonymous.ResponseId},
-				nilRespondentResponseID: &[]int{responseAnonymous.ResponseId},
-			},
-		},
-		{
-			description: "special user",
-			args: args{
-				userID: "myResponsesSpecialUser",
-				params: openapi.GetMyResponsesParams{
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax:                 &pageOne,
-				responseIDList:          &[]int{response4.ResponseId},
-				nilRespondentResponseID: &[]int{},
-			},
-		},
-		{
-			description: "user with no record",
-			args: args{
-				userID: "myResponsesNoRecord",
-				params: openapi.GetMyResponsesParams{
-					QuestionnaireIDs: &questionnaireIDs,
-				},
-			},
-			expect: expect{
-				pageMax:                 &pageZero,
-				responseIDList:          &[]int{},
-				nilRespondentResponseID: &[]int{},
-			},
-		},
-	}
-
-	for _, testCase := range testCases {
-		params := url.Values{}
-		if testCase.args.params.Page != nil {
-			params.Add("page", fmt.Sprint(*testCase.args.params.Page))
-		}
-		if testCase.args.params.IsDraft != nil {
-			params.Add("isDraft", fmt.Sprint(*testCase.args.params.IsDraft))
-		}
-		e = echo.New()
-		req = httptest.NewRequest(http.MethodGet, "/responses/myResponses"+params.Encode(), nil)
-		rec = httptest.NewRecorder()
-		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		ctx = e.NewContext(req, rec)
-
-		responseLists, err := r.GetMyResponses(ctx, testCase.args.params, testCase.args.userID)
-
-		if !testCase.expect.isErr {
-			assertion.NoError(err, testCase.description, "no error")
-		} else if testCase.expect.err != nil {
-			assertion.Equal(true, errors.Is(err, testCase.expect.err), testCase.description, "errorIs")
-		} else {
-			assertion.Error(err, testCase.description, "any error")
-		}
-		if err != nil {
-			continue
-		}
-
-		if testCase.expect.pageMax != nil {
-			assertion.Equal(*testCase.expect.pageMax, responseLists.PageMax, testCase.description, "pageMax")
-		}
-
-		if testCase.expect.responseIDList != nil {
-			responseIDList := []int{}
-			for _, responseList := range responseLists.ResponseGroups {
-				for _, response := range responseList.Responses {
-					responseIDList = append(responseIDList, response.ResponseId)
-				}
+	type params = openapi.GetMyResponsesParams
+	for _, tc := range []struct {
+		name, user string
+		query      params
+		want       []int
+	}{
+		{"all", userOne, params{}, all},
+		{"page zero", userOne, params{Page: new(0)}, all},
+		{"drafts", userOne, params{IsDraft: new(true)}, []int{draft}},
+		{"submitted", userOne, params{IsDraft: new(false)}, []int{first, second, anonymous}},
+		{"other user", userFive, params{}, []int{special}},
+		{"no responses", userThree, params{}, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.query.QuestionnaireIDs = &ids
+			list, err := r.GetMyResponses(newTestEchoContext(), tc.query, tc.user)
+			require.NoError(t, err)
+			if len(tc.want) == 0 {
+				assert.Zero(t, list.PageMax)
+			} else {
+				assert.Equal(t, 1, list.PageMax)
 			}
-			sort.Slice(*testCase.expect.responseIDList, func(i, j int) bool {
-				return (*testCase.expect.responseIDList)[i] < (*testCase.expect.responseIDList)[j]
-			})
-			sort.Slice(responseIDList, func(i, j int) bool { return responseIDList[i] < responseIDList[j] })
-			assertion.Equal(*testCase.expect.responseIDList, responseIDList, testCase.description, "responseIDList")
-		}
-
-		if testCase.expect.nilRespondentResponseID != nil {
-			nilRespondentResponseID := []int{}
-			for _, responseList := range responseLists.ResponseGroups {
-				for _, response := range responseList.Responses {
-					if response.Respondent == nil {
-						nilRespondentResponseID = append(nilRespondentResponseID, response.ResponseId)
+			var got []int
+			for _, group := range list.ResponseGroups {
+				for _, response := range group.Responses {
+					got = append(got, response.ResponseId)
+					if response.ResponseId == anonymous {
+						assert.True(t, response.IsAnonymous)
+						assert.Nil(t, response.Respondent)
+					} else {
+						require.NotNil(t, response.Respondent)
+						assert.Equal(t, tc.user, *response.Respondent)
 					}
 				}
 			}
-			sort.Slice(*testCase.expect.nilRespondentResponseID, func(i, j int) bool {
-				return (*testCase.expect.nilRespondentResponseID)[i] < (*testCase.expect.nilRespondentResponseID)[j]
-			})
-			sort.Slice(nilRespondentResponseID, func(i, j int) bool { return nilRespondentResponseID[i] < nilRespondentResponseID[j] })
-			assertion.Equal(*testCase.expect.nilRespondentResponseID, nilRespondentResponseID, testCase.description, "nilRespondentResponseID")
-		}
-
-		for _, responseList := range responseLists.ResponseGroups {
-			for _, response := range responseList.Responses {
-				if response.Respondent == nil {
-					assertion.True(response.IsAnonymous, testCase.description, "response with nil respondent should be anonymous")
-					continue
-				}
-				assertion.Equal(testCase.args.userID, *response.Respondent, testCase.description, "response respondent should match userID")
-			}
-		}
+			assert.ElementsMatch(t, tc.want, got)
+		})
 	}
+	t.Run("page out of range", func(t *testing.T) {
+		_, err := r.GetMyResponses(newTestEchoContext(), params{QuestionnaireIDs: &ids, Page: new(2)}, userOne)
+		requireHTTPStatus(t, err, http.StatusBadRequest)
+	})
 }
 
 func TestGetResponse(t *testing.T) {
@@ -436,11 +115,7 @@ func TestGetResponse(t *testing.T) {
 	questionnaireDetail, err := q.PostQuestionnaire(ctx, questionnaire)
 	require.NoError(t, err)
 
-	AddQuestionID2SampleResponseMutex.Lock()
-
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-
-	newResponse := sampleResponse
+	newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
 	e = echo.New()
 	body, err = json.Marshal(newResponse)
 	require.NoError(t, err)
@@ -463,9 +138,7 @@ func TestGetResponse(t *testing.T) {
 	questionnaireAnonymousDetail, err := q.PostQuestionnaire(ctx, questionnaireAnonymous)
 	require.NoError(t, err)
 
-	AddQuestionID2SampleResponse(questionnaireAnonymousDetail.QuestionnaireId)
-
-	newResponse = sampleResponse
+	newResponse = sampleAnswersFor(t, questionnaireAnonymousDetail.QuestionnaireId, false)
 	e = echo.New()
 	body, err = json.Marshal(newResponse)
 	require.NoError(t, err)
@@ -475,8 +148,6 @@ func TestGetResponse(t *testing.T) {
 	ctx = e.NewContext(req, rec)
 	response1, err := q.PostQuestionnaireResponse(ctx, questionnaireAnonymousDetail.QuestionnaireId, newResponse, userOne)
 	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Unlock()
 
 	type args struct {
 		isAnonymousQuestionnaire bool
@@ -639,10 +310,8 @@ func TestDeleteResponse(t *testing.T) {
 		require.NoError(t, err)
 		var responseID int
 		if !testCase.args.invalidResponseID {
-			AddQuestionID2SampleResponseMutex.Lock()
 
-			AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
-			newResponse := sampleResponse
+			newResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
 			e := echo.New()
 			body, err := json.Marshal(questionnaire)
 			require.NoError(t, err)
@@ -652,8 +321,6 @@ func TestDeleteResponse(t *testing.T) {
 			ctx := e.NewContext(req, rec)
 			response, err := q.PostQuestionnaireResponse(ctx, questionnaireDetail.QuestionnaireId, newResponse, "userOne")
 			require.NoError(t, err)
-
-			AddQuestionID2SampleResponseMutex.Unlock()
 
 			responseID = response.ResponseId
 		} else {
@@ -759,52 +426,8 @@ func TestEditResponse(t *testing.T) {
 		expect
 	}
 
-	invalidResponseBodyText := openapi.NewResponseBody{}
-	invalidResponseBodyText.QuestionId = *questionnaireDetail.Questions[0].QuestionId
-	err = invalidResponseBodyText.FromResponseBodyText(openapi.ResponseBodyText{
-		Answer:       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		QuestionType: "Text",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyTextLong := openapi.NewResponseBody{}
-	invalidResponseBodyTextLong.QuestionId = *questionnaireDetail.Questions[1].QuestionId
-	err = invalidResponseBodyTextLong.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{
-		Answer:       "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		QuestionType: "TextLong",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyNumber := openapi.NewResponseBody{}
-	invalidResponseBodyNumber.QuestionId = *questionnaireDetail.Questions[2].QuestionId
-	err = invalidResponseBodyNumber.FromResponseBodyNumber(openapi.ResponseBodyNumber{
-		Answer:       101.5,
-		QuestionType: "Number",
-	})
-	require.NoError(t, err)
-	invalidResponseBodySingleChoice := openapi.NewResponseBody{}
-	invalidResponseBodySingleChoice.QuestionId = *questionnaireDetail.Questions[3].QuestionId
-	err = invalidResponseBodySingleChoice.FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{
-		Answer:       "選択肢が存在しない",
-		QuestionType: "SingleChoice",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyMultipleChoice := openapi.NewResponseBody{}
-	invalidResponseBodyMultipleChoice.QuestionId = *questionnaireDetail.Questions[4].QuestionId
-	err = invalidResponseBodyMultipleChoice.FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{
-		Answer:       []string{"選択肢が存在しない"},
-		QuestionType: "MultipleChoice",
-	})
-	require.NoError(t, err)
-	invalidResponseBodyScale := openapi.NewResponseBody{}
-	invalidResponseBodyScale.QuestionId = *questionnaireDetail.Questions[5].QuestionId
-	err = invalidResponseBodyScale.FromResponseBodyScale(openapi.ResponseBodyScale{
-		Answer:       0,
-		QuestionType: "Scale",
-	})
-	require.NoError(t, err)
-
-	AddQuestionID2SampleResponseMutex.Lock()
-
-	AddQuestionID2SampleResponse(questionnaireDetail.QuestionnaireId)
+	sampleResponse := sampleAnswersFor(t, questionnaireDetail.QuestionnaireId, false)
+	answers := sampleResponse.Body
 	testCases := []test{
 		{
 			description: "valid",
@@ -819,14 +442,7 @@ func TestEditResponse(t *testing.T) {
 			args: args{
 				questionnaireDetail: questionnaireDetail,
 				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
+					Body:    answers,
 					IsDraft: true,
 				},
 				userID: userOne,
@@ -847,159 +463,8 @@ func TestEditResponse(t *testing.T) {
 				isErr: true,
 			},
 		},
-		{
-			description: "invalid response body text",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						invalidResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body text long",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						invalidResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body number",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						invalidResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body single choice",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						invalidResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body multiple choice",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						invalidResponseBodyMultipleChoice,
-						sampleResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
-		{
-			description: "invalid response body scale",
-			args: args{
-				questionnaireDetail: questionnaireDetail,
-				params: openapi.PostQuestionnaireResponseJSONRequestBody{
-					Body: []openapi.NewResponseBody{
-						sampleResponseBodyText,
-						sampleResponseBodyTextLong,
-						sampleResponseBodyNumber,
-						sampleResponseBodySingleChoice,
-						sampleResponseBodyMultipleChoice,
-						invalidResponseBodyScale,
-					},
-					IsDraft: false,
-				},
-				userID: userOne,
-			},
-			expect: expect{
-				isErr: true,
-			},
-		},
 	}
-	tmpTestCase := test{
-		description: "question type not match",
-		args: args{
-			questionnaireDetail: questionnaireDetail,
-			params: openapi.PostQuestionnaireResponseJSONRequestBody{
-				Body: []openapi.NewResponseBody{
-					sampleResponseBodyText,
-					sampleResponseBodyScale,
-					sampleResponseBodyNumber,
-					sampleResponseBodySingleChoice,
-					sampleResponseBodyMultipleChoice,
-					sampleResponseBodyTextLong,
-				},
-				IsDraft: false,
-			},
-			userID: userOne,
-		},
-		expect: expect{
-			isErr: true,
-		},
-	}
-	tmpTestCase.args.params.Body[1].QuestionId = sampleResponseBodyTextLong.QuestionId
-	tmpTestCase.args.params.Body[5].QuestionId = sampleResponseBodyScale.QuestionId
-	testCases = append(testCases, tmpTestCase)
-
-	AddQuestionID2SampleResponse(questionnaireDetailAnonymous.QuestionnaireId)
+	sampleResponse = sampleAnswersFor(t, questionnaireDetailAnonymous.QuestionnaireId, false)
 	testCases = append(testCases, test{
 		description: "valid anonymous",
 		args: args{
@@ -1010,7 +475,7 @@ func TestEditResponse(t *testing.T) {
 		},
 	})
 
-	AddQuestionID2SampleResponse(questionnaireDetailNoDue.QuestionnaireId)
+	sampleResponse = sampleAnswersFor(t, questionnaireDetailNoDue.QuestionnaireId, false)
 	testCases = append(testCases, test{
 		description: "questionnaire no due",
 		args: args{
@@ -1021,7 +486,7 @@ func TestEditResponse(t *testing.T) {
 	})
 
 	testCases = append(testCases, test{
-		description: "is time after due (attention: need to be the last testCase)",
+		description: "expired questionnaire",
 		args: args{
 			questionnaireDetail: questionnaireDetail,
 			params:              sampleResponse,
@@ -1033,12 +498,9 @@ func TestEditResponse(t *testing.T) {
 		},
 	})
 
-	AddQuestionID2SampleResponseMutex.Unlock()
-
 	for _, testCase := range testCases {
-		AddQuestionID2SampleResponseMutex.Lock()
 
-		AddQuestionID2SampleResponse(testCase.args.questionnaireDetail.QuestionnaireId)
+		sampleResponse := sampleAnswersFor(t, testCase.args.questionnaireDetail.QuestionnaireId, false)
 		e = echo.New()
 		body, err = json.Marshal(sampleResponse)
 		require.NoError(t, err)
@@ -1048,8 +510,6 @@ func TestEditResponse(t *testing.T) {
 		ctx = e.NewContext(req, rec)
 		response, err := q.PostQuestionnaireResponse(ctx, testCase.args.questionnaireDetail.QuestionnaireId, sampleResponse, testCase.args.userID)
 		require.NoError(t, err)
-
-		AddQuestionID2SampleResponseMutex.Unlock()
 
 		var responseID int
 		if !testCase.args.invalidResponseID {
@@ -1418,4 +878,84 @@ func TestEditResponseConcurrentRevision(t *testing.T) {
 	require.Equal(t, *initial.Revision+1, *current.Revision)
 	edit.Revision = current.Revision
 	require.NoError(t, r.EditResponse(newTestEchoContext(), initial.ResponseId, edit))
+}
+
+func TestInvalidAnswers(t *testing.T) {
+	t.Parallel()
+	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	responseID := postSampleResponse(t, id, userOne, false)
+	valid := sampleAnswersFor(t, id, false)
+	for _, tc := range []struct {
+		name   string
+		index  int
+		change func(*openapi.NewResponseBody) error
+	}{
+		{"text too long", 0, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyText(openapi.ResponseBodyText{Answer: strings.Repeat("a", 101), QuestionType: "Text"})
+		}},
+		{"long text too long", 1, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyTextLong(openapi.ResponseBodyTextLong{Answer: strings.Repeat("a", 501), QuestionType: "TextLong"})
+		}},
+		{"number above maximum", 2, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyNumber(openapi.ResponseBodyNumber{Answer: 101.5, QuestionType: "Number"})
+		}},
+		{"unknown single choice", 3, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodySingleChoice(openapi.ResponseBodySingleChoice{Answer: "選択肢が存在しない", QuestionType: "SingleChoice"})
+		}},
+		{"unknown multiple choice", 4, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyMultipleChoice(openapi.ResponseBodyMultipleChoice{Answer: []string{"選択肢が存在しない"}, QuestionType: "MultipleChoice"})
+		}},
+		{"scale below minimum", 5, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyScale(openapi.ResponseBodyScale{Answer: 0, QuestionType: "Scale"})
+		}},
+		{"scale for text question", 0, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyScale(openapi.ResponseBodyScale{Answer: 1, QuestionType: "Scale"})
+		}},
+		{"scale for long text question", 1, func(b *openapi.NewResponseBody) error {
+			return b.FromResponseBodyScale(openapi.ResponseBodyScale{Answer: 1, QuestionType: "Scale"})
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			invalid := valid
+			invalid.Body = slices.Clone(valid.Body)
+			require.NoError(t, tc.change(&invalid.Body[tc.index]))
+			t.Run("post", func(t *testing.T) {
+				_, err := q.PostQuestionnaireResponse(newTestEchoContext(), id, invalid, userOne)
+				requireHTTPStatus(t, err, http.StatusBadRequest)
+			})
+			t.Run("edit", func(t *testing.T) {
+				err := r.EditResponse(newTestEchoContext(), responseID, openapi.EditResponse{ResponseId: &responseID, Body: invalid.Body})
+				requireHTTPStatus(t, err, http.StatusBadRequest)
+			})
+		})
+	}
+}
+
+// staleDraftReader simulates a submission between the initial read and the
+// transaction. LockRespondentForUpdate still reads the submitted row.
+type staleDraftReader struct{ model.IRespondent }
+
+func (s staleDraftReader) GetRespondentDetail(ctx context.Context, id int) (model.RespondentDetail, error) {
+	detail, err := s.IRespondent.GetRespondentDetail(ctx, id)
+	detail.SubmittedAt = null.Time{}
+	return detail, err
+}
+
+func TestEditResponseRechecksDraftStatusUnderLock(t *testing.T) {
+	t.Parallel()
+	id := postListQuestionnaire(t, newSampleQuestionnaire())
+	responseID := postSampleResponse(t, id, userOne, false)
+	before, err := r.GetResponse(newTestEchoContext(), responseID)
+	require.NoError(t, err)
+	require.False(t, before.IsDraft)
+
+	repos := dbRepos()
+	repos.respondent = staleDraftReader{repos.respondent}
+	editor := newQuestionnaireAPI(repos)
+	err = editor.EditResponse(newTestEchoContext(), responseID, openapi.EditResponse{IsDraft: true, Body: []openapi.NewResponseBody{}})
+	requireHTTPStatus(t, err, http.StatusBadRequest)
+
+	after, err := r.GetResponse(newTestEchoContext(), responseID)
+	require.NoError(t, err)
+	assert.Equal(t, before, after)
 }
