@@ -40,7 +40,7 @@ Dependabot の PR は CI と E2E がすべて通り、更新がすべて minor �
 
 ## デプロイ
 
-`v*.*.*` タグを直接 push した場合も、サーバー (`ghcr.io/traptitech/anke-to`) とクライアント (`ghcr.io/traptitech/anke-to-ui`) の両方のイメージを公開します。`main` の更新時は変更のあった側の `main` と `latest` を更新します。
+手動リリースでも `v*.*.*` タグの直接 push でも、両方のイメージを公開します。たとえば `v3.6.2` の場合、manifest に合わせてサーバーは `ghcr.io/traptitech/anke-to:3.6.2`、クライアントは `ghcr.io/traptitech/anke-to-ui:v3.6.2` とします。`main` の更新時は変更のあった側の `main` と `latest` を更新します。
 
 認証はリバースプロキシ側で行い、認証済みのユーザーIDで `X-Forwarded-User` を上書きしてから転送してください。ヘッダーが未指定、空、空白のみ、または `-` の場合、APIは401を返します。
 
