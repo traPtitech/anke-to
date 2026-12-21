@@ -216,9 +216,12 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], {
       origin: new URL(getBaseUrl()).origin,
     });
+    await page.clock.install();
 
     const settleAnimations = async (toast: Locator) => {
       await expect(toast).toBeVisible();
+      // Vue のトランジションに必要なフレームだけ進める。
+      await page.clock.runFor(100);
       await expect
         .poll(() =>
           toast.evaluate((element) => {
@@ -234,6 +237,12 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
         .toBe(true);
     };
 
+    const closeToast = async (toast: Locator) => {
+      await toast.getByRole('button', { name: '閉じる' }).click();
+      await page.clock.runFor(500);
+      await expect(toast).toHaveCount(0);
+    };
+
     for (const viewport of [
       { width: 800, height: 720 },
       { width: 1024, height: 768 },
@@ -245,6 +254,8 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
       await page.getByRole('button', { name: '出力', exact: true }).click();
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toBeVisible();
+      // ダウンロード中に通知が自動で消えると、閉じるボタンを検証できない。
+      await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
       const header = dialog.locator('.base-dialog-header');
       const actions = dialog.locator('.export-dialog-actions');
       const copyButton = dialog.getByRole('button', { name: 'コピー' });
@@ -285,8 +296,7 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
       await expect(successToast).toContainText('コピーしました');
       await expectToastAboveActions(successToast);
       await expectDownloadWorks();
-      await successToast.getByRole('button', { name: '閉じる' }).click();
-      await expect(successToast).toHaveCount(0);
+      await closeToast(successToast);
 
       await page.evaluate(() => {
         Object.defineProperty(navigator.clipboard, 'writeText', {
@@ -299,13 +309,13 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
       await expect(errorToast).toContainText('コピーに失敗しました');
       await expectToastAboveActions(errorToast);
       await expectDownloadWorks();
-      await errorToast.getByRole('button', { name: '閉じる' }).click();
-      await expect(errorToast).toHaveCount(0);
+      await closeToast(errorToast);
       await page.evaluate(() => {
         delete (navigator.clipboard as unknown as Record<string, unknown>).writeText;
       });
 
       await page.keyboard.press('Escape');
+      await page.clock.runFor(500);
       await expect(dialog).toHaveCount(0);
 
       // ダイアログ外の通常通知は元の位置のまま
@@ -322,8 +332,8 @@ test.describe('CUJ-04: Duplicate Responses, Anonymous Questionnaires, Aggregated
         expect(normalBox.y).toBeGreaterThanOrEqual(appHeaderBox.y + appHeaderBox.height);
         expect(normalBox.y).toBeLessThanOrEqual(appHeaderBox.y + appHeaderBox.height + 20);
       }
-      await normalToast.getByRole('button', { name: '閉じる' }).click();
-      await expect(normalToast).toHaveCount(0);
+      await closeToast(normalToast);
+      await page.clock.resume();
     }
   });
 
