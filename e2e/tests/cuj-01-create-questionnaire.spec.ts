@@ -23,6 +23,33 @@ const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: str
 };
 
 test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('dragging reorders options and questions independently', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 1280, height: 1600 });
+    await page.goto('/questionnaires/new');
+    await page.getByRole('button', { name: '1行テキスト' }).click();
+    await page.getByRole('button', { name: 'ラジオボタン' }).click();
+    const cards = page.locator('.question-card');
+    const titles = cards.getByPlaceholder('質問 (必須)');
+    await titles.first().fill('名前');
+    await titles.last().fill('参加日');
+    await page.getByPlaceholder('選択肢を追加').fill('土曜');
+    await page.getByPlaceholder('選択肢を追加').fill('日曜');
+    await page.getByPlaceholder('選択肢 2').blur();
+
+    const choices = page.locator('.choice-group-row .drag-handle');
+    await choices.nth(1).dragTo(choices.first(), { steps: 12, targetPosition: { x: 12, y: 2 } });
+    await expect(page.getByPlaceholder('選択肢 1')).toHaveValue('日曜');
+    await expect(page.getByPlaceholder('選択肢 2')).toHaveValue('土曜');
+    await expect(titles.first()).toHaveValue('名前');
+
+    const questions = cards.locator('.question-side-buttons .drag-handle');
+    await questions.last().dragTo(questions.first(), { steps: 12, targetPosition: { x: 12, y: 2 } });
+    await expect(titles.first()).toHaveValue('参加日');
+    await expect(titles.last()).toHaveValue('名前');
+    await expect(cards.first().getByPlaceholder('選択肢 1')).toHaveValue('日曜');
+  });
+
   test('multi-select keeps pointer and keyboard navigation in sync', async ({ asUser }) => {
     const { page } = await asUser('alice');
     await page.goto('/questionnaires/new');

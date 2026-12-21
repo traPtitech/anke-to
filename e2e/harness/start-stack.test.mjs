@@ -41,7 +41,7 @@ test('dev は E2E_ 環境変数を無視して新規ビルドと使い捨て DB 
     skipBuild: false,
     skipClientBuild: false,
     useExternalDb: false,
-    mariadbImage: 'mariadb:12.1.2',
+    mariadbImage: 'mariadb:13.1.2',
     traqCacheTtl: '300s',
   });
 });

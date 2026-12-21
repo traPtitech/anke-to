@@ -100,7 +100,7 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Node.js は package.json の engines (v24 系) に合わせて手動で上げる
+      # Node.js は package.json の engines と合わせて手動で上げる
       - dependency-name: node
         update-types: [version-update:semver-major]
     groups:

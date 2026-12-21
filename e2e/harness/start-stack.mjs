@@ -94,7 +94,7 @@ export const resolveStackOptions = (env, { dev }) => {
     skipBuild: e.E2E_SKIP_BUILD === '1',
     skipClientBuild: e.E2E_SKIP_BUILD === '1' || e.E2E_SKIP_CLIENT_BUILD === '1',
     useExternalDb: e.E2E_USE_EXTERNAL_DB === '1',
-    mariadbImage: e.E2E_MARIADB_IMAGE || 'mariadb:12.1.2',
+    mariadbImage: e.E2E_MARIADB_IMAGE || 'mariadb:13.1.2',
     traqCacheTtl: e.E2E_TRAQ_CACHE_TTL || '300s',
   };
 };

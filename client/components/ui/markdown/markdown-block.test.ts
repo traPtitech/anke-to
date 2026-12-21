@@ -12,6 +12,9 @@ vi.mock('./composables', async (importOriginal) => {
 
 import MarkdownBlock from './markdown-block.vue';
 
+// Vitest 5 はテスト開始時にモックの呼び出し履歴を消す。import 時点の回数を記録する。
+const preloadsOnImport = preloadMarkdownIt.mock.calls.length;
+
 const createRenderer = (options?: { initialized?: boolean; error?: Error }) => {
   const ready = ref(options?.initialized ?? false);
   return {
@@ -36,7 +39,7 @@ const mountMarkdownBlock = (renderer: ReturnType<typeof createRenderer>) =>
 
 describe('MarkdownBlock', () => {
   it('starts loading the renderer before the content arrives', () => {
-    expect(preloadMarkdownIt).toHaveBeenCalledOnce();
+    expect(preloadsOnImport).toBe(1);
   });
 
   it('renders Markdown after initialization', async () => {

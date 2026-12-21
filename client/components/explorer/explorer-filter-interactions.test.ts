@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 class TestAnimation extends EventTarget implements Animation {
+  readonly overallProgress = null;
   currentTime: CSSNumberish | null = null;
   effect: AnimationEffect | null = null;
   readonly finished: Promise<Animation> = Promise.resolve(this);
