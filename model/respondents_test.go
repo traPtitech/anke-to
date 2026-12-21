@@ -1735,3 +1735,41 @@ func TestSortRespondentDetailNumbersKeepMissingAnswersLast(t *testing.T) {
 		})
 	}
 }
+
+func TestInsertRespondentRejectsDuplicateAfterSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "重複確認", "", null.Time{}, "private", true, false, false)
+	require.NoError(t, err)
+
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		tx, err := getTx(txCtx)
+		if err != nil {
+			return err
+		}
+		// まだ回答がない時点のスナップショットを作る。
+		var count int64
+		if err := tx.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error; err != nil {
+			return err
+		}
+		// 別のトランザクションで同じ利用者の回答をコミットする。
+		if err := NewTransaction().Do(ctx, nil, func(otherCtx context.Context) error {
+			_, err := respondentImpl.InsertRespondent(otherCtx, userOne, qid, null.Time{})
+			return err
+		}); err != nil {
+			return err
+		}
+		_, err = respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
+	require.Error(t, err)
+	// 新しいトランザクションで再試行すると、先に保存した回答が見つかる。
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		_, err := respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
+	require.ErrorIs(t, err, ErrDuplicatedAnswered)
+	var count int64
+	require.NoError(t, db.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
+	require.EqualValues(t, 1, count)
+}

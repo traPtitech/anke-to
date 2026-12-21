@@ -117,6 +117,7 @@ func (*Respondent) InsertRespondent(ctx context.Context, userID string, question
 			return 0, fmt.Errorf("failed to lock questionnaire row: %w", err)
 		}
 		err = db.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("questionnaire_id = ? AND user_traqid = ?", questionnaireID, userID).
 			First(&Respondents{}).Error
 		if err == nil {
