@@ -17,7 +17,7 @@ func NewAdministratorGroup() *AdministratorGroup {
 
 type AdministratorGroups struct {
 	QuestionnaireID int       `gorm:"type:int(11);not null;primaryKey"`
-	GroupID         uuid.UUID `gorm:"type:varchar(36);size:36;not null;primaryKey"`
+	GroupID         uuid.UUID `gorm:"type:char(36);size:36;not null;primaryKey"`
 }
 
 // InsertAdministratorGroups 選択したアンケート管理者（グループ）を追加

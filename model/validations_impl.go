@@ -5,7 +5,25 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"unicode/utf8"
+
+	"gopkg.in/guregu/null.v4"
 )
+
+var legacyMaxLengthPattern = regexp.MustCompile(`^\^\.\{0,([0-9]+)\}\$$`)
+
+func ParseLegacyMaxLengthRegex(pattern string) (int, bool) {
+	matches := legacyMaxLengthPattern.FindStringSubmatch(pattern)
+	if len(matches) != 2 {
+		return 0, false
+	}
+	// bitSize 32 でパースするので math.MaxInt32 を超える値はエラーになる
+	n, err := strconv.ParseInt(matches[1], 10, 32)
+	if err != nil || n <= 0 {
+		return 0, false
+	}
+	return int(n), true
+}
 
 // Validation ValidationRepositoryの実装
 type Validation struct{}
@@ -17,10 +35,11 @@ func NewValidation() *Validation {
 
 // Validations validationsテーブルの構造体
 type Validations struct {
-	QuestionID   int    `json:"questionID"    gorm:"type:int(11);not null;primaryKey"`
-	RegexPattern string `json:"regex_pattern" gorm:"type:text;default:NULL"`
-	MinBound     string `json:"min_bound"     gorm:"type:text;default:NULL"`
-	MaxBound     string `json:"max_bound"     gorm:"type:text;default:NULL"`
+	QuestionID   int      `json:"questionID"    gorm:"type:int(11);not null;primaryKey"`
+	RegexPattern string   `json:"regex_pattern" gorm:"type:text;default:NULL"`
+	MinBound     string   `json:"min_bound"     gorm:"type:text;default:NULL"`
+	MaxBound     string   `json:"max_bound"     gorm:"type:text;default:NULL"`
+	MaxLength    null.Int `json:"max_length"    gorm:"type:int(11);default:NULL"`
 }
 
 // InsertValidation IDを指定してvalidationsを挿入する
@@ -54,6 +73,7 @@ func (*Validation) UpdateValidation(ctx context.Context, questionID int, validat
 			"regex_pattern": validation.RegexPattern,
 			"min_bound":     validation.MinBound,
 			"max_bound":     validation.MaxBound,
+			"max_length":    validation.MaxLength,
 		})
 	err = result.Error
 	if err != nil {
@@ -136,14 +156,38 @@ func (v *Validation) CheckNumberValidation(validation Validations, Body string) 
 	return nil
 }
 
-// CheckTextValidation ResponseがRegexPatternにマッチしているか
-func (*Validation) CheckTextValidation(validation Validations, Response string) error {
-	r, err := regexp.Compile(validation.RegexPattern)
-	if err != nil {
-		return fmt.Errorf("failed to compile the pattern (RegexPattern: %s): %w", r, ErrInvalidRegex)
+// 旧Podによる regex_pattern 更新と移行後の max_length が乖離した場合に備え、異なる旧形式正規表現を優先する。
+func EffectiveMaxLength(validation Validations) (int, bool) {
+	if legacyLen, isLegacy := ParseLegacyMaxLengthRegex(validation.RegexPattern); isLegacy && (!validation.MaxLength.Valid || int64(legacyLen) != validation.MaxLength.Int64) {
+		return legacyLen, true
 	}
-	if !r.MatchString(Response) && Response != "" {
-		return fmt.Errorf("failed to match the pattern (Response: %s, RegexPattern: %s): %w", Response, r, ErrTextMatching)
+	if validation.MaxLength.Valid && validation.MaxLength.Int64 > 0 {
+		return int(validation.MaxLength.Int64), true
+	}
+	return 0, false
+}
+
+func (*Validation) CheckTextValidation(validation Validations, Response string) error {
+	if maxLen, ok := EffectiveMaxLength(validation); ok {
+		if Response != "" && utf8.RuneCountInString(Response) > maxLen {
+			return fmt.Errorf("response exceeds max_length (%d): %w", maxLen, ErrTextMatching)
+		}
+		if _, isLegacy := ParseLegacyMaxLengthRegex(validation.RegexPattern); isLegacy {
+			return nil
+		}
+	} else if validation.MaxLength.Valid && validation.MaxLength.Int64 <= 0 {
+		return fmt.Errorf("invalid max_length (%d): %w", validation.MaxLength.Int64, ErrTextMatching)
+	}
+
+	// 旧形式の ^.{0,N}$ は EffectiveMaxLength が必ず扱うため、ここに来るのは通常の正規表現のみ
+	if validation.RegexPattern != "" {
+		r, err := regexp.Compile(validation.RegexPattern)
+		if err != nil {
+			return fmt.Errorf("failed to compile the pattern (RegexPattern: %s): %w", validation.RegexPattern, ErrInvalidRegex)
+		}
+		if !r.MatchString(Response) && Response != "" {
+			return fmt.Errorf("failed to match the pattern (Response: %s, RegexPattern: %s): %w", Response, r, ErrTextMatching)
+		}
 	}
 
 	return nil

@@ -16,7 +16,7 @@ func NewTarget() *Target {
 // Targets targetsテーブルの構造体
 type Targets struct {
 	QuestionnaireID int    `gorm:"type:int(11) AUTO_INCREMENT;not null;primaryKey"`
-	UserTraqid      string `gorm:"type:varchar(32);size:32;not null;primaryKey"`
+	UserTraqid      string `gorm:"type:varchar(32);size:32;not null;primaryKey;index:idx_targets_user_traqid"`
 	IsCanceled      bool   `gorm:"type:tinyint(1);not null;default:0"`
 }
 
@@ -92,7 +92,7 @@ func (*Target) IsTargetingMe(ctx context.Context, questionnairID int, userID str
 	var count int64
 	err = db.
 		Model(&Targets{}).
-		Where("questionnaire_id = ? AND user_traqid = ?", questionnairID, userID).
+		Where("questionnaire_id = ? AND (user_traqid = ? OR user_traqid = 'traP')", questionnairID, userID).
 		Count(&count).Error
 	if err != nil {
 		return false, fmt.Errorf("failed to get targets which are targeting me: %w", err)

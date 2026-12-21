@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="client/ の依存パッケージをロックどおりに入れる"
+#MISE hide=true
+set -euo pipefail
+pnpm --dir client install --frozen-lockfile

@@ -1,0 +1,275 @@
+import { test, expect } from '../fixtures/test';
+import { uniqueTag, waitForWebhooksMatching } from '../helpers/api';
+import type { Locator, Page } from '@playwright/test';
+
+const selectMultiOption = async (page: Page, trigger: Locator, optionText: string) => {
+  await trigger.click();
+  const overlay = page.locator('.base-multiselect-overlay').last();
+  await expect(overlay).toBeVisible();
+  const filterInput = overlay.locator('input.base-multiselect-filter');
+  await filterInput.fill(optionText);
+  const option = overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionText}\\s*$`) }).first();
+  await option.click();
+  await page.keyboard.press('Escape');
+  await expect(overlay).toBeHidden();
+};
+
+const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: string) => {
+  await trigger.click();
+  const overlay = page.locator('.base-select-overlay').last();
+  await expect(overlay).toBeVisible();
+  await overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionLabel}\\s*$`) }).first().click();
+  await expect(overlay).toBeHidden();
+};
+
+test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('multi-select keeps pointer and keyboard navigation in sync', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.goto('/questionnaires/new');
+    const users = page.getByRole('combobox', { name: '対象者のユーザー' });
+    const trigger = page.locator('.base-multiselect-label').first();
+    const panel = page.locator('.base-multiselect-overlay');
+    await trigger.click();
+    await expect(panel).toBeVisible();
+    await trigger.click();
+    await expect(panel).toBeHidden();
+
+    await users.press('ArrowDown');
+    await page.keyboard.press('Tab');
+    const selectAll = panel.getByRole('checkbox', { name: 'すべて選択' });
+    await expect(selectAll).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(panel.locator('[aria-selected="true"]')).toHaveCount(0);
+    await page.keyboard.press('Space');
+    await expect(panel.getByRole('checkbox', { name: 'すべての選択を外す' })).toBeChecked();
+    await page.keyboard.press('Space');
+    await expect(selectAll).not.toBeChecked();
+    await page.keyboard.press('Shift+Tab');
+    await expect(users).toBeFocused();
+    await expect(panel).toBeHidden();
+
+    await users.press('Enter');
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Tab');
+    await expect(panel.getByRole('searchbox')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(panel).toBeHidden();
+    await expect(page.getByRole('combobox', { name: '対象者のグループ' })).toBeFocused();
+
+    await trigger.click();
+    await panel.getByRole('option', { name: 'carol', exact: true }).click();
+    await page.getByRole('button', { name: 'carol の選択を外す' }).click();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole('option', { name: 'carol', exact: true })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  test('narrow screens keep question fields and the calendar within reach', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto('/questionnaires/new');
+    for (const name of ['数値', '目盛り']) {
+      await page.getByRole('button', { name, exact: true }).click();
+      expect(await page.locator('#app-main').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+    await page.locator('.due-date-mode-option').click();
+    const input = page.locator('.base-datepicker-input');
+    for (const viewport of [
+      { width: 320, height: 568 },
+      { width: 375, height: 667 },
+      { width: 844, height: 390 },
+    ]) {
+      await page.setViewportSize(viewport);
+      await input.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await input.click();
+      const panel = page.locator('.base-datepicker-panel');
+      await expect(panel).toBeVisible();
+      const field = await input.boundingBox();
+      const calendar = await panel.boundingBox();
+      if (viewport.width <= 480) expect(calendar!.width).toBeCloseTo(field!.width, 0);
+      await expect(panel.locator('.base-datepicker-day[aria-pressed="true"]')).toBeInViewport({ ratio: 0.99 });
+      expect(calendar!.x).toBeGreaterThanOrEqual(0);
+      expect(calendar!.x + calendar!.width).toBeLessThanOrEqual(viewport.width);
+      expect(calendar!.y >= field!.y + field!.height || calendar!.y + calendar!.height <= field!.y).toBe(true);
+      await page.keyboard.press('Tab');
+      const focusedDay = panel.locator('button.base-datepicker-day:focus');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      // 月末は右に移れないので、前日を選ぶ
+      await page.keyboard.press('ArrowRight');
+      if (await focusedDay.getAttribute('aria-pressed') === 'true') await page.keyboard.press('ArrowLeft');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'false');
+      await page.keyboard.press('Enter');
+      await expect(focusedDay).toHaveAttribute('aria-pressed', 'true');
+      if (viewport.width > viewport.height) {
+        await panel.getByRole('button', { name: '次の月' }).click();
+        const lastDay = panel.locator('.base-datepicker-day:enabled').last();
+        await lastDay.scrollIntoViewIfNeeded();
+        const rect = await lastDay.boundingBox();
+        // 座標を指定し、クリック直前の自動スクロールで位置ずれを隠さない
+        await page.mouse.click(rect!.x + rect!.width / 2, rect!.y + rect!.height / 2);
+        await expect(lastDay).toHaveAttribute('aria-pressed', 'true');
+      }
+      await page.keyboard.press('Escape');
+      await expect(input).toBeFocused();
+    }
+  });
+
+  test('alice creates and publishes a questionnaire with all 6 question types, validation checks, and webhook notification', async ({
+    asUser,
+  }) => {
+    const alice = await asUser('alice');
+    const { page } = alice;
+
+    await page.goto('/questionnaires/new');
+    await expect(page.getByPlaceholder('タイトル (必須)')).toBeVisible();
+
+    const adminSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^管理者$/ }) });
+    const targetSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^対象者$/ }) });
+    const resetButton = page.getByRole('button', { name: 'リセット' });
+    const draftSaveButton = page.getByRole('button', { name: '一時保存' });
+    const submitButton = page.getByRole('button', { name: '送信' });
+
+    await expect(adminSection).toContainText('alice');
+    await expect(resetButton).toBeDisabled();
+
+    await page.getByPlaceholder('タイトル (必須)').fill('新歓アンケート (書きかけ)');
+    await expect(resetButton).toBeEnabled();
+    page.once('dialog', (dialog) => dialog.accept());
+    await resetButton.click();
+    await expect(page.getByPlaceholder('タイトル (必須)')).toHaveValue('');
+    await expect(adminSection).toContainText('alice');
+
+    const titleInput = page.getByPlaceholder('タイトル (必須)');
+    await titleInput.focus();
+    await titleInput.blur();
+    await expect(page.locator('.invalid-message')).toContainText('タイトルを入力してください');
+    await expect(submitButton).toBeDisabled();
+
+    const title = uniqueTag('新歓オリエンテーション 参加アンケート');
+    await titleInput.fill(title);
+    await page.getByPlaceholder('説明').fill('**重要**: 当日は [traP](https://trap.jp) の部室に集合です\n- 持ち物: ノート PC');
+
+    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(1), 'SysAd');
+    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(0), 'carol');
+
+    const dueSwitch = page.getByRole('switch', { name: '設定する' });
+    if (await dueSwitch.isChecked()) {
+      await dueSwitch.click();
+    }
+    await expect(page.locator('.invalid-message')).toContainText('対象者を設定する場合「期限なし」にすることはできません');
+    await expect(page.locator('.form-validation-error-messages')).toContainText('対象者が設定されている場合、回答期限は設定必須です');
+    await expect(submitButton).toBeDisabled();
+
+    await dueSwitch.click();
+    await page.getByRole('button', { name: '3日後' }).click();
+
+    await page.locator('#response-viewable-by-respondents').click();
+
+    await page.getByRole('button', { name: '1行テキスト' }).click();
+    await page.getByRole('button', { name: '長文テキスト' }).click();
+    await page.getByRole('button', { name: '数値' }).click();
+    await page.getByRole('button', { name: 'ラジオボタン' }).click();
+    await page.getByRole('button', { name: 'チェックボックス' }).click();
+    await page.getByRole('button', { name: '目盛り' }).click();
+
+    const cards = page.locator('.question-card');
+    await expect(cards).toHaveCount(6);
+
+    const q1 = cards.nth(0);
+    await q1.getByPlaceholder('質問 (必須)').fill('呼んでほしい名前');
+    await q1.getByPlaceholder('詳細な説明 (任意)').fill('ハンドルネームでも構いません');
+    const q1Max = q1.getByPlaceholder('最大文字数 (任意)');
+    await q1Max.fill('0');
+    await q1Max.blur();
+    const q1MaxVal = await q1Max.inputValue();
+    expect(Number(q1MaxVal)).toBeGreaterThanOrEqual(1);
+    await q1Max.fill('1500');
+    await q1Max.blur();
+
+    const q2 = cards.nth(1);
+    await q2.getByPlaceholder('質問 (必須)').fill('興味のある分野と理由');
+    await q2.getByPlaceholder('最大文字数 (任意)').fill('1200');
+    await q2.getByPlaceholder('最大文字数 (任意)').blur();
+
+    const q3 = cards.nth(2);
+    await q3.getByPlaceholder('質問 (必須)').fill('プログラミング経験 (年)');
+    await q3.getByPlaceholder('最小値 (任意)').fill('10');
+    await q3.getByPlaceholder('最小値 (任意)').blur();
+    await q3.getByPlaceholder('最大値 (任意)').fill('5');
+    await q3.getByPlaceholder('最大値 (任意)').blur();
+
+    const q4 = cards.nth(3);
+    await q4.getByPlaceholder('質問 (必須)').fill('懇親会');
+    await q4.getByPlaceholder('選択肢を追加').fill('参加する');
+    await q4.getByPlaceholder('選択肢を追加').fill('参加しない');
+    const q4RequiredSwitch = q4.locator('.question-card-required-switch input[type="checkbox"]');
+    await expect(q4RequiredSwitch).not.toBeChecked();
+    await q4.locator('.question-card-required-switch .base-toggleswitch').click();
+    await expect(q4RequiredSwitch).toBeChecked();
+    await q4.locator('.question-card-required-switch .base-toggleswitch').click();
+    await expect(q4RequiredSwitch).not.toBeChecked();
+
+    const q5 = cards.nth(4);
+    await q5.getByPlaceholder('質問 (必須)').fill('見学したい班');
+    await q5.getByPlaceholder('選択肢を追加').fill('ゲーム班');
+    await q5.getByPlaceholder('選択肢を追加').fill('Web班');
+
+    const q6 = cards.nth(5);
+    await q6.getByPlaceholder('質問 (必須)').fill('入部への期待');
+    await selectSingleOption(page, q6.locator('.base-select').nth(0), '0');
+    await selectSingleOption(page, q6.locator('.base-select').nth(1), '5');
+    await q6.getByPlaceholder('最小値のラベル (任意)').fill('不安');
+    await q6.getByPlaceholder('最大値のラベル (任意)').fill('楽しみ');
+
+    await expect(page.locator('.form-validation-error-messages')).toContainText('数値の最小値は最大値以下を指定してください');
+    await expect(submitButton).toBeDisabled();
+    await expect(page).toHaveURL(/\/questionnaires\/new$/);
+
+    await q3.getByPlaceholder('最小値 (任意)').fill('-1.5');
+    await q3.getByPlaceholder('最小値 (任意)').blur();
+    await q3.getByPlaceholder('最大値 (任意)').fill('99.5');
+    await q3.getByPlaceholder('最大値 (任意)').blur();
+
+    await q4.getByTitle('質問を複製').click();
+    await expect(cards).toHaveCount(7);
+    const q4Copy = cards.nth(4);
+    await expect(q4Copy.getByPlaceholder('質問 (必須)')).toHaveValue('懇親会');
+    await q4Copy.getByPlaceholder('選択肢 1').fill('途中まで参加する');
+    await expect(q4.getByPlaceholder('選択肢 1')).toHaveValue('参加する');
+    await q4Copy.getByTitle('質問を削除').click();
+    await expect(cards).toHaveCount(6);
+
+    await expect(draftSaveButton).toBeEnabled();
+    await submitButton.click();
+
+    await expect(page).toHaveURL(/\/questionnaires\/\d+$/);
+    await expect(page.getByRole('main')).toBeFocused();
+    const createdId = Number(new URL(page.url()).pathname.split('/').pop());
+    expect(createdId).toBeGreaterThan(0);
+
+    await expect(page.locator('h1')).toHaveText(title);
+    await expect(page.locator('main strong')).toHaveText('重要');
+    await expect(page.locator('.sidebar-section', { hasText: '設定' })).toContainText('回答者のみ公開');
+    await expect(page.locator('.sidebar-section', { hasText: 'ユーザー' })).toContainText('@SysAd');
+    await expect(page.locator('.sidebar-section', { hasText: 'ユーザー' })).toContainText('@carol');
+    await expect(page.locator('.sidebar-section', { hasText: '情報' })).toContainText('@alice');
+
+    await page.getByRole('link', { name: '質問一覧を見る' }).click();
+    await expect(page).toHaveURL(new RegExp(`/questionnaires/${createdId}/questions$`));
+    await expect(page.locator('.question-item')).toHaveCount(6);
+    await expect(page.locator('.question-list')).toContainText('呼んでほしい名前');
+    await expect(page.locator('.question-list')).toContainText('1500');
+    await expect(page.locator('.question-list')).toContainText('1200');
+    await expect(page.locator('.question-list')).toContainText('-1.5');
+    await expect(page.locator('.question-list')).toContainText('99.5');
+    await expect(page.locator('.question-list')).toContainText('参加する');
+    await expect(page.locator('.question-list')).toContainText('ゲーム班');
+    await expect(page.locator('.question-list')).toContainText('不安');
+
+    const hooks = await waitForWebhooksMatching((w) => w.message.includes(title), 1);
+    expect(hooks).toHaveLength(1);
+    expect(hooks[0]?.validSignature).toBe(true);
+    expect(hooks[0]?.message).toContain(title);
+    expect(hooks[0]?.message).toContain('@alice');
+    expect(hooks[0]?.message).toContain(`/questionnaires/${createdId}`);
+  });
+});

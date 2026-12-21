@@ -56,7 +56,12 @@ paths: # TODO 変数の命名を確認する
       operationId: postQuestionnaire
       tags:
         - questionnaire
-      description: 新しいアンケートを作成します。
+      description: |
+        新しいアンケートを作成します。
+        Idempotency-Key ヘッダーを付けると、同じキーでの再送 (応答の喪失や 500 後のリトライ) で
+        アンケートを重複作成せず、最初に作成したアンケートを 201 で返します (traQ への通知も再送しません)。
+      parameters:
+        - $ref: "#/components/parameters/idempotencyKeyInHeader"
       requestBody:
         required: true
         content:
@@ -71,7 +76,11 @@ paths: # TODO 変数の命名を確認する
               schema:
                 $ref: "#/components/schemas/QuestionnaireDetail"
         "400":
-          description: 与えられた情報の形式が異なります
+          description: 与えられた情報の形式が異なります (Idempotency-Key の形式が不正な場合を含む)
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
+        "422":
+          description: 同じ Idempotency-Key が別の内容のリクエストですでに使われています
         "500":
           description: アンケートを正常に作成できませんでした
   /questionnaires/{questionnaireID}:
@@ -115,6 +124,8 @@ paths: # TODO 変数の命名を確認する
           description: アンケートのIDが無効です
         "405":
           description: 匿名のアンケートを非匿名アンケートに変更することができません
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
           description: 正常にアンケートを変更できませんでした
     delete:
@@ -221,9 +232,13 @@ paths: # TODO 変数の命名を確認する
       operationId: postQuestionnaireResponse
       tags:
         - questionnaire
-      description: 新しい回答を作成します。アンケートが複数回答可能でない場合、過去の回答が削除されます。
+      description: |
+        新しい回答を作成します。
+        Idempotency-Key ヘッダーを付けると、同じキーでの再送 (応答の喪失や 500 後のリトライ) で
+        回答を重複作成せず、最初に作成した回答を 201 で返します。
       parameters:
         - $ref: "#/components/parameters/questionnaireIDInPath"
+        - $ref: "#/components/parameters/idempotencyKeyInHeader"
       requestBody:
         required: true
         content:
@@ -241,8 +256,14 @@ paths: # TODO 変数の命名を確認する
           description: 与えられた情報の形式が異なります
         "404":
           description: アンケートが存在しません
+        "409":
+          description: 重複回答が許可されていないアンケートにすでに回答しています
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "422":
-          description: 回答期限が過ぎたため回答できません
+          description: |
+            アンケートが非公開、または回答期限が過ぎているため回答できません。
+            または、同じ Idempotency-Key が別の内容のリクエストですでに使われています。
         "500":
           description: 正常に回答が作成できませんでした
   /responses/{responseID}:
@@ -292,6 +313,10 @@ paths: # TODO 変数の命名を確認する
           description: アンケートの回答の期限がきれたため回答が存在しません
         "405":
           description: 回答期限が過ぎたため回答できません
+        "409":
+          description: 編集開始後に回答が更新されました
+        "413":
+          description: リクエストボディのサイズが上限 (2MB) を超えています
         "500":
           description: responseIDを取得できませんでした
     delete:
@@ -418,18 +443,14 @@ components:
       name: sort
       in: query
       description:
-        並び順 (作成日時が新しい "created_at", 作成日時が古い "-created_at", タイトルの昇順 "title",
-        タイトルの降順 "-title", 更新日時が新しい "modified_at", 更新日時が古い
-        "-modified_at" )
+        作成日時 (created_at)、更新日時 (modified_at)、タイトル (title) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。
       schema:
         $ref: "#/components/schemas/SortType"
     responseSortInQuery:
       name: sort
       in: query
       description:
-        並び順 (作成日時が新しい "submitted_at", 作成日時が古い "-submitted_at", TraqIDの昇順 "traqid",
-        TraqIDの降順 "-traqid", 更新日時が新しい "modified_at", 更新日時が古い
-        "-modified_at" )
+        提出日時 (submitted_at)、更新日時 (modified_at)、traQ ID (traqid) のいずれかを指定する。先頭に "-" を付けると降順、省略すると昇順。
       schema:
         $ref: "#/components/schemas/ResponseSortType"
     searchInQuery:
@@ -503,7 +524,7 @@ components:
       description: |
         trueの場合、自分が管理者である下書き（未公開）のアンケートのみを取得する。
         falseの場合、公開済みのアンケートのみを取得する。
-        存在しない場合、公開済みのアンケートと自分が管理者である下書きのアンケートをすべて取得する。
+        省略時は公開済みのアンケートのみを取得する。ただし、onlyAdministratedByMe=true の場合は、自分が管理する公開済みと下書きの両方を取得する。
       schema:
         type: boolean
     countOnlyInQuery:
@@ -531,6 +552,21 @@ components:
         アンケートID
       schema:
         type: integer
+    idempotencyKeyInHeader:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        作成リクエストの冪等キー。1回の作成操作 (同じ内容の再送を含む) ごとにクライアントが生成する
+        推測できない一意な値 (128bit 以上の乱数を推奨) を指定する。キーはユーザーと操作の種類ごとに区別され、24時間有効。
+        24時間を過ぎたキーは未使用として扱われ、同じキーでも新たに作成する。
+        同じユーザーが同じキーで同じ内容を再送した場合は新たに作成せず、最初に作成したリソースを返す。
+        同じキーで異なる内容を送った場合は 422 を返す。省略した場合は従来どおり毎回作成する。
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 64
+        pattern: "^[A-Za-z0-9_-]+$"
     responseIDInPath:
       name: responseID
       in: path
@@ -898,6 +934,8 @@ components:
           properties:
             max_length:
               type: integer
+              minimum: 1
+              maximum: 2147483647
     QuestionSettingsTextLong:
       allOf:
         - $ref: "#/components/schemas/QuestionTypeTextLong"
@@ -905,6 +943,8 @@ components:
           properties:
             max_length:
               type: integer
+              minimum: 1
+              maximum: 2147483647
     QuestionSettingsNumber:
       allOf:
         - $ref: "#/components/schemas/QuestionTypeNumber"
@@ -1024,6 +1064,9 @@ components:
         - $ref: "#/components/schemas/QuestionnaireID"
         - type: object
           properties:
+            revision:
+              type: integer
+              description: 回答の個別取得時に返す版番号
             response_id:
               type: integer
               example: 1
@@ -1061,6 +1104,9 @@ components:
       allOf:
         - type: object
           properties:
+            revision:
+              type: integer
+              description: 編集開始時の版番号。指定すると競合時に更新を拒否します
             response_id:
               type: integer
               example: 1

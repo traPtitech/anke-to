@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="docs/swagger/swagger.yaml からクライアントの型を生成する"
+#MISE depends=["install:client"]
+set -euo pipefail
+pnpm --dir client openapi:anke-to

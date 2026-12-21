@@ -4,6 +4,14 @@ Dockerfile
 README.md
 
 buildx-cache
-client/node_modules/
-client/dist/
+client/
+e2e/
+spec/
+.agents/
+.claude/
+.mise/
+.opencode/
+.env
+coverage/
+*.out
 anke-to

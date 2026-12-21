@@ -1,0 +1,445 @@
+<script setup lang="ts">
+import { useAnchoredOverlay } from '~/components/ui/base/use-anchored-overlay';
+import type { BaseMenuItem } from '~/components/ui/base/types';
+
+const props = defineProps<{
+  sortMenuLabel: string;
+  sortMenuItems: BaseMenuItem[];
+  onlyActiveDue: boolean;
+  isFilterExpanded: boolean;
+  advancedFilterId: string;
+  isSortMenuItemSelected: (item: BaseMenuItem) => boolean;
+}>();
+
+const emit = defineEmits<{
+  'update:onlyActiveDue': [value: boolean];
+  toggleFilterExpanded: [];
+}>();
+
+const isSortMenuOpen = ref(false);
+const sortMenuRootRef = ref<HTMLElement | null>(null);
+const sortMenuTriggerRef = ref<HTMLButtonElement | null>(null);
+const sortMenuRef = ref<HTMLElement | null>(null);
+const sortMenuItemRefs = ref<HTMLButtonElement[]>([]);
+const focusedSortMenuItemIndex = ref(0);
+
+const updateOnlyActiveDue = (value: boolean | undefined) => {
+  emit('update:onlyActiveDue', value ?? false);
+};
+
+const toggleActiveId = useId();
+const sortMenuId = useId();
+let sortActionTimer: ReturnType<typeof setTimeout> | undefined;
+
+const itemLabel = (item: BaseMenuItem) => item.label ?? '';
+
+const flatSortMenuItems = computed(() => props.sortMenuItems.flatMap((group) => group.items ?? []));
+
+const menuItemIndex = (groupIndex: number, itemIndex: number) =>
+  props.sortMenuItems.slice(0, groupIndex).reduce((total, group) => total + (group.items?.length ?? 0), itemIndex);
+
+const setSortMenuItemRef = (element: unknown, index: number) => {
+  if (element instanceof HTMLButtonElement) {
+    sortMenuItemRefs.value[index] = element;
+  }
+};
+
+const focusSortMenuItem = (index: number) => {
+  const itemCount = flatSortMenuItems.value.length;
+  if (itemCount === 0) return;
+
+  focusedSortMenuItemIndex.value = (index + itemCount) % itemCount;
+  sortMenuItemRefs.value[focusedSortMenuItemIndex.value]?.focus();
+};
+
+const closeSortMenu = (restoreTriggerFocus = false) => {
+  isSortMenuOpen.value = false;
+  sortMenuRef.value?.hidePopover();
+  if (restoreTriggerFocus) {
+    void nextTick(() => sortMenuTriggerRef.value?.focus());
+  }
+};
+
+const { anchor } = useAnchoredOverlay(sortMenuRef, isSortMenuOpen, {
+  container: sortMenuRootRef,
+  onClose: () => closeSortMenu(),
+  onShown: () => focusSortMenuItem(focusedSortMenuItemIndex.value),
+});
+
+const openSortMenu = (focus: 'selected' | 'first' | 'last' = 'selected') => {
+  const selectedIndex = focus === 'selected' ? flatSortMenuItems.value.findIndex(props.isSortMenuItemSelected) : -1;
+  focusedSortMenuItemIndex.value = focus === 'last' ? flatSortMenuItems.value.length - 1 : Math.max(0, selectedIndex);
+  anchor.value = sortMenuTriggerRef.value;
+  isSortMenuOpen.value = true;
+};
+
+const toggleSortMenu = () => {
+  if (isSortMenuOpen.value) {
+    closeSortMenu();
+    return;
+  }
+  openSortMenu();
+};
+
+const handleSortMenuTriggerKeydown = (event: KeyboardEvent) => {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  event.preventDefault();
+  openSortMenu(event.key === 'ArrowUp' ? 'last' : 'first');
+};
+
+const handleSortMenuKeydown = (event: KeyboardEvent) => {
+  switch (event.key) {
+    case 'ArrowDown':
+      event.preventDefault();
+      focusSortMenuItem(focusedSortMenuItemIndex.value + 1);
+      break;
+    case 'ArrowUp':
+      event.preventDefault();
+      focusSortMenuItem(focusedSortMenuItemIndex.value - 1);
+      break;
+    case 'Home':
+      event.preventDefault();
+      focusSortMenuItem(0);
+      break;
+    case 'End':
+      event.preventDefault();
+      focusSortMenuItem(flatSortMenuItems.value.length - 1);
+      break;
+    case 'Tab':
+      if (event.shiftKey) {
+        event.preventDefault();
+        closeSortMenu(true);
+      }
+      break;
+    case 'Escape':
+      event.preventDefault();
+      event.stopPropagation();
+      closeSortMenu(true);
+      break;
+  }
+};
+
+const handleSortMenuFocusOut = (event: FocusEvent) => {
+  const nextTarget = event.relatedTarget;
+  if (nextTarget instanceof Node && sortMenuRootRef.value?.contains(nextTarget)) return;
+
+  closeSortMenu();
+};
+
+const selectSortMenuItem = (item: BaseMenuItem) => {
+  const command = item.command;
+  closeSortMenu(true);
+
+  // Let Vue commit the closed menu before the route and list update start.
+  // Capture the command now because the menu item proxy is replaced when the
+  // computed sort options update.
+  sortActionTimer = setTimeout(() => {
+    command?.();
+    sortActionTimer = undefined;
+  });
+};
+
+onBeforeUnmount(() => {
+  if (sortActionTimer !== undefined) {
+    clearTimeout(sortActionTimer);
+  }
+});
+</script>
+
+<template>
+  <div class="filter-row">
+    <div ref="sortMenuRootRef" class="summary-control sort-menu" @focusout="handleSortMenuFocusOut">
+      <button
+        ref="sortMenuTriggerRef"
+        type="button"
+        class="sort-menu-trigger"
+        aria-haspopup="menu"
+        :aria-expanded="isSortMenuOpen"
+        :aria-controls="sortMenuId"
+        @click="toggleSortMenu"
+        @keydown="handleSortMenuTriggerKeydown"
+      >
+        <span class="sort-menu-trigger-label">並べ方</span>
+        <span class="sort-menu-trigger-current">{{ props.sortMenuLabel }}</span>
+        <Icon name="mdi:chevron-down" size="16px" :class="['sort-menu-trigger-chevron', { open: isSortMenuOpen }]" />
+      </button>
+
+      <div
+        :id="sortMenuId"
+        ref="sortMenuRef"
+        popover="manual"
+        tabindex="-1"
+        class="sort-menu-overlay base-anchored-overlay"
+        role="menu"
+        aria-label="並べ方"
+        @keydown="handleSortMenuKeydown"
+      >
+        <div
+          v-for="(group, groupIndex) in props.sortMenuItems"
+          :key="itemLabel(group)"
+          class="sort-menu-group"
+          role="group"
+          :aria-labelledby="`${sortMenuId}-group-${groupIndex}`"
+        >
+          <div :id="`${sortMenuId}-group-${groupIndex}`" class="sort-menu-group-label">{{ itemLabel(group) }}</div>
+          <button
+            v-for="(item, itemIndex) in group.items"
+            :key="itemLabel(item)"
+            :ref="(element) => setSortMenuItemRef(element, menuItemIndex(groupIndex, itemIndex))"
+            type="button"
+            role="menuitemradio"
+            :aria-checked="props.isSortMenuItemSelected(item)"
+            :tabindex="menuItemIndex(groupIndex, itemIndex) === focusedSortMenuItemIndex ? 0 : -1"
+            class="sort-menu-item-link"
+            :class="{ selected: props.isSortMenuItemSelected(item) }"
+            @focus="focusedSortMenuItemIndex = menuItemIndex(groupIndex, itemIndex)"
+            @click="selectSortMenuItem(item)"
+          >
+            <Icon
+              name="mdi:check"
+              size="16px"
+              class="sort-menu-item-check"
+              :class="{ visible: props.isSortMenuItemSelected(item) }"
+            />
+            <Icon v-if="item.icon" :name="item.icon" size="22px" class="sort-menu-order-icon" />
+            <span>{{ itemLabel(item) }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <div class="quick-actions">
+      <label class="due-toggle" :for="toggleActiveId">
+        <span>期限内のみ</span>
+        <input
+          :id="toggleActiveId"
+          type="checkbox"
+          class="due-toggle-input"
+          :checked="props.onlyActiveDue"
+          @change="updateOnlyActiveDue(($event.target as HTMLInputElement).checked)"
+        />
+        <span class="due-toggle-track" aria-hidden="true"><span class="due-toggle-handle" /></span>
+      </label>
+
+      <button
+        type="button"
+        class="advanced-filter-toggle"
+        :aria-controls="props.isFilterExpanded ? props.advancedFilterId : undefined"
+        :aria-expanded="props.isFilterExpanded"
+        :aria-label="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
+        :title="props.isFilterExpanded ? '高度なフィルタを閉じる' : '高度なフィルタを開く'"
+        @click="emit('toggleFilterExpanded')"
+      >
+        <Icon :name="props.isFilterExpanded ? 'mdi:filter-minus-outline' : 'mdi:filter-plus-outline'" size="18px" />
+      </button>
+    </div>
+  </div>
+</template>
+
+<style scoped lang="scss">
+.filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+}
+
+.summary-control {
+  min-width: 220px;
+}
+
+.sort-menu-overlay {
+  --base-anchored-gap: 6px;
+
+  min-width: 260px;
+  padding: 6px 0;
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface-0);
+  box-shadow: var(--app-popover-shadow);
+  contain: layout paint;
+}
+
+.sort-menu-group-label {
+  padding: 10px 12px 6px;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sort-menu-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  padding: 8px 12px;
+  background-color: var(--app-surface-0);
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.sort-menu-trigger-label {
+  color: inherit;
+  font-size: 13px;
+}
+
+.sort-menu-trigger-current {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sort-menu-trigger-chevron {
+  transition: transform 0.16s ease;
+}
+
+.sort-menu-trigger-chevron.open {
+  transform: rotate(180deg);
+}
+
+.sort-menu-item-link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-text);
+  text-decoration: none;
+  padding: 8px 12px;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sort-menu-item-link:hover,
+.sort-menu-item-link:focus-visible {
+  background: var(--app-surface-100);
+  outline: none;
+}
+
+.sort-menu-item-link.selected {
+  font-weight: 600;
+}
+
+.sort-menu-item-check {
+  opacity: 0;
+}
+
+.sort-menu-item-check.visible {
+  opacity: 1;
+}
+
+.sort-menu-order-icon {
+  color: inherit;
+}
+
+.sort-menu-item-link.selected .sort-menu-order-icon {
+  color: var(--app-text);
+}
+
+.quick-actions {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-left: auto;
+}
+
+.due-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.due-toggle-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.due-toggle-track {
+  position: relative;
+  width: 48px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: var(--app-surface-300);
+  transition: background-color 0.16s ease;
+}
+
+.due-toggle-handle {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--app-surface-0);
+  transition: transform 0.16s ease;
+}
+
+.due-toggle-input:checked + .due-toggle-track {
+  background: var(--app-primary-500);
+}
+
+.due-toggle-input:checked + .due-toggle-track .due-toggle-handle {
+  transform: translateX(20px);
+}
+
+.due-toggle-input:focus-visible + .due-toggle-track {
+  outline: 3px solid color-mix(in srgb, var(--app-primary-500) 24%, white);
+  outline-offset: 2px;
+}
+
+.advanced-filter-toggle {
+  width: 40px;
+  min-height: 40px;
+  padding: 0;
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  background: transparent;
+  color: var(--app-text);
+  cursor: pointer;
+}
+
+.advanced-filter-toggle:hover,
+.advanced-filter-toggle:focus-visible {
+  background: var(--app-surface-100);
+  outline: none;
+}
+
+@media screen and (max-width: 560px) {
+  .filter-row {
+    gap: 10px;
+    padding: 10px;
+  }
+
+  .summary-control {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .sort-menu-trigger {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .quick-actions {
+    width: 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .due-toggle {
+    flex: 1;
+  }
+}
+</style>

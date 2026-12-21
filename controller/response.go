@@ -8,44 +8,37 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+	"github.com/traPtitech/anke-to/domain"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 )
 
-// Response Responseの構造体
+// Response 回答の作成・閲覧・編集・削除
 type Response struct {
-	model.IQuestionnaire
-	model.IRespondent
-	model.IResponse
-	model.ITarget
-	model.IQuestion
-	model.IOption
-	model.IValidation
-	model.IScaleLabel
-	model.ITransaction
+	questionnaires  model.IQuestionnaire
+	respondents     model.IRespondent
+	responses       model.IResponse
+	questions       *QuestionStore
+	transaction     model.ITransaction
+	idempotencyKeys IdempotencyKeyRepository
 }
 
 func NewResponse(
 	questionnaire model.IQuestionnaire,
 	respondent model.IRespondent,
 	response model.IResponse,
-	target model.ITarget,
-	question model.IQuestion,
-	option model.IOption,
-	validation model.IValidation,
-	scaleLabel model.IScaleLabel,
+	questions *QuestionStore,
 	transaction model.ITransaction,
+	idempotencyKeys IdempotencyKeyRepository,
 ) *Response {
 	return &Response{
-		IQuestionnaire: questionnaire,
-		IRespondent:    respondent,
-		IResponse:      response,
-		ITarget:        target,
-		IQuestion:      question,
-		IOption:        option,
-		IValidation:    validation,
-		IScaleLabel:    scaleLabel,
-		ITransaction:   transaction,
+		questionnaires:  questionnaire,
+		respondents:     respondent,
+		responses:       response,
+		questions:       questions,
+		transaction:     transaction,
+		idempotencyKeys: idempotencyKeys,
 	}
 }
 
@@ -54,15 +47,11 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 		ResponseGroups: []openapi.ResponseWithQuestionnaireInfoItem{},
 	}
 
-	var pageNum int
-	if params.Page == nil {
-		pageNum = 1
-	} else {
+	pageNum := 0
+	if params.Page != nil {
 		pageNum = int(*params.Page)
 	}
-	if pageNum < 1 {
-		pageNum = 1
-	}
+	pageNum = usecase.NormalizePage(pageNum)
 	var questionnaireIDs []int
 	if params.QuestionnaireIDs == nil {
 		questionnaireIDs = nil
@@ -70,7 +59,7 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 		questionnaireIDs = *params.QuestionnaireIDs
 	}
 
-	responseGroups, pageMax, err := r.IRespondent.GetMyResponseGroups(ctx.Request().Context(), userID, questionnaireIDs, params.IsDraft, pageNum)
+	responseGroups, pageMax, err := r.respondents.GetMyResponseGroups(ctx.Request().Context(), userID, questionnaireIDs, params.IsDraft, pageNum)
 	if err != nil {
 		if errors.Is(err, model.ErrTooLargePageNum) {
 			ctx.Logger().Infof("invalid myResponses params: %+v", err)
@@ -101,7 +90,7 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 
 		for _, responseDetail := range responseGroup.Responses {
 			respondent := userID
-			response, err := respondentDetail2ResponseWithMetadata(ctx, responseDetail, &respondent, responseGroup.QuestionnaireInfo.IsAnonymous)
+			response, err := respondentDetailToAPI(responseDetail, &respondent, responseGroup.QuestionnaireInfo.IsAnonymous)
 			if err != nil {
 				ctx.Logger().Errorf("failed to convert respondent detail into response: %+v", err)
 				return openapi.ResponsesWithQuestionnaireInfo{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to convert respondent detail into response: %w", err))
@@ -117,7 +106,7 @@ func (r *Response) GetMyResponses(ctx echo.Context, params openapi.GetMyResponse
 }
 
 func (r *Response) GetResponse(ctx echo.Context, responseID openapi.ResponseIDInPath) (openapi.Response, error) {
-	responseDetail, err := r.IRespondent.GetRespondentDetail(ctx.Request().Context(), responseID)
+	responseDetail, err := r.respondents.GetRespondentDetail(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			ctx.Logger().Errorf("failed to find response by response ID: %+v", err)
@@ -127,39 +116,80 @@ func (r *Response) GetResponse(ctx echo.Context, responseID openapi.ResponseIDIn
 		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent detail: %w", err))
 	}
 
-	res, err := respondentDetail2Response(ctx, responseDetail)
+	isAnonymous, err := r.questionnaires.GetResponseIsAnonymousByQuestionnaireID(ctx.Request().Context(), responseDetail.QuestionnaireID)
+	if err != nil {
+		ctx.Logger().Errorf("failed to get response is anonymous: %+v", err)
+		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get response is anonymous: %w", err))
+	}
+	res, err := respondentDetailToAPI(responseDetail, &responseDetail.TraqID, isAnonymous)
 	if err != nil {
 		ctx.Logger().Errorf("failed to convert respondent detail into response: %+v", err)
 		return openapi.Response{}, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to convert respondent detail into response: %w", err))
 	}
 
+	res.Revision = &responseDetail.Revision
 	return res, nil
 }
 
 func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseIDInPath) error {
-	limit, err := r.IQuestionnaire.GetQuestionnaireLimitByResponseID(ctx.Request().Context(), responseID)
+	resp, err := r.respondents.GetRespondent(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
-			ctx.Logger().Errorf("failed to find response by response ID: %+v", err)
+			ctx.Logger().Infof("failed to find response by response ID: %+v", err)
 			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
 		}
-		ctx.Logger().Errorf("failed to get questionnaire limit by response ID: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire limit by response ID: %w", err))
-	}
-	if limit.Valid && limit.Time.Before(time.Now()) {
-		ctx.Logger().Errorf("unable delete the expired response")
-		return echo.NewHTTPError(http.StatusMethodNotAllowed, fmt.Errorf("unable delete the expired response"))
+		ctx.Logger().Errorf("failed to get respondent: %+v", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent: %w", err))
 	}
 
-	err = r.ITransaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
-		err := r.IRespondent.DeleteRespondent(c, responseID)
+	err = r.transaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
+		// アンケート削除等の親->子ロック順序と揃え、同時実行時のデッドロックを防ぐ
+		lockedQ, err := r.questionnaires.LockQuestionnaireForUpdate(c, resp.QuestionnaireID)
+		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				ctx.Logger().Infof("questionnaire not found for response: %+v", err)
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+			}
+			ctx.Logger().Errorf("failed to lock questionnaire: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock questionnaire: %w", err))
+		}
+
+		lockedResp, err := r.respondents.LockRespondentForUpdate(c, responseID)
+		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				ctx.Logger().Infof("failed to find response by response ID: %+v", err)
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			}
+			ctx.Logger().Errorf("failed to lock respondent: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock respondent: %w", err))
+		}
+		if lockedResp.QuestionnaireID != lockedQ.ID {
+			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
+		}
+		decision := domain.AuthorizeResponseMutation(
+			domain.QuestionnaireAccess{
+				IsPublished: lockedQ.IsPublished,
+				IsDueOver:   lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()),
+			},
+			domain.ResponseAccess{IsOwner: true},
+			domain.ActorRole{IsAdmin: true},
+		)
+		if decision != domain.DecisionAllowed {
+			if !lockedQ.IsPublished {
+				return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
+			}
+			ctx.Logger().Errorf("unable delete the expired response")
+			return echo.NewHTTPError(DecisionStatus(decision), fmt.Errorf("unable delete the expired response"))
+		}
+
+		err = r.respondents.DeleteRespondent(c, responseID)
 		if err != nil {
 			ctx.Logger().Errorf("failed to delete respondent: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete respondent: %w", err))
 		}
 
-		err = r.IResponse.DeleteResponse(c, responseID)
-		if err != nil {
+		err = r.responses.DeleteResponse(c, responseID)
+		if err != nil && !errors.Is(err, model.ErrNoRecordDeleted) {
 			ctx.Logger().Errorf("failed to delete response: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
 		}
@@ -167,6 +197,10 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 		return nil
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return httpErr
+		}
 		ctx.Logger().Errorf("failed to delete response: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
 	}
@@ -175,7 +209,7 @@ func (r *Response) DeleteResponse(ctx echo.Context, responseID openapi.ResponseI
 }
 
 func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDInPath, req openapi.EditResponseJSONRequestBody) error {
-	limit, err := r.IQuestionnaire.GetQuestionnaireLimitByResponseID(ctx.Request().Context(), responseID)
+	limit, err := r.questionnaires.GetQuestionnaireLimitByResponseID(ctx.Request().Context(), responseID)
 	if err != nil {
 		if errors.Is(err, model.ErrRecordNotFound) {
 			ctx.Logger().Infof("failed to find response by response ID: %+v", err)
@@ -190,155 +224,106 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		return echo.NewHTTPError(http.StatusMethodNotAllowed, fmt.Errorf("unable edit the expired response"))
 	}
 
-	respondentDetail, err := r.IRespondent.GetRespondentDetail(ctx.Request().Context(), responseID)
+	respondentDetail, err := r.respondents.GetRespondentDetail(ctx.Request().Context(), responseID)
 	if err != nil {
+		if errors.Is(err, model.ErrRecordNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+		}
 		ctx.Logger().Errorf("failed to get respondent detail: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get respondent detail: %w", err))
 	}
 
-	questions, err := r.IQuestion.GetQuestions(ctx.Request().Context(), respondentDetail.QuestionnaireID)
+	privInfo, err := r.questionnaires.GetResponseReadPrivilegeInfoByQuestionnaireID(ctx.Request().Context(), "", respondentDetail.QuestionnaireID)
 	if err != nil {
-		ctx.Logger().Errorf("failed to get questions: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questions: %w", err))
-	}
-
-	responseMetas, err := responseBody2ResponseMetas(req.Body, questions)
-	if err != nil {
-		ctx.Logger().Infof("invalid response body: %+v", err)
-		return echo.NewHTTPError(http.StatusBadRequest, fmt.Errorf("invalid response body: %w", err))
-	}
-
-	// validationでチェック
-	questionIDs := make([]int, len(questions))
-	questionTypes := make(map[int]string, len(questions))
-	questionRequired := make(map[int]bool, len(questions))
-	for i, question := range questions {
-		questionIDs[i] = question.ID
-		questionTypes[question.ID] = question.Type
-		questionRequired[question.ID] = question.IsRequired
-	}
-
-	validations, err := r.IValidation.GetValidations(ctx.Request().Context(), questionIDs)
-	if err != nil {
-		ctx.Logger().Errorf("failed to get validations: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	validationMap := make(map[int]model.Validations, len(validations))
-	for _, validation := range validations {
-		validationMap[validation.QuestionID] = validation
-	}
-
-	options, err := r.IOption.GetOptions(ctx.Request().Context(), questionIDs)
-	if err != nil {
-		ctx.Logger().Errorf("failed to get options: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	optionMap := make(map[int][]model.Options, len(options))
-	for _, option := range options {
-		optionMap[option.QuestionID] = append(optionMap[option.QuestionID], option)
-	}
-
-	scaleLabels, err := r.IScaleLabel.GetScaleLabels(ctx.Request().Context(), questionIDs)
-	if err != nil {
-		ctx.Logger().Errorf("failed to get scale labels: %+v", err)
-		return echo.NewHTTPError(http.StatusInternalServerError, err)
-	}
-	scaleLabelMap := make(map[int]model.ScaleLabels, len(scaleLabels))
-	for _, scaleLabel := range scaleLabels {
-		scaleLabelMap[scaleLabel.QuestionID] = scaleLabel
-	}
-
-	for _, responseMeta := range responseMetas {
-		questionRequired[responseMeta.QuestionID] = false
-		switch questionTypes[responseMeta.QuestionID] {
-		case "Text", "TextArea":
-			if !req.IsDraft {
-				validation, ok := validationMap[responseMeta.QuestionID]
-				if !ok {
-					validation = model.Validations{}
-				}
-				err := r.IValidation.CheckTextValidation(validation, responseMeta.Data)
-				if err != nil {
-					if errors.Is(err, model.ErrTextMatching) {
-						ctx.Logger().Errorf("invalid text: %+v", err)
-						return echo.NewHTTPError(http.StatusBadRequest, err)
-					}
-					ctx.Logger().Errorf("invalid text: %+v", err)
-					return echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		case "Number":
-			if !req.IsDraft {
-				validation, ok := validationMap[responseMeta.QuestionID]
-				if !ok {
-					validation = model.Validations{}
-				}
-				err := r.IValidation.CheckNumberValidation(validation, responseMeta.Data)
-				if err != nil {
-					if errors.Is(err, model.ErrInvalidNumber) {
-						ctx.Logger().Errorf("invalid number: %+v", err)
-						return echo.NewHTTPError(http.StatusBadRequest, err)
-					}
-					ctx.Logger().Errorf("invalid number: %+v", err)
-					return echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		case "Checkbox", "MultipleChoice":
-		case "LinearScale":
-			if !req.IsDraft {
-				label, ok := scaleLabelMap[responseMeta.QuestionID]
-				if !ok {
-					label = model.ScaleLabels{}
-				}
-				err := r.IScaleLabel.CheckScaleLabel(label, responseMeta.Data)
-				if err != nil {
-					ctx.Logger().Errorf("invalid scale: %+v", err)
-					return echo.NewHTTPError(http.StatusBadRequest, err)
-				}
-			}
-		default:
-			ctx.Logger().Errorf("invalid question id: %+v", responseMeta.QuestionID)
-			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("invalid question id: %d", responseMeta.QuestionID))
+		if errors.Is(err, model.ErrRecordNotFound) {
+			return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
 		}
+		ctx.Logger().Errorf("failed to get questionnaire privilege info: %+v", err)
+		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get questionnaire privilege info: %w", err))
+	}
+	if decision := domain.AuthorizeResponseMutation(
+		domain.QuestionnaireAccess{IsPublished: privInfo.IsPublished},
+		domain.ResponseAccess{IsOwner: true},
+		domain.ActorRole{IsAdmin: true},
+	); decision != domain.DecisionAllowed {
+		return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
 	}
 
-	if !req.IsDraft {
-		for _, question := range questions {
-			if questionRequired[question.ID] {
-				ctx.Logger().Errorf("required question is not answered: %+v", question.ID)
-				return echo.NewHTTPError(http.StatusBadRequest, "required question is not answered")
-			}
-		}
+	if req.Revision != nil && *req.Revision != respondentDetail.Revision {
+		return echo.NewHTTPError(http.StatusConflict, "response has been updated")
+	}
+	if decision := domain.AuthorizeResponseDraftTransition(respondentDetail.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
+		ctx.Logger().Infof("unable to update the response to draft")
+		return echo.NewHTTPError(DecisionStatus(decision), "unable to update the response to draft")
 	}
 
-	err = r.ITransaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
-		err := r.IResponse.DeleteResponse(c, responseID)
+	err = r.transaction.Do(ctx.Request().Context(), nil, func(c context.Context) error {
+		lockedQ, err := r.questionnaires.LockQuestionnaireForUpdate(c, respondentDetail.QuestionnaireID)
 		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("questionnaire not found: %w", err))
+			}
+			ctx.Logger().Errorf("failed to lock questionnaire: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock questionnaire: %w", err))
+		}
+
+		lockedResp, err := r.respondents.LockRespondentForUpdate(c, responseID)
+		if err != nil {
+			if errors.Is(err, model.ErrRecordNotFound) {
+				return echo.NewHTTPError(http.StatusNotFound, fmt.Errorf("failed to find response by response ID: %w", err))
+			}
+			ctx.Logger().Errorf("failed to lock respondent: %+v", err)
+			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to lock respondent: %w", err))
+		}
+		if lockedResp.QuestionnaireID != lockedQ.ID {
+			return echo.NewHTTPError(http.StatusInternalServerError, errors.New("respondent questionnaire mismatch"))
+		}
+		if decision := domain.AuthorizeResponseMutation(
+			domain.QuestionnaireAccess{
+				IsPublished: lockedQ.IsPublished,
+				IsDueOver:   lockedQ.ResTimeLimit.Valid && lockedQ.ResTimeLimit.Time.Before(time.Now()),
+			},
+			domain.ResponseAccess{IsOwner: true},
+			domain.ActorRole{IsAdmin: true},
+		); decision != domain.DecisionAllowed {
+			if !lockedQ.IsPublished {
+				return echo.NewHTTPError(DecisionStatus(decision), "The questionnaire is not published.")
+			}
+			return echo.NewHTTPError(DecisionStatus(decision), fmt.Errorf("unable edit the expired response"))
+		}
+		if req.Revision != nil && *req.Revision != lockedResp.Revision {
+			return echo.NewHTTPError(http.StatusConflict, "response has been updated")
+		}
+		if decision := domain.AuthorizeResponseDraftTransition(lockedResp.SubmittedAt.Valid, req.IsDraft); decision != domain.DecisionAllowed {
+			return echo.NewHTTPError(DecisionStatus(decision), "unable to update the response to draft")
+		}
+
+		responseMetas, err := r.questions.buildAnswers(c, lockedResp.QuestionnaireID, req.Body, req.IsDraft)
+		if err != nil {
+			ctx.Logger().Infof("invalid response: %+v", err)
+			return err
+		}
+
+		err = r.responses.DeleteResponse(c, responseID)
+		if err != nil && !errors.Is(err, model.ErrNoRecordDeleted) {
 			ctx.Logger().Errorf("failed to delete response: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to delete response: %w", err))
 		}
-		if !respondentDetail.SubmittedAt.Valid {
-			if !req.IsDraft {
-				err = r.IRespondent.UpdateSubmittedAt(c, responseID)
-				if err != nil {
-					ctx.Logger().Errorf("failed to update submitted at: %+v", err)
-					return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update submitted at: %w", err))
-				}
-			}
-		} else {
-			if req.IsDraft {
-				ctx.Logger().Errorf("unable to update the response to draft")
-				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("unable to update the response to draft"))
+		if !lockedResp.SubmittedAt.Valid && !req.IsDraft {
+			err = r.respondents.UpdateSubmittedAt(c, responseID)
+			if err != nil {
+				ctx.Logger().Errorf("failed to update submitted at: %+v", err)
+				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update submitted at: %w", err))
 			}
 		}
-		err = r.IRespondent.UpdateModifiedAt(c, responseID)
+		err = r.respondents.UpdateModifiedAt(c, responseID)
 		if err != nil {
 			ctx.Logger().Errorf("failed to update modified at: %+v", err)
 			return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update modified at: %w", err))
 		}
 
 		if len(responseMetas) > 0 {
-			err = r.IResponse.InsertResponses(c, responseID, responseMetas)
+			err = r.responses.InsertResponses(c, responseID, responseMetas)
 			if err != nil {
 				ctx.Logger().Errorf("failed to insert responses: %+v", err)
 				return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to insert responses: %w", err))
@@ -348,6 +333,10 @@ func (r *Response) EditResponse(ctx echo.Context, responseID openapi.ResponseIDI
 		return nil
 	})
 	if err != nil {
+		var httpErr *echo.HTTPError
+		if errors.As(err, &httpErr) {
+			return httpErr
+		}
 		ctx.Logger().Errorf("failed to update response: %+v", err)
 		return echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to update response: %w", err))
 	}

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "visibility",
+    "paths": ["domain/policy", "controller/middleware", "main.go", "client/models/questionnaire", "client/components/questionnaire-detail/"],
+    "risk": "high",
+    "invariant": "回答者限定の結果は、管理者か提出済みの回答が残っている本人だけが取得できる。"
+  },
+  {
+    "id": "targeting",
+    "paths": ["spec/domain.qnt", "domain/policy", "controller/remind_status", "controller/response", "client/components/questionnaire-detail/"],
+    "risk": "medium",
+    "invariant": "対象者の指定はリマインドの初期設定に使われる。対象者かどうかだけで、公開中のアンケートに回答できる人は変わらない。"
+  },
+  {
+    "id": "retry",
+    "paths": ["controller/idempotency", "model/idempotency", "client/composables/use-idempotency", "client/composables/type-fetch/", "client/components/questionnaire-form/new-"],
+    "risk": "high",
+    "invariant": "保存後に応答が届かず同じ内容を再送しても、保存件数と公開通知は増えない。"
+  },
+  {
+    "id": "anonymous",
+    "paths": ["controller/adapter", "model/respondent", "client/components/questionnaire-result/", "client/components/response-detail/"],
+    "risk": "high",
+    "invariant": "匿名の集計とエクスポートには回答者の識別子が含まれず、提出した内容と件数は保たれる。"
+  },
+  {
+    "id": "draft",
+    "paths": ["controller/response", "usecase/answer", "client/components/response-form/", "client/components/ui/question-element/", "client/pages/responses/"],
+    "risk": "high",
+    "invariant": "下書きの再開で回答が別の設問に移らず、提出後に古い画面から下書きに戻せない。"
+  },
+  {
+    "id": "deadline",
+    "paths": ["controller/reminder", "model/reminder", "client/composables/use-response-deadline", "client/components/questionnaire-detail/questionnaire-actions"],
+    "risk": "high",
+    "invariant": "締切後の書き込みは保存されず、受付再開後は新しい期限と本人の通知設定が反映される。"
+  },
+  {
+    "id": "questions",
+    "paths": ["controller/question", "domain/question", "usecase/question", "model/question", "model/validation", "client/components/questionnaire-form/", "client/models/question", "docs/swagger/"],
+    "risk": "high",
+    "invariant": "設問を複製しても元の制約や選択肢は変わらず、保存した設定と回答時の検証が一致する。"
+  },
+  {
+    "id": "explorer",
+    "paths": ["client/components/explorer/", "client/composables/explorer/", "client/pages/explorer", "model/questionnaires", "questionnaire_list", "usecase/search"],
+    "risk": "medium",
+    "invariant": "一覧、件数、URL は最後に確定した絞り込み条件を反映し、他人の未公開アンケートを含まない。"
+  },
+  {
+    "id": "focus",
+    "paths": ["client/components/ui/base/", "client/assets/style/", "client/components/questionnaire-form/user-specifier"],
+    "risk": "medium",
+    "invariant": "候補の選択やキャンセルで別の入力欄の値が変わらず、次の操作対象にキーボードで到達できる。"
+  }
+]
