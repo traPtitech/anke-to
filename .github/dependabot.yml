@@ -120,7 +120,7 @@ updates:
       default-days: 3
     ignore:
       # App の OIDC ポリシーと同時に更新する。
-      - dependency-name: "traPtitech/manifest/.github/workflows/update-anke-to.yaml"
+      - dependency-name: "traPtitech/manifest/.github/workflows/update-images.yaml"
     groups:
       actions:
         patterns: ["*"]

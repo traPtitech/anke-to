@@ -5,11 +5,14 @@ import { fileURLToPath } from 'node:url';
 const images = ['anke-to', 'anke-to-ui'];
 const stable = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
 
+export function latestStableTag(tags) {
+  return tags.filter((tag) => stable.test(tag)).sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))[0];
+}
+
 export function nextTag(tags, bump) {
   const index = ['major', 'minor', 'patch'].indexOf(bump);
   if (index < 0) throw new Error('Unknown release type');
-  const versions = tags.filter((tag) => stable.test(tag)).map((tag) => tag.slice(1).split('.').map(Number));
-  const [latest] = versions.sort((a, b) => b[0] - a[0] || b[1] - a[1] || b[2] - a[2]);
+  const latest = latestStableTag(tags)?.slice(1).split('.').map(Number);
   if (!latest) throw new Error('No stable release tag found');
   latest[index]++;
   return 'v' + latest.fill(0, index + 1).join('.');
