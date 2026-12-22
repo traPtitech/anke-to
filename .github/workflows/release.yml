@@ -104,17 +104,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ needs.plan.outputs.tag }}
         run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
-
-  run-manifest-renovate:
-    name: Run Renovate on manifest
-    needs: [image, release]
-    if: >-
-      !cancelled() && needs.image.result == 'success' &&
-      (github.event_name != 'workflow_dispatch' || needs.release.result == 'success')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions: {}
-    steps:
-      - run: gh api --method POST /repos/traPtitech/manifest/actions/workflows/renovate.yaml/dispatches -f ref=main
-        env:
-          GH_TOKEN: ${{ secrets.PAT_TOKEN }}

@@ -1,0 +1,49 @@
+name: Deploy
+
+# タグの push でも、manifest への認証は main 上のこの workflow だけが行う。
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  # 公開元と更新対象を確認してから、書き込み権限のある workflow を呼ぶ。
+  plan:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      # workflow_run の github.sha はデフォルトブランチのコミット。公開元のコードは実行しない。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/deploy.mjs
+
+  update:
+    needs: plan
+    if: needs.plan.outputs.tag != ''
+    concurrency:
+      # plan の完了順はリリース順とは限らない。main と各安定版で待機枠を分ける。
+      group: deploy-anke-to-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    # この SHA は trap-manifest-updater の OIDC ポリシーの job_workflow_ref と揃える。
+    uses: traPtitech/manifest/.github/workflows/update-images.yaml@0b86f0769901e1daeca9a62cacf4c44cdf05d9e2
+    with:
+      tag: ${{ needs.plan.outputs.tag }}
