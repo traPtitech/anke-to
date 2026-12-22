@@ -44,6 +44,6 @@ jobs:
       contents: read
       id-token: write
     # この SHA は trap-manifest-updater の OIDC ポリシーの job_workflow_ref と揃える。
-    uses: traPtitech/manifest/.github/workflows/update-images.yaml@0b86f0769901e1daeca9a62cacf4c44cdf05d9e2
+    uses: traPtitech/manifest/.github/workflows/update-images.yaml@2ca9d54dd4ae4093e9a027c4b3db99e0791861af
     with:
       tag: ${{ needs.plan.outputs.tag }}
