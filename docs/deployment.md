@@ -8,7 +8,7 @@
 
 ## 再利用 workflow の SHA を更新する
 
-1. [manifest 側の手順](https://github.com/traPtitech/manifest/blob/main/.github/image-updates/README.md) に沿って変更をレビューし、manifest に取り込みます。更新先のコミットに workflow と更新スクリプトが両方含まれることを確認し、40桁の SHA を取得します。現在の SHA は Deploy の `uses` で確認できます。
+1. [manifest 側の手順](https://github.com/traPtitech/manifest/blob/main/.github/image-updates/README.md) に沿って変更をレビューし、manifest に取り込みます。マージ後の `main` から、workflow と更新スクリプトが両方含まれるコミットの40桁の SHA を取得します。manifest は squash マージ後にブランチを削除するため、PR のブランチの SHA を指定すると Actions は workflow を見つけられません。現在の SHA は Deploy の `uses` で確認できます。
 2. [App の信頼ポリシー](https://github.com/organizations/traPtitech/settings/apps/trap-manifest-updater/workload_federation_policies) で旧ポリシーを残し、新しい SHA 用のポリシーを追加します。呼び出し元は `traPtitech/anke-to` の `main` 上の `.github/workflows/deploy.yml`、イベントは `workflow_run` のみです。`runner_environment` は `github-hosted`、`job_workflow_ref` は `traPtitech/manifest/.github/workflows/update-images.yaml@<新しいSHA>` と完全一致させます。
 3. このリポジトリで Deploy の `uses` を同じ値に更新し、`node --test .github/scripts/*.test.mjs` を実行して PR を作ります。パスを変更した場合は [Dependabot の除外対象](../.github/dependabot.yml) も揃えます。
 4. マージ後に開発用イメージに差分が出たら、[Deploy の実行結果](https://github.com/traPtitech/anke-to/actions/workflows/deploy.yml) から [manifest の更新コミット](https://github.com/traPtitech/manifest/commits/main/anke-to-dev/) を開き、対象ファイルの `image` 行と Argo CD の同期を確認します。差分がない場合は App の認証を省きます。新 SHA での書き込みが成功し、旧 SHA の実行が終了したら旧ポリシーを削除します。

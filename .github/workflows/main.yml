@@ -29,6 +29,18 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - run: node --test .github/scripts/*.test.mjs
+      # manifest は squash マージ後にブランチを消す。main にない SHA は Actions が解決できない。
+      - name: Require the pinned manifest workflow to be on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(sed -nE 's|^ *uses: traPtitech/manifest/.*@([0-9a-f]{40})$|\1|p' .github/workflows/deploy.yml)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          status=$(gh api "repos/traPtitech/manifest/compare/$sha...main" --jq .status)
+          if [[ "$status" != ahead && "$status" != identical ]]; then
+            echo "::error file=.github/workflows/deploy.yml::$sha は manifest の main に含まれていません。マージ後の main の SHA を指定してください。"
+            exit 1
+          fi
       - id: changes
         if: github.event_name == 'pull_request'
         # PR のマージ結果を第1親と比較し、Markdown だけの変更では E2E を省く。
