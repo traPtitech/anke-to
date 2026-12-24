@@ -8,6 +8,12 @@ inputs:
   go:
     description: Go のモジュールとビルドのキャッシュを使う
     default: "false"
+  go-cache:
+    description: Go のキャッシュの名前 (空ならジョブ名)
+    default: ""
+  go-cache-save:
+    description: Go のキャッシュを保存する。同じ名前を共有するジョブでは、最も多くコンパイルするものだけ true にする
+    default: "true"
   pnpm:
     description: pnpm のストアのキャッシュを使う
     default: "false"
@@ -22,13 +28,23 @@ runs:
       with:
         version: 2026.12.14
         install_args: ${{ inputs.tools }}
-    - if: inputs.go == 'true'
+    - if: inputs.go == 'true' && inputs.go-cache-save == 'true'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ~/go/pkg/mod
           ~/.cache/go-build
-        key: go-${{ runner.os }}-${{ hashFiles('mise.lock', 'go.sum') }}-${{ github.job }}
+        key: go-${{ runner.os }}-${{ hashFiles('mise.lock', 'go.sum') }}-${{ inputs.go-cache || github.job }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ hashFiles('mise.lock', 'go.sum') }}-
+          go-${{ runner.os }}-
+    - if: inputs.go == 'true' && inputs.go-cache-save != 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/go/pkg/mod
+          ~/.cache/go-build
+        key: go-${{ runner.os }}-${{ hashFiles('mise.lock', 'go.sum') }}-${{ inputs.go-cache || github.job }}
         restore-keys: |
           go-${{ runner.os }}-${{ hashFiles('mise.lock', 'go.sum') }}-
           go-${{ runner.os }}-

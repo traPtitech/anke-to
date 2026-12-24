@@ -31,7 +31,8 @@ jobs:
           go: "true"
           pnpm: "true"
       - run: mise run install:e2e
-      - run: mise exec -- pnpm --dir e2e exec playwright install --with-deps chromium
+      # 必要なライブラリはランナーに入っている。--with-deps は apt の配信が遅いと十数分止まる
+      - run: mise exec -- pnpm --dir e2e exec playwright install chromium
       - run: mise run e2e
       - name: Upload E2E report and artifacts
         if: always()
