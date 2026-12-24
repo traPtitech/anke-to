@@ -144,7 +144,7 @@ const handleCopyRespondents = async () => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .sidebar-section {
   display: flex;
   flex-direction: column;
@@ -153,13 +153,13 @@ const handleCopyRespondents = async () => {
 
 .sidebar-section-title {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  padding-bottom: 8px;
+  margin: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--app-text);
-  margin: 0;
-  padding-bottom: 8px;
   border-bottom: 1px solid var(--app-surface-200);
 }
 
@@ -177,8 +177,8 @@ const handleCopyRespondents = async () => {
 
 .sidebar-people-header {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 
 .copy-mentions-trigger {

@@ -55,12 +55,12 @@ const name = `scale-input-${useId()}`;
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-scale-container {
   display: flex;
   flex-direction: row;
-  align-items: center;
   gap: 12px;
+  align-items: center;
   min-width: 0;
 }
 
@@ -74,8 +74,8 @@ const name = `scale-input-${useId()}`;
 
 .rating-wrapper {
   display: flex;
-  flex-direction: column;
   flex-shrink: 0;
+  flex-direction: column;
   align-items: center;
 }
 
@@ -88,16 +88,16 @@ const name = `scale-input-${useId()}`;
 
 .rating-label {
   display: inline-block;
-  text-align: center;
   width: 20px;
   font-size: 12px;
   color: var(--app-text-muted);
+  text-align: center;
 }
 
 .scale-answer-display {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   max-width: 100%;
 }
 
@@ -106,16 +106,16 @@ const name = `scale-input-${useId()}`;
 }
 
 .scale-answer-sub {
+  margin-left: 4px;
   font-size: 12px;
   color: var(--app-text-muted);
-  margin-left: 4px;
 }
 
-@media screen and (max-width: variables.$breakpoint-sm) {
+@media screen and (max-width: 480px) {
   .question-element-scale-container {
     flex-direction: column;
-    align-items: flex-start;
     gap: 12px;
+    align-items: flex-start;
   }
 }
 </style>

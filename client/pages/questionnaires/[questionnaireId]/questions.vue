@@ -88,7 +88,7 @@ const handleRetry = async () => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .question-list-page-state {
   display: flex;
   flex-direction: column;
@@ -96,13 +96,13 @@ const handleRetry = async () => {
 }
 
 .question-list-page {
-  width: 100%;
-  max-width: 960px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 18px;
+  width: 100%;
+  max-width: 960px;
   padding-bottom: 24px;
+  margin: 0 auto;
 }
 
 .question-list-nav {
@@ -111,10 +111,10 @@ const handleRetry = async () => {
 }
 
 .question-list-header {
+  padding: 18px 20px;
+  background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: 10px;
-  background: var(--app-surface-0);
-  padding: 18px 20px;
 }
 
 .question-list-title {
@@ -124,34 +124,34 @@ const handleRetry = async () => {
 }
 
 .question-list-empty {
-  border: 1px solid var(--app-surface-200);
-  border-radius: 10px;
   padding: 16px;
   color: var(--app-text-muted);
   background: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 10px;
 }
 
 .question-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
 }
 
 .question-item {
-  border: 1px solid var(--app-surface-200);
-  border-radius: 10px;
   padding: 16px 18px;
   background: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 10px;
 }
 
 .question-item-head {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
 }
 
 .question-index {
@@ -168,25 +168,25 @@ const handleRetry = async () => {
 .question-required-chip {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
   padding: 2px 10px;
   font-size: 12px;
   font-weight: 700;
+  border-radius: 999px;
 }
 
 .question-type-chip {
-  background: var(--app-surface-100);
   color: inherit;
+  background: var(--app-surface-100);
 }
 
 .question-required-chip {
-  background: hsl(0, 62%, 50%);
   color: #fff;
+  background: hsl(0, 62%, 50%);
 }
 
 .question-required-chip-optional {
-  background: var(--app-surface-200);
   color: var(--app-text-muted);
+  background: var(--app-surface-200);
 }
 
 .question-description {
@@ -195,20 +195,20 @@ const handleRetry = async () => {
 }
 
 .question-options {
-  margin: 10px 0 0;
-  padding-left: 18px;
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding-left: 18px;
+  margin: 10px 0 0;
 }
 
 .question-meta {
-  margin-top: 10px;
   display: flex;
-  gap: 14px;
-  color: var(--app-text-muted);
-  font-size: 13px;
   flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--app-text-muted);
 }
 
 @media screen and (max-width: 640px) {

@@ -10,7 +10,7 @@ const props = defineProps<{
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .questionnaire-grid-container {
   display: flex;
   flex-direction: column;

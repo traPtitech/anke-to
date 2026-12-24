@@ -42,7 +42,7 @@ const answerModel = computed({
   />
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-number {
   width: min(100%, 240px);
 }

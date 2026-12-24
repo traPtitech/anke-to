@@ -103,27 +103,27 @@ const handleRemoveQuestion = async (index: number) => {
   </form>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-form-container {
+  box-sizing: content-box;
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
   max-width: 1080px;
+  padding-right: 176px;
   padding-bottom: 320px;
   margin: 0 auto;
-  padding-right: 176px;
-  box-sizing: content-box;
 }
 
 .questionnaire-form-fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
 }
 
 .questions-container {
@@ -135,9 +135,9 @@ const handleRemoveQuestion = async (index: number) => {
 
 .question-container.question-container.question-container {
   position: relative;
+  padding: 16px;
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  padding: 16px 16px 16px 16px;
 }
 
 .question-card {
@@ -158,8 +158,8 @@ const handleRemoveQuestion = async (index: number) => {
   top: -8px;
   right: 0;
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   font-weight: bold;
 }
 
@@ -175,10 +175,10 @@ const handleRemoveQuestion = async (index: number) => {
   cursor: default;
 }
 
-@media screen and (max-width: variables.$breakpoint-sm) {
+@media screen and (max-width: 480px) {
   .question-container.question-container.question-container {
-    padding: 8px 8px 8px 4px;
     gap: 4px;
+    padding: 8px 8px 8px 4px;
   }
 }
 
@@ -195,9 +195,9 @@ const handleRemoveQuestion = async (index: number) => {
 }
 
 .question-add-button {
-  padding: 4px;
   width: 2rem;
   height: 2rem;
+  padding: 4px;
 }
 
 .question-control {
@@ -206,11 +206,11 @@ const handleRemoveQuestion = async (index: number) => {
 
 .form-action-buttons-container {
   position: fixed;
-  transform: translateX(1096px);
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 180px;
+  transform: translateX(1096px);
 }
 
 .form-action-buttons {
@@ -221,10 +221,10 @@ const handleRemoveQuestion = async (index: number) => {
 
 .form-validation-error-message {
   display: flex;
-  align-items: center;
   gap: 4px;
-  color: var(--app-red-600);
+  align-items: center;
   justify-content: end;
+  color: var(--app-red-600);
 }
 
 .form-validation-error-messages {
@@ -236,8 +236,8 @@ const handleRemoveQuestion = async (index: number) => {
 @media screen and (max-width: 1600px) {
   .form-action-buttons-container {
     position: static;
-    transform: none;
     width: auto;
+    transform: none;
   }
 
   .form-action-buttons {
@@ -251,7 +251,7 @@ const handleRemoveQuestion = async (index: number) => {
   }
 }
 
-@media screen and (max-width: variables.$breakpoint-sm) {
+@media screen and (max-width: 480px) {
   .form-action-buttons {
     flex-direction: column;
   }

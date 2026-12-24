@@ -25,20 +25,20 @@ const loadingText = computed(() => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .detail-loading-indicator {
   display: flex;
   flex-direction: column;
+  gap: 16px;
   align-items: center;
   justify-content: center;
-  gap: 16px;
   width: 100%;
   min-height: 260px;
-  margin: 0 auto;
   padding: 36px 20px;
+  margin: 0 auto;
+  background-color: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: 6px;
-  background-color: var(--app-surface-0);
 }
 
 .detail-loading-indicator.questionnaire {
@@ -61,8 +61,8 @@ const loadingText = computed(() => {
 .loading-text {
   margin: 0;
   font-size: 14px;
-  color: inherit;
   font-weight: 500;
+  color: inherit;
 }
 
 @media screen and (max-width: 560px) {

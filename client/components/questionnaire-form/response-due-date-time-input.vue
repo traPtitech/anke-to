@@ -192,7 +192,7 @@ const dueMinute = computed({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .response-due-date-time-input {
   display: flex;
   flex-direction: column;
@@ -233,17 +233,17 @@ const dueMinute = computed({
 
 .custom-time-picker {
   display: flex;
-  justify-content: center;
-  align-items: center;
   gap: 4px;
+  align-items: center;
+  justify-content: center;
   padding-block: 8px;
+}
 
-  :deep(.base-inputnumber-input) {
-    width: 3rem;
-    text-align: center;
-    padding-inline: 0.25rem;
-    z-index: 1;
-  }
+.custom-time-picker :deep(.base-inputnumber-input) {
+  z-index: 1;
+  width: 3rem;
+  padding-inline: 0.25rem;
+  text-align: center;
 }
 
 .time-colon {
@@ -258,8 +258,8 @@ const dueMinute = computed({
 
 .invalid-message {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   color: var(--app-red-500);
 }
 </style>

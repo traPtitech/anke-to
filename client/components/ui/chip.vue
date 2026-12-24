@@ -22,16 +22,16 @@ const props = withDefaults(
   </span>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .ui-chip {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
-  border-radius: 999px;
+  align-items: center;
+  font-weight: 500;
   line-height: 1.4;
   white-space: nowrap;
   border: 1px solid transparent;
-  font-weight: 500;
+  border-radius: 999px;
 }
 
 .ui-chip--sm {
@@ -45,14 +45,14 @@ const props = withDefaults(
 }
 
 .ui-chip--neutral {
-  background-color: var(--app-surface-100);
   color: var(--app-text);
+  background-color: var(--app-surface-100);
 }
 
 .ui-chip--primary,
 .ui-chip--highlighted {
-  background-color: var(--app-primary-50);
   color: var(--app-primary-700);
+  background-color: var(--app-primary-50);
   border-color: var(--app-primary-200);
 }
 </style>

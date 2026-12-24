@@ -35,21 +35,21 @@ defineEmits<{
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .error-state-panel {
-  border: 1px solid var(--app-red-200);
-  border-radius: 12px;
-  background-color: var(--app-surface-0);
-  width: 100%;
-  max-width: 800px;
-  margin: 16px auto;
-  padding: 24px 20px;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 12px;
-  text-align: center;
+  align-items: center;
+  width: 100%;
+  max-width: 800px;
+  padding: 24px 20px;
+  margin: 16px auto;
   color: var(--app-red-900);
+  text-align: center;
+  background-color: var(--app-surface-0);
+  border: 1px solid var(--app-red-200);
+  border-radius: 12px;
 }
 
 .error-state-icon {
@@ -58,8 +58,8 @@ defineEmits<{
 
 .error-state-title {
   margin: 0;
-  font-weight: 700;
   font-size: 20px;
+  font-weight: 700;
   line-height: 1.4;
 }
 
@@ -70,9 +70,9 @@ defineEmits<{
 }
 
 .error-state-retry {
-  width: auto;
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  width: auto;
 }
 </style>

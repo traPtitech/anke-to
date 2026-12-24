@@ -40,7 +40,7 @@ const optionIds = question.value.options.map(() => useId());
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-single-choice-container {
   display: flex;
   flex-direction: column;

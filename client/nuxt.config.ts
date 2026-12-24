@@ -36,15 +36,6 @@ export default defineNuxtConfig({
     // 都度圧縮するより転送量が小さく (brotli)、配信サーバーの CPU も使わない。
     compressPublicAssets: { brotli: true, gzip: true },
   },
-  vite: {
-    css: {
-      preprocessorOptions: {
-        scss: {
-          additionalData: '@use "~/assets/style/variables";',
-        },
-      },
-    },
-  },
   typescript: {
     typeCheck: false,
   },

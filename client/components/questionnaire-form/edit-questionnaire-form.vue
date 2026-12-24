@@ -181,7 +181,7 @@ const handleSend = async () => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .edit-questionnaire-container {
   display: flex;
   flex-direction: column;

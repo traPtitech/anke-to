@@ -150,8 +150,8 @@ jobs:
           path: |
             client/.cache
             e2e/.cache
-          key: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/stylelint.config.*') }}-${{ github.sha }}
-          restore-keys: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/stylelint.config.*') }}-
+          key: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/.stylelintrc.cjs') }}-${{ github.sha }}
+          restore-keys: lint-${{ runner.os }}-${{ hashFiles('client/pnpm-lock.yaml', 'client/eslint.config.mjs', 'client/.stylelintrc.cjs') }}-
       - run: mise run check-client
 
   client-test:

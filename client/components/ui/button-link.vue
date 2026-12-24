@@ -42,19 +42,19 @@ const handleClick = (event: MouseEvent) => {
   </NuxtLink>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .button-link-anchor {
   display: inline-flex;
+  gap: 6px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   min-height: 40px;
   padding: 0.625rem 1rem;
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
   font-weight: 600;
   line-height: 1;
   text-decoration: none;
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-md);
   transition:
     background-color 0.18s ease,
     border-color 0.18s ease,
@@ -63,25 +63,25 @@ const handleClick = (event: MouseEvent) => {
 }
 
 .button-link-primary {
-  border-color: var(--app-primary-500);
-  background-color: var(--app-primary-500);
   color: white;
+  background-color: var(--app-primary-500);
+  border-color: var(--app-primary-500);
 }
 
 .button-link-primary:hover {
-  border-color: var(--app-primary-600);
   background-color: var(--app-primary-600);
+  border-color: var(--app-primary-600);
 }
 
 .button-link-secondary {
-  border-color: var(--app-secondary-border);
-  background-color: transparent;
   color: var(--app-secondary-text);
+  background-color: transparent;
+  border-color: var(--app-secondary-border);
 }
 
 .button-link-secondary:hover {
-  border-color: var(--app-secondary-border-hover);
   background-color: var(--app-surface-100);
+  border-color: var(--app-secondary-border-hover);
 }
 
 .button-link-ghost {
@@ -110,7 +110,7 @@ const handleClick = (event: MouseEvent) => {
 }
 
 .button-link-block {
-  width: 100%;
   justify-content: center;
+  width: 100%;
 }
 </style>

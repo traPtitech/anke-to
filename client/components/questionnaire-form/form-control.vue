@@ -120,12 +120,12 @@ watch(
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .form-control-container {
-  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
 }
 
 .form-control-description {
@@ -140,28 +140,28 @@ watch(
 
 .invalid-message {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   line-height: 20px;
   color: var(--app-red-500);
 }
 
 .form-control-footer {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
   gap: 16px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 .form-control-footer-actions {
   display: flex;
-  align-items: center;
   gap: 16px;
+  align-items: center;
 }
 
 .form-control-footer-buttons {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 </style>

@@ -29,7 +29,7 @@ const maxValue = computed({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .form-control-element-number-input-container {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

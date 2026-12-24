@@ -156,7 +156,7 @@ const {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .explorer-filter-panel {
   display: flex;
   flex-direction: column;
@@ -165,10 +165,10 @@ const {
 }
 
 .filter-shell {
+  overflow: visible;
+  background-color: var(--app-surface-0);
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  background-color: var(--app-surface-0);
-  overflow: visible;
 }
 
 @media screen and (max-width: 560px) {

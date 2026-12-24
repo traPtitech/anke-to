@@ -43,13 +43,13 @@ const handleCopy = async () => {
   </BaseButton>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .copy-respondents-button {
   display: inline-flex;
   flex-shrink: 0;
+  gap: 6px;
   align-items: center;
   justify-content: center;
-  gap: 6px;
   padding: 6px;
   font-size: 12px;
   white-space: nowrap;

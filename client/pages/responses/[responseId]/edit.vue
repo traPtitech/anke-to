@@ -49,7 +49,7 @@ usePageSeo({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .response-edit-page-state {
   display: flex;
   flex-direction: column;

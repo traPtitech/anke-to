@@ -31,7 +31,7 @@ const handleSelectTab = (key: string) => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .tab-row {
   padding: 10px 0;
   background-color: var(--app-surface-0);

@@ -29,7 +29,7 @@ const { showError } = useQuestionValidity(() => question.value);
   />
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-text {
   width: 100%;
 }

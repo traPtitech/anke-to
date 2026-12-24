@@ -11,7 +11,7 @@ const styleFiles = (dir: string): string[] =>
   readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) return styleFiles(path);
-    return /\.(vue|css|scss)$/.test(entry.name) ? [path] : [];
+    return /\.(vue|css)$/.test(entry.name) ? [path] : [];
   });
 
 it(`position-try-fallbacks には ${MAX_FALLBACKS}つまでしか書かない`, () => {

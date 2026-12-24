@@ -75,30 +75,30 @@ usePageSeo({
   <ResponseForm v-else :key="data.questionnaire_id" :questionnaire="data" />
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .state-panel {
   display: flex;
   flex-direction: column;
   gap: 12px;
   align-items: center;
-  text-align: center;
   width: 100%;
   max-width: 800px;
-  margin: 16px auto;
   padding: 20px;
-  border-radius: 12px;
+  margin: 16px auto;
+  text-align: center;
   background-color: var(--app-surface-0);
+  border-radius: 12px;
 }
 
 .state-panel-warning {
-  border: 1px solid var(--app-surface-300);
   color: var(--app-text);
+  border: 1px solid var(--app-surface-300);
 }
 
 .state-panel-title {
   margin: 0;
-  font-weight: 700;
   font-size: 20px;
+  font-weight: 700;
   line-height: 1.4;
 }
 
@@ -115,8 +115,8 @@ usePageSeo({
 .state-panel-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 12px;
+  justify-content: center;
   margin-top: 1.5rem;
 }
 </style>

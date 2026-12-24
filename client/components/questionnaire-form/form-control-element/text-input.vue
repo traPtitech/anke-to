@@ -29,7 +29,7 @@ const maxLength = computed({
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .form-control-element-text-input {
   display: flex;
   flex-direction: column;
