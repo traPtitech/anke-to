@@ -3,13 +3,11 @@ import IconButton from '~/components/ui/icon-button.vue';
 import { postNewQuestionnaire, useMe } from '~/composables/type-fetch/anke-to/client';
 import { convertToBody } from './converter';
 import QuestionnaireFormBase from './questionnaire-form-base.vue';
-import { checkValidity, useStoreNewQuestionnaireForm } from './store';
+import { checkValidity, useNewQuestionnaireForm } from './store';
 
 const toast = useToast();
 
-const newQuestionnaireFormStore = useStoreNewQuestionnaireForm();
-const { state, isDirty } = storeToRefs(newQuestionnaireFormStore);
-const { reset, ensureDefaultAdminUser } = newQuestionnaireFormStore;
+const { state, isDirty, reset, ensureDefaultAdminUser } = useNewQuestionnaireForm();
 const isValidQuestionnaire = computed(() => checkValidity(state.value).ok);
 const { data: me } = useMe();
 const saveLoading = ref(false);

@@ -4,7 +4,7 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
 import NewQuestionnaireForm from './new-questionnaire-form.vue';
-import { useStoreNewQuestionnaireForm } from './store';
+import { useNewQuestionnaireForm } from './store';
 
 const { post, navigate, toast } = vi.hoisted(() => ({ post: vi.fn(), navigate: vi.fn(), toast: vi.fn() }));
 mockNuxtImport('navigateTo', () => navigate);
@@ -23,7 +23,7 @@ const button = (label: string) => {
 };
 beforeEach(async () => {
   vi.resetAllMocks();
-  useStoreNewQuestionnaireForm().reset();
+  useNewQuestionnaireForm().reset();
   wrapper = await mountSuspended(NewQuestionnaireForm, { global: { stubs: { Icon: true, UserSpecifierInput: true } } });
 });
 afterEach(() => {
