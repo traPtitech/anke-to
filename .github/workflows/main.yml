@@ -97,6 +97,9 @@ jobs:
         with:
           tools: ${{ matrix.tools }}
           go: ${{ matrix.task != 'spectral' && 'true' || 'false' }}
+          # 同じキーは最初に終わったジョブだけが保存できる。全パッケージをコンパイルする Build のものを共有する
+          go-cache: server-build
+          go-cache-save: ${{ matrix.task == 'build' && 'true' || 'false' }}
       - run: mise run server:${{ matrix.task }}
       - if: matrix.task == 'build'
         run: mise run build
@@ -189,9 +192,20 @@ jobs:
         with:
           tools: node jq npm:@informalsystems/quint
           quint: "true"
+      # 毎回異なる乱数で探索するので、仕様が同じでも実行する
       - run: mise run spec-check
-      - run: mise run spec-traces --check
-      - run: mise run spec-verify
+      # 次の2つは入力が同じなら結果も同じ。成功した入力の組を記録し、仕様やツールが変わったときだけ実行する
+      - id: spec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .spec-verified
+          key: spec-verified-${{ runner.os }}-${{ hashFiles('spec/**', 'mise.toml', 'mise.lock', '.mise/tasks/spec-*', '.mise/tasks/quint-evaluator', '.github/actions/setup/action.yml', '.github/workflows/main.yml') }}
+      - if: steps.spec.outputs.cache-hit != 'true'
+        run: mise run spec-traces --check
+      - if: steps.spec.outputs.cache-hit != 'true'
+        run: mise run spec-verify
+      - if: steps.spec.outputs.cache-hit != 'true'
+        run: touch .spec-verified
 
   dependabot:
     name: Merge Dependabot minor and patch updates

@@ -34,7 +34,7 @@ mise run dev
 
 [Actions の Release](https://github.com/traPtitech/anke-to/actions/workflows/release.yml) で **Run workflow** を開き、`main` と更新する桁 (`patch`、`minor`、`major`) を選びます。たとえば最新の安定版が `v3.6.1` なら、`patch` で `v3.6.2`、`minor` で `v3.7.0` になります。
 
-実行時点のコミットで CI と E2E が通り、両イメージの公開に成功すると、タグとリリースノートを作ります。同じコミットに安定版のタグがあるときは新しいバージョンを発行しません。
+実行時点のコミットで CI と E2E が通り (`main` への push で成功済みなら再実行しません)、両イメージの公開に成功すると、タグとリリースノートを作ります。同じコミットに安定版のタグがあるときは新しいバージョンを発行しません。
 
 Dependabot の PR は CI と E2E がすべて通り、更新がすべて minor または patch のときに自動で承認・マージします。メジャー更新、更新種別が不明なもの、別のコミットを追加した PR は手動で確認します。
 

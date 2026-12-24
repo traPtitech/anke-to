@@ -27,9 +27,13 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       images: ${{ steps.plan.outputs.images }}
+      verified: ${{ steps.verified.outputs.verified }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,10 +45,16 @@ jobs:
           BEFORE: ${{ github.event.before }}
           MERGED_SHA: ${{ github.event.client_payload.sha }}
         run: node .github/scripts/release.mjs
+      - id: verified
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/verified.mjs
 
+  # main への push で同じコミットの CI と E2E が成功していれば、同じ検査を繰り返さない。
   verify:
     needs: plan
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.verified != 'true'
     uses: ./.github/workflows/main.yml
     permissions:
       contents: write
@@ -55,7 +65,7 @@ jobs:
     needs: [plan, verify]
     if: >-
       !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.images != '[]' &&
-      (github.event_name != 'workflow_dispatch' || needs.verify.result == 'success')
+      (github.event_name != 'workflow_dispatch' || needs.plan.outputs.verified == 'true' || needs.verify.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -93,7 +103,10 @@ jobs:
 
   release:
     needs: [plan, image]
-    if: github.event_name == 'workflow_dispatch'
+    # verify を省くと暗黙の success() が偽になるため、結果を明示して判定する。
+    if: >-
+      !cancelled() && github.event_name == 'workflow_dispatch' &&
+      needs.plan.result == 'success' && needs.image.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

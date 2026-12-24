@@ -9,9 +9,11 @@ on:
 permissions: {}
 
 jobs:
-  # 公開元と更新対象を確認してから、書き込み権限のある workflow を呼ぶ。
+  # 本番に反映する版を確認する。開発環境のタグは main に決まっているので、このジョブの起動を待たない。
   plan:
     if: >-
+      !(github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push", "repository_dispatch"]'), github.event.workflow_run.event)) &&
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.path == '.github/workflows/release.yml' &&
       github.event.workflow_run.head_repository.id == github.event.repository.id
@@ -35,10 +37,18 @@ jobs:
 
   update:
     needs: plan
-    if: needs.plan.outputs.tag != ''
+    # plan が失敗したときは反映しない。省いたとき (skipped) は開発環境だけを更新する。
+    if: >-
+      !cancelled() &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      (needs.plan.result == 'success' && needs.plan.outputs.tag != '' ||
+        needs.plan.result == 'skipped' && github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push", "repository_dispatch"]'), github.event.workflow_run.event))
     concurrency:
       # plan の完了順はリリース順とは限らない。main と各安定版で待機枠を分ける。
-      group: deploy-anke-to-${{ needs.plan.outputs.tag }}
+      group: deploy-anke-to-${{ needs.plan.outputs.tag || 'main' }}
       cancel-in-progress: false
     permissions:
       contents: read
@@ -46,4 +56,4 @@ jobs:
     # この SHA は trap-manifest-updater の OIDC ポリシーの job_workflow_ref と揃える。
     uses: traPtitech/manifest/.github/workflows/update-images.yaml@2ca9d54dd4ae4093e9a027c4b3db99e0791861af
     with:
-      tag: ${{ needs.plan.outputs.tag }}
+      tag: ${{ needs.plan.outputs.tag || 'main' }}
