@@ -57,7 +57,7 @@ updates:
         exclude-patterns: ["@nuxt/eslint-config", "@nuxt/test-utils"]
         update-types: [minor, patch]
       vue:
-        patterns: ["vue", "@vue/*", "vue-router", "vue-tsc", "pinia", "@pinia/*", "pinia-*"]
+        patterns: ["vue", "@vue/*", "vue-router", "vue-tsc"]
         exclude-patterns: ["@vue/test-utils"]
         update-types: [minor, patch]
       lint:

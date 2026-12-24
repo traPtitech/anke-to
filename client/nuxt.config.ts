@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 
 export default defineNuxtConfig({
-  modules: ['@pinia/nuxt', 'pinia-plugin-persistedstate/nuxt', '@nuxt/icon'],
+  modules: ['@nuxt/icon'],
   ssr: false,
   components: false,
   imports: {
@@ -64,5 +64,4 @@ export default defineNuxtConfig({
       ],
     },
   },
-  piniaPluginPersistedstate: { storage: 'sessionStorage' },
 });

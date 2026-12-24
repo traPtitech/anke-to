@@ -1,12 +1,9 @@
 // @vitest-environment nuxt
 
-import { createPinia, setActivePinia } from 'pinia';
-import { createPersistedState } from 'pinia-plugin-persistedstate';
-import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GatewayQuestionnaire } from '~/models/questionnaire';
 import { convertToBody } from './converter';
-import { useStoreNewQuestionnaireForm } from './store';
+import { createNewQuestionnaireForm, useNewQuestionnaireForm } from './store';
 
 const sampleDetail = (override: Partial<GatewayQuestionnaire> = {}): GatewayQuestionnaire => ({
   questionnaire_id: 42,
@@ -49,11 +46,11 @@ const sampleDetail = (override: Partial<GatewayQuestionnaire> = {}): GatewayQues
 
 describe('アンケート作成ストアと複製状態管理', () => {
   beforeEach(() => {
-    setActivePinia(createPinia());
+    sessionStorage.clear();
   });
 
   it('hasAutoPopulatedAdmin と cleanSnapshot を公開し、管理者自動補完で isDirty を汚さない', () => {
-    const store = useStoreNewQuestionnaireForm();
+    const store = reactive(createNewQuestionnaireForm());
     store.reset();
 
     expect(store.hasAutoPopulatedAdmin).toBe(false);
@@ -71,7 +68,7 @@ describe('アンケート作成ストアと複製状態管理', () => {
   });
 
   it('duplicateFromQuestionnaire は複製者を初期管理者へ設定し、@traP 正規化・制約保持・配列独立化・isDirty 初期化を行う', () => {
-    const store = useStoreNewQuestionnaireForm();
+    const store = reactive(createNewQuestionnaireForm());
     const detail = sampleDetail();
 
     store.duplicateFromQuestionnaire(detail, 'dave');
@@ -104,7 +101,7 @@ describe('アンケート作成ストアと複製状態管理', () => {
   });
 
   it('複製元ユーザーの未取得時でも空選択肢に耐え、後続 ensureDefaultAdminUser を受け入れる', () => {
-    const store = useStoreNewQuestionnaireForm();
+    const store = reactive(createNewQuestionnaireForm());
     const detail = sampleDetail({
       questions: [
         {
@@ -128,40 +125,40 @@ describe('アンケート作成ストアと複製状態管理', () => {
     expect(store.isDirty).toBe(false);
   });
 
-  it('永続化対象から cleanSnapshot が除外され保存サイズ肥大化を防ぐ', async () => {
-    const persisted = new Map<string, string>();
-    const pinia = createPinia();
-    pinia.use(
-      createPersistedState({
-        storage: {
-          getItem: (key) => persisted.get(key) ?? null,
-          setItem: (key, value) => {
-            persisted.set(key, value);
-          },
-        },
-      }),
-    );
-    // Pinia はアプリへ install されるまでプラグインを保留し、$persist が生えないため
-    createApp({}).use(pinia);
-    setActivePinia(pinia);
+  it('再読み込みしても入力途中の内容を復元し、cleanSnapshot は保存しない', async () => {
+    const description = 'あ'.repeat(555);
+    const store = reactive(createNewQuestionnaireForm());
+    store.duplicateFromQuestionnaire(sampleDetail(), 'dave');
+    await nextTick();
+    store.state.description = description;
+    await nextTick();
 
-    const store = useStoreNewQuestionnaireForm();
-    store.duplicateFromQuestionnaire(
-      sampleDetail({
-        description: 'あ'.repeat(555),
-      }),
-      'dave',
-    );
-    store.$persist();
+    const saved: object = JSON.parse(sessionStorage.getItem('NewQuestionnaireForm') ?? '{}');
+    expect(Object.keys(saved).sort()).toEqual(['hasAutoPopulatedAdmin', 'state']);
 
-    const raw = persisted.get('NewQuestionnaireForm');
-    expect(raw).toBeTypeOf('string');
-    const parsed: unknown = JSON.parse(String(raw));
-    expect(typeof parsed === 'object' && parsed !== null ? Object.keys(parsed).sort() : []).toEqual([
-      'hasAutoPopulatedAdmin',
-      'state',
-    ]);
-    expect(raw).not.toContain('cleanSnapshot');
-    expect(parsed).toMatchObject({ state: { description: 'あ'.repeat(555) } });
+    const restored = reactive(createNewQuestionnaireForm());
+    expect(restored.state).toMatchObject({ title: '元アンケート', description, admin: { users: ['dave'] } });
+    expect(restored.hasAutoPopulatedAdmin).toBe(true);
+    expect(restored.isDirty).toBe(true);
+  });
+
+  it('保存された内容が壊れていれば、空のアンケートから始める', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    sessionStorage.setItem('NewQuestionnaireForm', '{');
+    const store = reactive(createNewQuestionnaireForm());
+    expect(store.state.title).toBe('');
+    expect(store.isDirty).toBe(false);
+    expect(error).toHaveBeenCalledOnce();
+    error.mockRestore();
+  });
+
+  it('最初に使ったコンポーネントが破棄されても、共有した内容を保存し続ける', async () => {
+    const scope = effectScope();
+    const store = reactive(scope.run(useNewQuestionnaireForm)!);
+    scope.stop();
+    store.state.title = '破棄後の変更';
+    await nextTick();
+    expect(sessionStorage.getItem('NewQuestionnaireForm')).toContain('破棄後の変更');
+    expect(useNewQuestionnaireForm().state.value.title).toBe('破棄後の変更');
   });
 });

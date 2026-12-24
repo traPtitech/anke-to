@@ -49,84 +49,113 @@ export const cloneQuestionSettings = (
     ? { ...question, options: [...question.options], question_id: questionId }
     : { ...question, question_id: questionId };
 
-export const useStoreNewQuestionnaireForm = defineStore(
-  'NewQuestionnaireForm',
-  () => {
-    const state = ref<QuestionnaireFormSettings>(getDefaultQuestionnaireFormSettings());
-    const getStateSnapshot = (value: QuestionnaireFormSettings) => JSON.stringify(value);
-    const cleanSnapshot = ref(getStateSnapshot(state.value));
-    const hasAutoPopulatedAdmin = ref(false);
-    const isDirty = ref(false);
-    const syncDirty = () => {
-      isDirty.value = getStateSnapshot(state.value) !== cleanSnapshot.value;
-    };
-    const reset = (adminUser?: string) => {
-      const nextState = getDefaultQuestionnaireFormSettings(adminUser);
-      cleanSnapshot.value = getStateSnapshot(nextState);
-      state.value = nextState;
-      hasAutoPopulatedAdmin.value = Boolean(adminUser);
-      syncDirty();
-    };
-    const ensureDefaultAdminUser = (adminUser: string) => {
-      if (hasAutoPopulatedAdmin.value) return;
-      if (state.value.admin.users.length > 0 || state.value.admin.groups.length > 0) {
-        hasAutoPopulatedAdmin.value = true;
-        return;
-      }
-      hasAutoPopulatedAdmin.value = true;
-      const wasDirty = isDirty.value;
-      state.value.admin.users = [adminUser];
-      if (!wasDirty) {
-        cleanSnapshot.value = getStateSnapshot(state.value);
-      }
-      syncDirty();
-    };
-    const duplicateFromQuestionnaire = (detail: GatewayQuestionnaire, adminUser?: string) => {
-      const nextState: QuestionnaireFormSettings = {
-        title: detail.title,
-        description: detail.description,
-        response_due_date_time: detail.response_due_date_time,
-        response_viewable_by: detail.response_viewable_by,
-        is_anonymous: detail.is_anonymous,
-        is_duplicate_answer_allowed: detail.is_duplicate_answer_allowed,
-        target: normalizeQuestionnaireTargetsForForm(detail.target),
-        admin: {
-          users: adminUser ? [adminUser] : [],
-          groups: [],
-        },
-        questions: detail.questions.map((q) => cloneQuestionSettings(q, createId())),
-        is_published: false,
-      };
-      state.value = nextState;
-      cleanSnapshot.value = getStateSnapshot(nextState);
-      hasAutoPopulatedAdmin.value = Boolean(adminUser);
-      syncDirty();
-    };
+const DRAFT_KEY = 'NewQuestionnaireForm';
 
-    watch(state, syncDirty, { deep: true, immediate: true, flush: 'sync' });
-    return {
-      state,
-      cleanSnapshot,
-      hasAutoPopulatedAdmin,
-      isDirty,
-      reset,
-      ensureDefaultAdminUser,
-      duplicateFromQuestionnaire,
-    };
-  },
-  // cleanSnapshot まで永続化すると Cookie 4KiB 上限を超えやすくなるため、復元に必要な項目だけを保存する
-  {
-    persist: {
-      pick: ['state', 'hasAutoPopulatedAdmin'],
-      beforeHydrate({ store }) {
-        const legacy = useCookie<string | null>(store.$id, { decode: decodeURIComponent });
-        if (!legacy.value) return;
-        if (sessionStorage.getItem(store.$id) === null) sessionStorage.setItem(store.$id, legacy.value);
-        legacy.value = null;
+type Draft = { state: QuestionnaireFormSettings; hasAutoPopulatedAdmin: boolean };
+
+const loadDraft = (): Partial<Draft> => {
+  // 以前は Cookie に保存していた
+  const legacy = useCookie<string | null>(DRAFT_KEY, { decode: decodeURIComponent });
+  try {
+    if (legacy.value) {
+      if (sessionStorage.getItem(DRAFT_KEY) === null) sessionStorage.setItem(DRAFT_KEY, legacy.value);
+      legacy.value = null;
+    }
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? '{}');
+  } catch (error) {
+    console.error('Failed to load the questionnaire draft', error);
+    return {};
+  }
+};
+
+const saveDraft = (draft: Draft) => {
+  try {
+    sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
+  } catch (error) {
+    console.error('Failed to save the questionnaire draft', error);
+  }
+};
+
+export const createNewQuestionnaireForm = () => {
+  const state = ref<QuestionnaireFormSettings>(getDefaultQuestionnaireFormSettings());
+  const getStateSnapshot = (value: QuestionnaireFormSettings) => JSON.stringify(value);
+  const cleanSnapshot = ref(getStateSnapshot(state.value));
+  const hasAutoPopulatedAdmin = ref(false);
+  const isDirty = ref(false);
+  const syncDirty = () => {
+    isDirty.value = getStateSnapshot(state.value) !== cleanSnapshot.value;
+  };
+  const reset = (adminUser?: string) => {
+    const nextState = getDefaultQuestionnaireFormSettings(adminUser);
+    cleanSnapshot.value = getStateSnapshot(nextState);
+    state.value = nextState;
+    hasAutoPopulatedAdmin.value = Boolean(adminUser);
+    syncDirty();
+  };
+  const ensureDefaultAdminUser = (adminUser: string) => {
+    if (hasAutoPopulatedAdmin.value) return;
+    if (state.value.admin.users.length > 0 || state.value.admin.groups.length > 0) {
+      hasAutoPopulatedAdmin.value = true;
+      return;
+    }
+    hasAutoPopulatedAdmin.value = true;
+    const wasDirty = isDirty.value;
+    state.value.admin.users = [adminUser];
+    if (!wasDirty) {
+      cleanSnapshot.value = getStateSnapshot(state.value);
+    }
+    syncDirty();
+  };
+  const duplicateFromQuestionnaire = (detail: GatewayQuestionnaire, adminUser?: string) => {
+    const nextState: QuestionnaireFormSettings = {
+      title: detail.title,
+      description: detail.description,
+      response_due_date_time: detail.response_due_date_time,
+      response_viewable_by: detail.response_viewable_by,
+      is_anonymous: detail.is_anonymous,
+      is_duplicate_answer_allowed: detail.is_duplicate_answer_allowed,
+      target: normalizeQuestionnaireTargetsForForm(detail.target),
+      admin: {
+        users: adminUser ? [adminUser] : [],
+        groups: [],
       },
-    },
-  },
-);
+      questions: detail.questions.map((q) => cloneQuestionSettings(q, createId())),
+      is_published: false,
+    };
+    state.value = nextState;
+    cleanSnapshot.value = getStateSnapshot(nextState);
+    hasAutoPopulatedAdmin.value = Boolean(adminUser);
+    syncDirty();
+  };
+
+  watch(state, syncDirty, { deep: true, immediate: true, flush: 'sync' });
+
+  const draft = loadDraft();
+  state.value = { ...state.value, ...draft.state };
+  hasAutoPopulatedAdmin.value = draft.hasAutoPopulatedAdmin ?? false;
+  watch(
+    [state, hasAutoPopulatedAdmin],
+    () => saveDraft({ state: state.value, hasAutoPopulatedAdmin: hasAutoPopulatedAdmin.value }),
+    { deep: true },
+  );
+
+  return {
+    state,
+    cleanSnapshot,
+    hasAutoPopulatedAdmin,
+    isDirty,
+    reset,
+    ensureDefaultAdminUser,
+    duplicateFromQuestionnaire,
+  };
+};
+
+let sharedForm: ReturnType<typeof createNewQuestionnaireForm> | undefined;
+
+/** 作成中のアンケート。画面を移っても残るように、アプリ全体で 1つを共有する */
+export const useNewQuestionnaireForm = () =>
+  // 最初に呼んだコンポーネントが破棄されても、保存などの watch を止めない
+  (sharedForm ??= effectScope(true).run(createNewQuestionnaireForm)!);
 
 export const addQuestion = (state: QuestionnaireFormSettings, type: QuestionType, index?: number): number => {
   const newQuestion = {

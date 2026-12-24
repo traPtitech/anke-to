@@ -1,6 +1,5 @@
 // @vitest-environment nuxt
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createPinia, setActivePinia } from 'pinia';
 import { nextTick, ref } from 'vue';
 import { moveInArray } from '~/utils/array';
 import { useChoiceGroupFromControl } from './form-control-element/choice-group';
@@ -10,16 +9,16 @@ import {
   copyQuestion,
   getValidationErrors,
   removeQuestion,
-  useStoreNewQuestionnaireForm,
+  createNewQuestionnaireForm,
 } from './store';
 import { convertToBody } from './converter';
 
 beforeEach(() => {
-  setActivePinia(createPinia());
+  sessionStorage.clear();
 });
 
 it('連続して作った質問とコピーを個別に編集・削除でき、一時IDを送信しない', () => {
-  const store = useStoreNewQuestionnaireForm();
+  const store = reactive(createNewQuestionnaireForm());
   store.reset('alice');
   const state = store.state;
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -65,7 +64,7 @@ it('ドラッグをキャンセルしても質問の順序や内容を変えな�
 });
 
 it('自由記述の上限はAPIが受け取れる正の32ビット整数に限る', () => {
-  const store = useStoreNewQuestionnaireForm();
+  const store = reactive(createNewQuestionnaireForm());
   store.reset('alice');
   store.state.title = 'アンケート';
   addQuestion(store.state, 'TextLong');
@@ -81,7 +80,7 @@ it('自由記述の上限はAPIが受け取れる正の32ビット整数に限�
 });
 
 it('前後の空白だけが違う選択肢も重複として扱い、送信できないようにする', () => {
-  const store = useStoreNewQuestionnaireForm();
+  const store = reactive(createNewQuestionnaireForm());
   store.reset('alice');
   const state = store.state;
   state.title = 'タイトル';
