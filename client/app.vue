@@ -16,7 +16,7 @@ provideMarkdownRenderer();
   </DefaultLayout>
 </template>
 
-<style lang="scss">
+<style>
 html {
   font-family:
     -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif, 'Apple Color Emoji',

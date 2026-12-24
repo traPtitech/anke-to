@@ -75,17 +75,17 @@ const dueDateString = computed(() => {
   </form>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .response-form-container {
+  box-sizing: content-box;
   display: flex;
   flex-direction: column;
   gap: 20px;
   width: 100%;
   max-width: 800px;
-  margin: 0 auto;
-  padding-bottom: 50vh;
   padding-right: 176px;
-  box-sizing: content-box;
+  padding-bottom: 50vh;
+  margin: 0 auto;
 }
 
 .response-form-nav {
@@ -95,21 +95,21 @@ const dueDateString = computed(() => {
 
 .response-form-title-row {
   display: flex;
+  gap: 16px;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
   padding: 24px 28px;
-  border-radius: 12px;
-  border: 1px solid var(--app-surface-200);
   background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 12px;
 }
 
 .response-form-title-area {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 8px;
   min-width: 0;
-  flex: 1;
 }
 
 .response-form-meta-chips {
@@ -120,15 +120,15 @@ const dueDateString = computed(() => {
 
 .meta-chip {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 3px 10px;
-  border-radius: 999px;
   font-size: 12px;
   font-weight: 500;
-  background-color: color-mix(in srgb, var(--app-surface-0) 70%, var(--app-surface-100));
   color: var(--app-text-muted);
+  background-color: color-mix(in srgb, var(--app-surface-0) 70%, var(--app-surface-100));
   border: 1px solid var(--app-surface-200);
+  border-radius: 999px;
 }
 
 .meta-chip-deadline {
@@ -138,11 +138,11 @@ const dueDateString = computed(() => {
 }
 
 .response-form-title {
+  margin: 0;
   font-size: 22px;
   font-weight: 700;
-  color: var(--app-text);
-  margin: 0;
   line-height: 1.4;
+  color: var(--app-text);
   overflow-wrap: anywhere;
 }
 
@@ -154,12 +154,12 @@ const dueDateString = computed(() => {
 
 .form-action-buttons-container {
   position: fixed;
-  transform: translateX(832px);
+  z-index: 10;
   display: flex;
   flex-direction: column;
   gap: 8px;
   width: 180px;
-  z-index: 10;
+  transform: translateX(832px);
 }
 
 .form-action-buttons {
@@ -169,20 +169,20 @@ const dueDateString = computed(() => {
 }
 
 .question-elements {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
 }
 
 @media screen and (max-width: 1400px) {
   .form-action-buttons-container {
     position: static;
-    transform: none;
     width: auto;
+    transform: none;
   }
 
   .form-action-buttons {
@@ -206,11 +206,11 @@ const dueDateString = computed(() => {
 
   .form-action-buttons {
     flex-direction: column;
+  }
 
-    :deep(button) {
-      width: 100%;
-      justify-content: center;
-    }
+  .form-action-buttons :deep(button) {
+    justify-content: center;
+    width: 100%;
   }
 }
 </style>

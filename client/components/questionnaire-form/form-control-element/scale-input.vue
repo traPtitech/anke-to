@@ -45,7 +45,7 @@ const question = defineModel<QuestionSettings<'Scale'>>({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .scale-input-container {
   display: flex;
   flex-direction: column;

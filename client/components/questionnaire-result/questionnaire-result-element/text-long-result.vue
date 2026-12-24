@@ -30,14 +30,14 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .text-long-result-container {
   display: flex;
   flex-direction: column;
   gap: 8px;
   max-height: 500px;
-  overflow-y: auto;
   padding-right: 8px;
+  overflow-y: auto;
 }
 
 .text-long-result-element {
@@ -53,14 +53,14 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 
 .text-long-result-element-user {
   width: fit-content;
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .text-long-result-element-user :deep(.clickable-user-chip-link),
 .text-long-result-element-user :deep(.ui-chip) {
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .text-long-result-element-user :deep(.ui-chip) {

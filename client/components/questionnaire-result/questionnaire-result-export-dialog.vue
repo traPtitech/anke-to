@@ -143,15 +143,15 @@ const exportFormatLabelId = useId();
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-result-export-dialog {
   display: inline-flex;
 }
 
 .result-export-trigger {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
 }
 
 .export-dialog-content {
@@ -182,21 +182,21 @@ const exportFormatLabelId = useId();
 .export-preview {
   width: 100%;
   min-height: min(48vh, 420px);
-  resize: vertical;
-  border: 1px solid var(--app-surface-300);
-  border-radius: var(--app-radius-sm);
-  background-color: var(--app-surface-50);
-  color: var(--app-text);
   padding: 10px 12px;
+  font-family: SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
   line-height: 1.45;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color: var(--app-text);
+  resize: vertical;
+  background-color: var(--app-surface-50);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-sm);
 }
 
 .export-dialog-actions {
   display: flex;
-  justify-content: flex-end;
   gap: 8px;
+  justify-content: flex-end;
 }
 
 @media screen and (max-width: 640px) {

@@ -74,22 +74,22 @@ const sortedQuestionnaires = computed<QuestionnaireSummary[]>(() => questionnair
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .explorer-page {
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 16px;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
 }
 
 .state-box {
+  padding: 20px;
+  color: inherit;
+  text-align: center;
+  background-color: var(--app-surface-0);
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  padding: 20px;
-  text-align: center;
-  color: inherit;
-  background-color: var(--app-surface-0);
 }
 </style>

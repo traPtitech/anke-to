@@ -68,7 +68,7 @@ const handleClose = async () => {
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .admin-actions-container {
   display: flex;
   flex-direction: column;
@@ -77,18 +77,18 @@ const handleClose = async () => {
 
 .admin-actions-title {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
   color: var(--app-text);
-  margin: 0;
 }
 
 .admin-actions-body {
-  gap: 8px;
   display: grid;
   grid-template-columns: 1fr auto auto;
+  gap: 8px;
 }
 
 .loading-icon {

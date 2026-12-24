@@ -17,8 +17,8 @@
     "format": "prettier --write --ignore-path .gitignore \"**/*.{js,ts,vue,json,md}\"",
     "lint": "eslint --cache --cache-location .cache/eslint/.eslintcache --cache-strategy content .",
     "lint:fix": "eslint --fix .",
-    "stylelint": "stylelint --cache --cache-location .cache/stylelint/.stylelintcache --cache-strategy content \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
-    "stylelint:fix": "stylelint --fix \"{assets,components,layouts,pages}/**/*.{css,scss,vue}\" \"app.vue\"",
+    "stylelint": "stylelint --cache --cache-location .cache/stylelint/.stylelintcache --cache-strategy content \"{assets,components,layouts,pages}/**/*.{css,vue}\" \"app.vue\"",
+    "stylelint:fix": "stylelint --fix \"{assets,components,layouts,pages}/**/*.{css,vue}\" \"app.vue\"",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "openapi:anke-to": "openapi-typescript ../docs/swagger/swagger.yaml --output ./composables/type-fetch/anke-to/openapi.ts && prettier --write ./composables/type-fetch/anke-to/openapi.ts"
@@ -45,7 +45,6 @@
     "postcss-html": "2.0.1",
     "prettier": "3.10.3",
     "ress": "6.0.0",
-    "sass": "2.2.0",
     "stylelint": "18.2.0",
     "stylelint-config-recess-order": "7.10.2",
     "stylelint-order": "9.0.0",

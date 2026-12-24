@@ -71,6 +71,8 @@ export default createConfigForNuxt({
       'no-console': ['warn', { allow: ['warn', 'error'] }],
       'no-debugger': 'warn',
       'vue/multi-word-component-names': 'off',
+      // style は素の CSS で書く。Sass などは対応する構文が無いと stylelint が黙って読み飛ばす
+      'vue/block-lang': ['error', { style: { allowNoLang: true } }],
       'no-use-before-define': 'off',
       'import/order': 'off',
       'vue/html-self-closing': [

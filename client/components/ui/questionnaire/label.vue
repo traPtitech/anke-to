@@ -4,13 +4,13 @@
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .questionnaire-label {
-  font-weight: 600;
+  margin-bottom: 4px;
   font-size: 12px;
+  font-weight: 600;
+  color: var(--app-text-muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--app-text-muted);
-  margin-bottom: 4px;
 }
 </style>

@@ -57,24 +57,24 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .detail-page {
   --detail-section-radius: 6px;
-  width: 100%;
-  max-width: 1080px;
-  margin: 0 auto;
   display: flex;
   flex-direction: column;
   gap: 24px;
+  width: 100%;
+  max-width: 1080px;
   padding-bottom: 50vh;
+  margin: 0 auto;
   container-type: inline-size;
 }
 
 .detail-title-area {
-  border: 1px solid var(--app-surface-200);
-  background-color: var(--app-surface-0);
-  border-radius: var(--detail-section-radius);
   padding: 32px;
+  background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--detail-section-radius);
 }
 
 .detail-title-area :deep(h1) {
@@ -95,16 +95,16 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 .detail-main {
   display: flex;
   flex-direction: column;
-  min-width: 0;
   gap: 28px;
+  min-width: 0;
 }
 
 .main-section {
   min-width: 0;
   padding: 24px;
-  border-radius: var(--detail-section-radius);
-  border: 1px solid var(--app-surface-200);
   background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--detail-section-radius);
 }
 
 .duplicate-button {
@@ -112,17 +112,17 @@ const isQuestionnaireAdmin = computed(() => props.detail.admins.includes(me.valu
 }
 
 .detail-sidebar {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  gap: 28px;
-  overflow-wrap: anywhere;
-  padding: 20px;
-  border: 1px solid var(--app-surface-200);
-  border-radius: var(--detail-section-radius);
-  background-color: var(--app-surface-0);
   position: sticky;
   top: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+  padding: 20px;
+  overflow-wrap: anywhere;
+  background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--detail-section-radius);
 }
 
 @container (max-width: 768px) {

@@ -18,27 +18,27 @@ const props = withDefaults(
   </span>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .answer-chip {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
-  max-width: 100%;
+  align-items: center;
   min-width: 0;
+  max-width: 100%;
   padding: 4px 12px;
-  border-radius: 999px;
   font-size: 13px;
   font-weight: 500;
-  background-color: var(--app-primary-50);
   color: var(--app-primary-700);
   overflow-wrap: anywhere;
+  background-color: var(--app-primary-50);
   border: 1px solid var(--app-primary-200);
+  border-radius: 999px;
   transition: all 0.2s ease;
 }
 
 .answer-chip-unselected {
-  background-color: transparent;
   color: var(--app-text-muted);
+  background-color: transparent;
   border: 1px dashed var(--app-surface-300);
 }
 </style>

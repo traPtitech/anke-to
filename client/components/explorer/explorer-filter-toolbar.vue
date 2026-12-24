@@ -236,12 +236,12 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .filter-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 12px;
+  align-items: center;
   padding: 12px;
 }
 
@@ -254,36 +254,36 @@ onBeforeUnmount(() => {
 
   min-width: 260px;
   padding: 6px 0;
+  contain: layout paint;
+  background: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: var(--app-radius-md);
-  background: var(--app-surface-0);
   box-shadow: var(--app-popover-shadow);
-  contain: layout paint;
 }
 
 .sort-menu-group-label {
   padding: 10px 12px 6px;
-  color: inherit;
   font-size: 12px;
   font-weight: 700;
+  color: inherit;
 }
 
 .sort-menu-trigger {
   display: inline-flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   min-height: 40px;
-  border: 1px solid var(--app-surface-300);
-  border-radius: var(--app-radius-md);
   padding: 8px 12px;
-  background-color: var(--app-surface-0);
   color: var(--app-text);
   cursor: pointer;
+  background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
 }
 
 .sort-menu-trigger-label {
-  color: inherit;
   font-size: 13px;
+  color: inherit;
 }
 
 .sort-menu-trigger-current {
@@ -300,24 +300,24 @@ onBeforeUnmount(() => {
 }
 
 .sort-menu-item-link {
-  width: 100%;
   display: flex;
-  align-items: center;
   gap: 8px;
-  color: var(--app-text);
-  text-decoration: none;
+  align-items: center;
+  width: 100%;
   padding: 8px 12px;
-  border: 0;
-  background: transparent;
   font: inherit;
+  color: var(--app-text);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
+  background: transparent;
+  border: 0;
 }
 
 .sort-menu-item-link:hover,
 .sort-menu-item-link:focus-visible {
-  background: var(--app-surface-100);
   outline: none;
+  background: var(--app-surface-100);
 }
 
 .sort-menu-item-link.selected {
@@ -341,18 +341,18 @@ onBeforeUnmount(() => {
 }
 
 .quick-actions {
-  flex: 1;
   display: flex;
+  flex: 1;
+  gap: 10px;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
   margin-left: auto;
 }
 
 .due-toggle {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   font-size: 14px;
   cursor: pointer;
 }
@@ -362,16 +362,16 @@ onBeforeUnmount(() => {
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
 }
 
 .due-toggle-track {
   position: relative;
   width: 48px;
   height: 28px;
+  background: var(--app-surface-300);
   border: 1px solid transparent;
   border-radius: 999px;
-  background: var(--app-surface-300);
   transition: background-color 0.16s ease;
 }
 
@@ -381,8 +381,8 @@ onBeforeUnmount(() => {
   left: 3px;
   width: 20px;
   height: 20px;
-  border-radius: 50%;
   background: var(--app-surface-0);
+  border-radius: 50%;
   transition: transform 0.16s ease;
 }
 
@@ -403,17 +403,17 @@ onBeforeUnmount(() => {
   width: 40px;
   min-height: 40px;
   padding: 0;
-  border: 1px solid var(--app-surface-300);
-  border-radius: var(--app-radius-md);
-  background: transparent;
   color: var(--app-text);
   cursor: pointer;
+  background: transparent;
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
 }
 
 .advanced-filter-toggle:hover,
 .advanced-filter-toggle:focus-visible {
-  background: var(--app-surface-100);
   outline: none;
+  background: var(--app-surface-100);
 }
 
 @media screen and (max-width: 560px) {
@@ -423,18 +423,18 @@ onBeforeUnmount(() => {
   }
 
   .summary-control {
-    min-width: 0;
     width: 100%;
+    min-width: 0;
   }
 
   .sort-menu-trigger {
-    width: 100%;
     justify-content: space-between;
+    width: 100%;
   }
 
   .quick-actions {
-    width: 100%;
     justify-content: space-between;
+    width: 100%;
     margin-left: 0;
   }
 

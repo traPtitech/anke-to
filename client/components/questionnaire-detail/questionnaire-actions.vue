@@ -111,7 +111,7 @@ const handleRemindSwitchUpdate = (nextValue: boolean | undefined) => {
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-actions-container {
   display: flex;
   flex-direction: column;
@@ -127,23 +127,23 @@ const handleRemindSwitchUpdate = (nextValue: boolean | undefined) => {
 .questionnaire-actions-row-secondary {
   display: flex;
   flex-wrap: wrap;
+  gap: 8px;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
 }
 
 .questionnaire-action-button {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex: 1;
+  gap: 8px;
+  align-items: center;
   justify-content: center;
 }
 
 .remind-switch-item {
   display: inline-flex;
-  align-items: center;
   gap: 10px;
+  align-items: center;
 }
 
 .remind-switch-label {

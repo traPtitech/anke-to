@@ -124,14 +124,14 @@ const isAnonymousId = useId();
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-metadata-input-container {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  padding: 16px;
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  padding: 16px;
 }
 
 .questionnaire-title-input-container {
@@ -147,7 +147,7 @@ const isAnonymousId = useId();
   margin-top: 16px;
 }
 
-@media screen and (max-width: variables.$breakpoint-lg) {
+@media screen and (max-width: 1024px) {
   .form-elements {
     grid-template-columns: 1fr;
   }
@@ -187,8 +187,8 @@ const isAnonymousId = useId();
 
 .radio-option {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 
 .invalid-message-slot {
@@ -199,8 +199,8 @@ const isAnonymousId = useId();
 
 .invalid-message {
   display: flex;
-  align-items: center;
   gap: 2px;
+  align-items: center;
   line-height: 20px;
   color: var(--app-red-500);
 }

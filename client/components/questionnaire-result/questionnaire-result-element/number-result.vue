@@ -58,15 +58,15 @@ const columns = computed<BaseDataTableColumn[]>(() => [
   </BaseDataTable>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .number-result-table :deep(.base-datatable-tbody > tr) {
   height: var(--number-result-row-height);
 }
 
 .number-result-table :deep(.clickable-user-chip-link),
 .number-result-table :deep(.ui-chip) {
-  max-width: 14rem;
   min-width: 0;
+  max-width: 14rem;
 }
 
 .number-result-table :deep(.user-chip-name) {

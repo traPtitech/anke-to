@@ -57,7 +57,7 @@ const responseViewableByString = computed(() => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .sidebar-section {
   display: flex;
   flex-direction: column;
@@ -66,13 +66,13 @@ const responseViewableByString = computed(() => {
 
 .sidebar-section-title {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  padding-bottom: 8px;
+  margin: 0;
   font-size: 13px;
   font-weight: 700;
   color: var(--app-text);
-  margin: 0;
-  padding-bottom: 8px;
   border-bottom: 1px solid var(--app-surface-200);
 }
 
@@ -102,13 +102,13 @@ const responseViewableByString = computed(() => {
 
 .attribute-chip {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 4px 10px;
-  border-radius: var(--app-radius-sm);
-  background-color: var(--app-surface-100);
-  color: var(--app-text);
   font-size: 13px;
   font-weight: 500;
+  color: var(--app-text);
+  background-color: var(--app-surface-100);
+  border-radius: var(--app-radius-sm);
 }
 </style>

@@ -22,11 +22,11 @@ const props = defineProps<{
   </BaseButton>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .icon-button {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   font-weight: bold;
 }
 

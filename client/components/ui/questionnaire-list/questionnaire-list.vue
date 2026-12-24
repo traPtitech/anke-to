@@ -126,7 +126,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-list-root {
   position: relative;
 }
@@ -137,42 +137,41 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   flex-direction: column;
   gap: 10px;
   list-style-type: none;
+}
 
-  li {
-    width: 100%;
-  }
+.card-list li {
+  width: 100%;
 }
 
 .card {
   --card-status-accent: var(--app-surface-300);
   --card-status-surface: var(--app-surface-0);
-
-  width: 100%;
-  box-sizing: border-box;
   position: relative;
+  box-sizing: border-box;
   display: flex;
-  justify-content: space-between;
   gap: 14px;
+  justify-content: space-between;
+  width: 100%;
+  padding: 14px;
+  overflow: visible;
+  background-color: var(--card-status-surface);
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  padding: 14px;
-  background-color: var(--card-status-surface);
-  overflow: visible;
 }
 
 .card::before {
-  content: '';
   position: absolute;
-  left: 0;
   top: 0;
   bottom: 0;
+  left: 0;
   width: 6px;
+  content: '';
   background-color: var(--card-status-accent);
   border-radius: var(--app-radius-md) 0 0 var(--app-radius-md);
 }
 
 .card.is-unanswered {
-  --card-status-accent: variables.$color-primary;
+  --card-status-accent: var(--app-primary-500);
 }
 
 .card.is-answered {
@@ -198,65 +197,64 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 }
 
 .card-main {
-  min-width: 0;
   flex: 1;
+  min-width: 0;
 }
 
 .card-title-row {
   display: flex;
-  align-items: flex-start;
   gap: 10px;
+  align-items: flex-start;
 }
 
 .status-badge {
   display: inline-flex;
-  align-items: center;
   flex-shrink: 0;
-  border-radius: 999px;
+  align-items: center;
   padding: 4px 10px;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
+  border-radius: 999px;
 }
 
 .status-badge.is-unanswered {
-  background-color: color-mix(in srgb, variables.$color-primary 18%, white);
-  color: variables.$color-primary;
+  color: var(--app-primary-500);
+  background-color: color-mix(in srgb, var(--app-primary-500) 18%, white);
 }
 
 .status-badge.is-answered {
-  background-color: var(--app-green-100);
   color: var(--app-green-900);
+  background-color: var(--app-green-100);
 }
 
 .status-badge.is-draft {
-  background-color: var(--app-blue-100);
   color: var(--app-blue-900);
+  background-color: var(--app-blue-100);
 }
 
 .status-badge.is-overdue {
-  background-color: var(--app-orange-100);
   color: var(--app-orange-900);
+  background-color: var(--app-orange-100);
 }
 
 .status-badge.is-open {
-  background-color: var(--app-surface-200);
   color: inherit;
+  background-color: var(--app-surface-200);
 }
 
 .card-title {
+  display: -webkit-box;
   min-width: 0;
-  color: inherit;
-  text-decoration: none;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
   font-size: 18px;
   font-weight: 700;
   line-height: 1.35;
-  overflow: hidden;
+  color: inherit;
   overflow-wrap: anywhere;
-  display: -webkit-box;
+  text-decoration: none;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .card-title:hover {
@@ -265,35 +263,35 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 
 .card-description {
   position: relative;
-  overflow: hidden;
-  max-height: 4rem;
   min-height: 1rem;
+  max-height: 4rem;
+  overflow: hidden;
 }
 
 .card-description::after {
-  content: '';
   position: absolute;
-  left: 0;
-  right: 0;
   top: 2.5rem;
+  right: 0;
+  left: 0;
   height: 1.5rem;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--card-status-surface));
   pointer-events: none;
+  content: '';
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0), var(--card-status-surface));
 }
 
 .card-side {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: flex-end;
   gap: 12px;
+  align-items: flex-end;
+  justify-content: space-between;
 }
 
 .card-side-top {
   display: inline-flex;
+  gap: 8px;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
 }
 
 .card-action-menu-trigger {
@@ -302,10 +300,10 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   justify-content: center;
   width: 40px;
   height: 40px;
-  border: none;
-  border-radius: var(--app-radius-md);
   color: var(--app-text);
   cursor: pointer;
+  border: none;
+  border-radius: var(--app-radius-md);
   transition: background-color 0.2s ease;
 }
 
@@ -315,8 +313,8 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 
 .due-chip {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   font-size: 14px;
   color: inherit;
   white-space: nowrap;
@@ -327,31 +325,31 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
 }
 
 .action-menu-item-link {
-  width: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  text-decoration: none;
-  color: var(--app-text);
-  padding: 8px 16px;
   position: relative;
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 8px 16px;
   overflow: hidden;
+  color: var(--app-text);
+  text-decoration: none;
   cursor: pointer;
-  outline: 0 none;
   user-select: none;
+  outline: 0 none;
 }
 
 .action-menu-item-link.is-disabled {
-  opacity: 0.55;
   color: inherit;
   cursor: not-allowed;
+  opacity: 0.55;
 }
 
 @media screen and (max-width: 900px) {
   .card {
     flex-direction: column;
-    align-items: stretch;
     gap: 12px;
+    align-items: stretch;
   }
 
   .card-side {
@@ -381,8 +379,8 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
   }
 
   .card {
-    padding: 12px;
     gap: 10px;
+    padding: 12px;
   }
 
   .card-title-row {

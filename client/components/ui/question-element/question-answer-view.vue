@@ -4,12 +4,12 @@
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-answer-view {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 6px;
+  align-items: center;
   min-width: 0;
   min-height: 28px;
 }

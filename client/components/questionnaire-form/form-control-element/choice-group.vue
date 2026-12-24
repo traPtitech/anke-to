@@ -153,7 +153,7 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .delete-choice-button {
   border-color: #e6d6d6;
 }
@@ -164,30 +164,30 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
 
 .choice-group-row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
   grid-template-areas:
     'leading slot input trailing'
     '. . message .';
-  column-gap: 8px;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
   row-gap: 4px;
+  column-gap: 8px;
   align-items: center;
 }
 
 .choice-group-leading-cell {
-  grid-area: leading;
   display: flex;
+  grid-area: leading;
   align-items: center;
 }
 
 .choice-group-slot {
-  grid-area: slot;
   display: flex;
+  grid-area: slot;
   align-items: center;
 }
 
 .drag-handle {
-  cursor: move;
   flex-shrink: 0;
+  cursor: move;
 }
 
 .drag-icon {
@@ -195,8 +195,8 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
 }
 
 .dummy-spacer {
-  width: 24px;
   flex-shrink: 0;
+  width: 24px;
 }
 
 .choice-group-label-input {
@@ -208,15 +208,15 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
 }
 
 .choice-group-label-input.is-dummy {
-  opacity: 0.7;
   color: #999;
+  opacity: 0.7;
 }
 
 .choice-group-input-area {
-  grid-area: input;
-  min-width: 0;
   display: flex;
   flex-direction: column;
+  grid-area: input;
+  min-width: 0;
 }
 
 .choice-group-input-area.has-invalid-message {
@@ -229,16 +229,16 @@ const getOptionErrorMessage = (label: string, optionId: number, index: number) =
 }
 
 .choice-group-message-slot {
-  grid-area: message;
   display: flex;
+  grid-area: message;
   align-items: center;
   min-height: 18px;
 }
 
 .invalid-message {
   display: flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   line-height: 18px;
   color: var(--app-red-500);
 }
