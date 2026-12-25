@@ -103,31 +103,31 @@ const titleId = useId();
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-container {
   min-width: 0;
   padding: 20px 24px;
+  background-color: var(--app-surface-0);
   border: 1px solid var(--app-surface-200);
   border-radius: 12px;
-  background-color: var(--app-surface-0);
 }
 
 .question-element-header {
-  min-width: 0;
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
   gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
+  min-width: 0;
   margin-bottom: 6px;
 }
 
 .question-element-title {
   min-width: 0;
+  margin-bottom: 4px;
   font-size: 17px;
   font-weight: 700;
-  color: var(--app-text);
-  margin-bottom: 4px;
   line-height: 1.4;
+  color: var(--app-text);
   overflow-wrap: anywhere;
 }
 
@@ -138,37 +138,37 @@ const titleId = useId();
 .question-element-required-chip,
 .question-element-non-required-chip,
 .question-element-type-chip {
-  vertical-align: middle;
   display: inline-block;
+  flex-shrink: 0;
   padding: 2px 8px;
-  border-radius: var(--app-radius-md);
+  margin-left: 8px;
   font-size: 11px;
   font-weight: 700;
-  flex-shrink: 0;
-  margin-left: 8px;
+  vertical-align: middle;
+  border-radius: var(--app-radius-md);
 }
 
 .question-element-required-chip {
-  background-color: hsl(0, 62%, 50%);
   color: white;
+  background-color: hsl(0, 62%, 50%);
 }
 
 .question-element-non-required-chip {
-  background-color: var(--app-surface-200);
   color: var(--app-text-muted);
+  background-color: var(--app-surface-200);
 }
 
 .question-element-type-chip {
-  background-color: var(--app-surface-100);
   color: inherit;
+  background-color: var(--app-surface-100);
 }
 
 .question-element-description {
   min-width: 0;
-  font-size: 13px;
-  color: var(--app-text-muted);
   margin-bottom: 16px;
+  font-size: 13px;
   line-height: 1.6;
+  color: var(--app-text-muted);
 }
 
 .question-element-hint {

@@ -2,6 +2,7 @@
 # - 更新は週1回 (月曜 9:00 JST) にまとめる
 # - 関連するパッケージはグループにして、1つの PR でまとめて上げる
 # - 公開直後の版は避ける (cooldown)。セキュリティ更新は cooldown の対象外で即時に来る
+# - CI と E2E の成功後、全依存が minor / patch の PR だけを main.yml でマージする
 version: 2
 updates:
   # ---- サーバー (Go) ----
@@ -32,8 +33,10 @@ updates:
     groups:
       server-docker:
         patterns: ["*"]
+        update-types: [minor, patch]
 
   # ---- クライアント (Nuxt) ----
+  # vue-tsc、openapi-typescript、typescript-eslintがTypeScript 7に対応するまで、E2Eも6系に揃える。
   - package-ecosystem: npm
     directory: "/client"
     schedule:
@@ -44,17 +47,21 @@ updates:
     cooldown:
       default-days: 7
     open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
-      # 互いにバージョンを合わせる必要があるものは、メジャー更新も含めて同じ PR にする
+      # メジャー更新で他の更新が止まらないように分ける
       nuxt:
         patterns: ["nuxt", "@nuxt/*", "nitropack"]
         exclude-patterns: ["@nuxt/eslint-config", "@nuxt/test-utils"]
+        update-types: [minor, patch]
       vue:
-        patterns: ["vue", "@vue/*", "vue-router", "vue-tsc", "pinia", "@pinia/*", "pinia-*"]
+        patterns: ["vue", "@vue/*", "vue-router", "vue-tsc"]
         exclude-patterns: ["@vue/test-utils"]
-      primevue:
-        patterns: ["primevue", "@primevue/*", "@primeuix/*"]
+        update-types: [minor, patch]
       lint:
+        update-types: [minor, patch]
         patterns:
           - "eslint"
           - "eslint-*"
@@ -64,10 +71,30 @@ updates:
           - "stylelint"
           - "stylelint-*"
           - "postcss-html"
+      vitest-major:
+        patterns: ["vitest", "@vitest/*"]
+        update-types: [major]
       test:
         patterns: ["vitest", "@vitest/*", "happy-dom", "@vue/test-utils", "@nuxt/test-utils"]
+        update-types: [minor, patch]
       # 上のどれにも入らないものは、minor / patch だけまとめる (メジャーは個別の PR)
       client-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: "/e2e"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      e2e-minor:
         update-types: [minor, patch]
 
   - package-ecosystem: docker
@@ -80,12 +107,13 @@ updates:
     cooldown:
       default-days: 3
     ignore:
-      # Node.js は package.json の engines (v24 系) に合わせて手動で上げる
+      # Node.js は package.json の engines と合わせて手動で上げる
       - dependency-name: node
         update-types: [version-update:semver-major]
     groups:
       client-docker:
         patterns: ["*"]
+        update-types: [minor, patch]
 
   # ---- GitHub Actions (サーバー・クライアント共通) ----
   - package-ecosystem: github-actions
@@ -97,6 +125,10 @@ updates:
       timezone: Asia/Tokyo
     cooldown:
       default-days: 3
+    ignore:
+      # App の OIDC ポリシーと同時に更新する。
+      - dependency-name: "traPtitech/manifest/.github/workflows/update-images.yaml"
     groups:
       actions:
         patterns: ["*"]
+        update-types: [minor, patch]

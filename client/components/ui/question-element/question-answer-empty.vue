@@ -16,7 +16,7 @@ withDefaults(
   </span>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .answer-empty {
   font-size: 14px;
   color: var(--app-text-muted);

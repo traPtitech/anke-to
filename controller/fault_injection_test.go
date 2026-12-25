@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // errInjected is returned by repository methods selected in a faultPlan.
@@ -475,11 +475,11 @@ func (r faultyRespondentRepo) GetRespondentDetail(ctx context.Context, responseI
 	return r.IRespondent.GetRespondentDetail(ctx, responseID)
 }
 
-func (r faultyRespondentRepo) StreamRespondentDetails(ctx context.Context, questionnaireID int, sort string, onlyMyResponse bool, userID string, isDraft *bool, yield func(model.RespondentDetail, bool) error) error {
+func (r faultyRespondentRepo) StreamRespondentDetails(ctx context.Context, questionnaireID int, userID string, filter usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 	if err := r.p.check("StreamRespondentDetails"); err != nil {
 		return err
 	}
-	return r.IRespondent.StreamRespondentDetails(ctx, questionnaireID, sort, onlyMyResponse, userID, isDraft, yield)
+	return r.IRespondent.StreamRespondentDetails(ctx, questionnaireID, userID, filter, yield)
 }
 
 func (r faultyRespondentRepo) GetMyResponseGroups(ctx context.Context, userID string, questionnaireIDs []int, isDraft *bool, pageNum int) ([]model.MyResponseGroup, int, error) {
@@ -600,7 +600,7 @@ func newFaultyControllers(p *faultPlan, webhook *recordingWebhook) (*questionnai
 	return api, api.Response
 }
 
-func newTestEchoContext() echo.Context {
+func newTestEchoContext() *echo.Context {
 	return echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/", nil), httptest.NewRecorder())
 }
 

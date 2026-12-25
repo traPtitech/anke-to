@@ -29,21 +29,21 @@ const icons = {
         size="small"
         @click="$emit('add-question', type)"
       >
-        <Icon size="18px" :name="icons[type]" />
+        <Icon size="18px" :name="icons[type]" aria-hidden="true" />
         <span>{{ questionTypeEditorLabels[type] }}</span>
       </BaseButton>
     </div>
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .add-question-toolbar {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  padding: 12px;
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  padding: 12px;
 }
 
 .add-question-toolbar-label {
@@ -58,8 +58,8 @@ const icons = {
 }
 
 .add-question-button {
-  flex: 0 0 auto;
   display: flex;
+  flex: 0 0 auto;
   gap: 6px;
   padding: 4px 10px;
 }

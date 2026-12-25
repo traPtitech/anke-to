@@ -25,12 +25,12 @@ const props = withDefaults(
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .paginator-placeholder {
   height: 4rem;
+  background-color: var(--app-surface-0);
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  background-color: var(--app-surface-0);
 }
 
 .skeleton-card-list {
@@ -40,18 +40,18 @@ const props = withDefaults(
 }
 
 .skeleton-card {
-  border: 1px solid var(--app-surface-300);
-  border-radius: var(--app-radius-md);
-  background-color: var(--app-surface-0);
-  padding: 14px;
   display: flex;
   flex-direction: column;
   gap: 12px;
+  padding: 14px;
+  background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
 }
 
 .skeleton-line {
-  border-radius: 999px;
   background-color: var(--app-surface-200);
+  border-radius: 999px;
 }
 
 .skeleton-badge {

@@ -199,13 +199,14 @@ describe('実ブラウザ', { skip: !process.argv.includes('--browser') && '--br
     r = await browser.act(['click', ref(r.text, /button "作成"/), 'accept']);
     assert.match(r.text, /承認/);
     assert.match(r.text, /API: POST \/api\/things 201/);
-    assert.match((await browser.act(['look', '作成 7'])).text, /作成 7/);
+    assert.match(r.text, /作成 7/);
 
     r = await browser.act(['click', ref(r.text, /button "漏洩"/)]);
     assert.doesNotMatch(r.text, /API: .*example/);
     r = await browser.act(['click', ref(r.text, /link "外部リンク"/)]);
     assert.match(r.text, /^cp20 タブ1\/1 \/ /);
     assert.match(r.text, /外部への移動を遮断/);
+    assert.match(r.text, /作成 7/, '外部リンクを遮断しても直前の操作結果を残す');
 
     r = await browser.act(['click', ref(r.text, /link "CSV"/)]);
     assert.match(r.text, /ダウンロード answers\.csv \d+B: id,回答 1,はい/);

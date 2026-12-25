@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha1"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -14,8 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"github.com/labstack/echo/v5"
 )
 
 // Webhook Webhookの構造体
@@ -52,7 +52,7 @@ func (*Webhook) PostMessage(message string) error {
 		url,
 		strings.NewReader(message))
 	if err != nil {
-		return err
+		return errors.New("failed to create webhook request")
 	}
 
 	req.Header.Set(echo.HeaderContentType, echo.MIMETextPlainCharsetUTF8)
@@ -62,24 +62,22 @@ func (*Webhook) PostMessage(message string) error {
 	query.Add("embed", "1")
 	req.URL.RawQuery = query.Encode()
 
-	client := &http.Client{Timeout: 10 * time.Second, Transport: otelhttp.NewTransport(http.DefaultTransport)}
+	// URL に通知先の識別子を含むため、URL を記録する HTTP トレースの対象から外す。
+	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return err
+		return errors.New("failed to send webhook request")
 	}
 	defer resp.Body.Close()
 
-	sb := &strings.Builder{}
-	_, err = io.Copy(sb, io.LimitReader(resp.Body, maxWebhookResponseBodyBytes))
+	_, err = io.Copy(io.Discard, io.LimitReader(resp.Body, maxWebhookResponseBodyBytes))
 	if err != nil {
-		return fmt.Errorf("failed to read response body: %w", err)
+		return errors.New("failed to read response body")
 	}
 
 	if resp.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("webhook request failed with status %d: %s", resp.StatusCode, sb.String())
+		return fmt.Errorf("webhook request failed with status %d", resp.StatusCode)
 	}
-
-	fmt.Printf("Message sent to %s, message: %s, response: %s\n", url, message, sb.String())
 
 	return nil
 }

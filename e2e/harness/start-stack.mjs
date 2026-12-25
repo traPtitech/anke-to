@@ -91,10 +91,11 @@ const waitForHttp = async (url, timeoutMs, isAlive, headers) => {
 export const resolveStackOptions = (env, { dev }) => {
   const e = dev ? {} : env;
   return {
+    backendEnv: dev ? 'dev' : 'test',
     skipBuild: e.E2E_SKIP_BUILD === '1',
     skipClientBuild: e.E2E_SKIP_BUILD === '1' || e.E2E_SKIP_CLIENT_BUILD === '1',
     useExternalDb: e.E2E_USE_EXTERNAL_DB === '1',
-    mariadbImage: e.E2E_MARIADB_IMAGE || 'mariadb:12.1.2',
+    mariadbImage: e.E2E_MARIADB_IMAGE || 'mariadb:13.1.2',
     traqCacheTtl: e.E2E_TRAQ_CACHE_TTL || '300s',
   };
 };
@@ -337,7 +338,7 @@ export const startE2EStack = async ({ frontend = 'static', port = 0, defaultUser
       PATH: process.env.PATH,
       HOME: process.env.HOME,
       ...backendTelemetryEnv(process.env, { dev }),
-      ENV: 'test',
+      ENV: options.backendEnv,
       PORT: `127.0.0.1:${backendPort}`,
       MARIADB_USERNAME: dbUser,
       MARIADB_PASSWORD: dbPassword,

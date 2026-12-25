@@ -45,5 +45,6 @@ func TestNormalizeResponseFilter(t *testing.T) {
 	assert.Equal(t, ResponseFilter{IsDraft: boolPtr(false)}, NormalizeResponseFilter(ResponseFilter{}))
 	assert.Equal(t, ResponseFilter{OnlyMyResponse: true, IsDraft: boolPtr(true)}, NormalizeResponseFilter(ResponseFilter{IsDraft: boolPtr(true)}))
 	assert.Equal(t, ResponseFilter{OnlyMyResponse: true}, NormalizeResponseFilter(ResponseFilter{OnlyMyResponse: true}))
-	assert.Equal(t, ResponseFilter{Sort: "-submitted_at", IsDraft: boolPtr(false)}, NormalizeResponseFilter(ResponseFilter{Sort: "-submitted_at", IsDraft: boolPtr(false)}))
+	f := ResponseFilter{Sort: ResponseSubmittedAtDesc, IsDraft: boolPtr(false)}
+	assert.Equal(t, f, NormalizeResponseFilter(f))
 }

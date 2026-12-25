@@ -1,581 +1,519 @@
-<script lang="ts" setup generic="T extends { label: string; value: string }">
-import './input-field.css';
-import BaseCheckbox from './base-checkbox.vue';
+<script setup lang="ts">
 import BaseIcon from './base-icon.vue';
-import { iconChevronDown, iconSearch, iconTimesCircle } from './icons';
+import { iconCheck, iconChevronDown, iconTimes } from './icons';
+import { createOptionFilter, normalizeQuery, type ComboboxOption } from './combobox-options';
 import { useAnchoredOverlay } from './use-anchored-overlay';
-import { useOptionSearch } from './use-option-search';
-import { modalHost } from './use-modal-host';
 
-// 選んだ値はチップで並べる。候補は絞り込み欄で表示名か値の部分一致で絞れ、
-// 「すべて選択」は絞り込み後の候補だけを対象にする。候補は多くなりうるので見えている分だけ描画する
-const props = withDefaults(
-  defineProps<{
-    options: readonly T[];
-    placeholder?: string;
-    scrollHeight?: number;
-    itemSize?: number;
-    ariaLabel?: string;
-  }>(),
-  { placeholder: undefined, scrollHeight: 320, itemSize: 50 },
-);
-
-defineSlots<{ option(props: { option: T; index: number }): unknown }>();
-
+const props = defineProps<{
+  options: readonly ComboboxOption[];
+  label: string;
+  placeholder?: string;
+}>();
+defineSlots<{
+  leading?(): unknown;
+  chip?(props: { label: string }): unknown;
+  avatar?(props: { option: ComboboxOption }): unknown;
+}>();
 const model = defineModel<string[]>({ required: true });
-
-const isOpen = ref(false);
-const isFocused = ref(false);
-const focusedIndex = ref(-1);
-const filterText = ref('');
-const scrollTop = ref(0);
-const rootRef = useTemplateRef<HTMLElement>('root');
-const inputRef = useTemplateRef<HTMLInputElement>('input');
-const overlayRef = useTemplateRef<HTMLElement>('overlay');
-const scrollerRef = useTemplateRef<HTMLElement>('scroller');
+const input = useTemplateRef<HTMLInputElement>('input');
+const root = useTemplateRef<HTMLElement>('root');
+const panel = useTemplateRef<HTMLElement>('panel');
+const list = useTemplateRef<HTMLElement>('list');
 const listId = useId();
-
-const labelByValue = computed(() => new Map(props.options.map((option) => [option.value, option.label])));
-
-const filteredOptions = computed(() => {
-  const keyword = filterText.value.trim().toLowerCase();
-  if (keyword === '') return props.options;
-  return props.options.filter(
-    ({ label, value }) => label.toLowerCase().includes(keyword) || value.toLowerCase().includes(keyword),
-  );
-});
-
-const isSelected = (option: T) => model.value.includes(option.value);
-
-const isAllSelected = computed(
-  () => filteredOptions.value.length > 0 && filteredOptions.value.every((option) => isSelected(option)),
+const statusId = useId();
+const open = ref(false);
+const text = ref('');
+const active = ref(-1);
+const query = computed(() => normalizeQuery(text.value));
+const filter = computed(() => createOptionFilter(props.options));
+const results = computed(() => filter.value(query.value));
+const labels = computed(() => new Map(props.options.map(({ value, label }) => [value, label])));
+const labelFor = (value: string) => labels.value.get(value) ?? value;
+const selected = computed(() => new Set(model.value));
+const allSelected = computed(
+  () => results.value.length > 0 && results.value.every(({ value }) => selected.value.has(value)),
 );
 
-const toggleAll = (checked: boolean) => {
-  const targets = new Set(filteredOptions.value.map(({ value }) => value));
-  model.value = checked
-    ? Array.from(new Set([...model.value, ...targets]))
-    : model.value.filter((value) => !targets.has(value));
-};
-
-const toggleOption = (option: T) => {
-  model.value = isSelected(option)
-    ? model.value.filter((value) => value !== option.value)
-    : [...model.value, option.value];
-};
-
-const removeValue = (value: string) => {
-  inputRef.value?.focus({ preventScroll: true });
-  model.value = model.value.filter((item) => item !== value);
-};
-
-// 見えている範囲の候補だけを描画する
-const visibleRange = computed(() => {
-  const start = Math.floor(scrollTop.value / props.itemSize);
-  const count = Math.ceil(props.scrollHeight / props.itemSize) + 1;
-  return { start, end: Math.min(filteredOptions.value.length, start + count) };
+// フォーカスは入力欄に残す。スクロールして描画範囲から外れた候補は読み上げやEnterの対象から外す。
+const rowHeight = 52;
+const rows = 6;
+const scrollTop = ref(0);
+const viewportHeight = ref(rowHeight * rows);
+const start = computed(() => Math.floor(scrollTop.value / rowHeight));
+const visible = computed(() => results.value.slice(start.value, start.value + rows + 1));
+const activeOption = computed(() => {
+  const top = active.value * rowHeight;
+  if (top + rowHeight <= scrollTop.value || top >= scrollTop.value + viewportHeight.value) return;
+  return visible.value[active.value - start.value];
 });
-const visibleOptions = computed(() =>
-  filteredOptions.value
-    .slice(visibleRange.value.start, visibleRange.value.end)
-    .map((option, i) => ({ option, index: visibleRange.value.start + i })),
-);
-
-// 描画されている候補だけを指す (スクロールで描画範囲から外れた候補の ID は伝えない)
-const activeDescendant = computed(() => {
-  const index = focusedIndex.value;
-  const { start, end } = visibleRange.value;
-  return isOpen.value && index >= start && index < end ? `${listId}_${index}` : undefined;
-});
-
-const scrollToFocused = () => {
-  const scroller = scrollerRef.value;
-  if (!scroller || focusedIndex.value < 0) return;
-  const top = focusedIndex.value * props.itemSize;
-  if (top < scroller.scrollTop) scroller.scrollTop = top;
-  else if (top + props.itemSize > scroller.scrollTop + props.scrollHeight)
-    scroller.scrollTop = top + props.itemSize - props.scrollHeight;
+const updateViewport = () => {
+  if (!list.value) return;
+  viewportHeight.value = list.value.clientHeight || rowHeight * rows;
+  scrollTop.value = list.value.scrollTop;
 };
-watch(focusedIndex, () => nextTick(scrollToFocused));
-watch(filterText, () => {
-  focusedIndex.value = -1;
+watch(list, (el, _, onCleanup) => {
+  if (!el) return;
+  const observer = new ResizeObserver(updateViewport);
+  observer.observe(el);
+  onCleanup(() => observer.disconnect());
+});
+const optionId = (index: number) => `${listId}-${index}`;
+
+const revealActive = () => {
+  const el = list.value;
+  if (!el || active.value < 0) return;
+  const top = active.value * rowHeight;
+  const height = el.clientHeight || rowHeight * rows;
+  if (top < el.scrollTop) el.scrollTop = top;
+  else if (top + rowHeight > el.scrollTop + height) el.scrollTop = top + rowHeight - height;
+  updateViewport();
+};
+
+const announcement = ref('');
+const close = () => {
+  announcement.value = '';
+  open.value = false;
+  active.value = -1;
+  text.value = '';
   scrollTop.value = 0;
-  if (scrollerRef.value) scrollerRef.value.scrollTop = 0;
-});
-
-const { searchOption, resetSearch } = useOptionSearch(
-  (prefix) => filteredOptions.value.findIndex((option) => option.label.toLowerCase().startsWith(prefix)),
-  focusedIndex,
-);
-
-const hide = () => {
-  resetSearch();
-  isOpen.value = false;
-  focusedIndex.value = -1;
-  filterText.value = '';
 };
-
-const { anchor } = useAnchoredOverlay(overlayRef, isOpen, { onClose: hide });
-
+// ポップオーバーへのTab移動は、呼び出し元の入力欄を起点にブラウザが処理する。
+const { anchor } = useAnchoredOverlay(panel, open, { container: root, onClose: close, onShown: revealActive });
 const show = () => {
-  anchor.value = rootRef.value;
+  anchor.value = input.value;
+  open.value = true;
+  input.value?.focus({ preventScroll: true });
+};
+const onFocusOut = (event: FocusEvent) => {
+  if (event.relatedTarget instanceof Node && !root.value?.contains(event.relatedTarget)) close();
+};
+
+// 選択した項目が折り返しても、入力欄を画面内に保つ。
+watch(
+  [open, () => model.value.length],
+  ([shown]) => {
+    if (shown) input.value?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  },
+  { flush: 'post' },
+);
+
+watch([text, results], () => {
+  announcement.value = '';
+  active.value = query.value && results.value.length ? 0 : -1;
   scrollTop.value = 0;
-  isOpen.value = true;
-  inputRef.value?.focus({ preventScroll: true });
+  if (list.value) list.value.scrollTop = 0;
+});
+
+const status = computed(() => {
+  if (open.value && !results.value.length) return `該当する候補がありません。${model.value.length}件選択中`;
+  const count = open.value ? `候補${results.value.length}件。` : '';
+  return `${announcement.value || count}${model.value.length}件選択中`;
+});
+const toggle = (value: string) => {
+  const remove = selected.value.has(value);
+  model.value = remove ? model.value.filter((v) => v !== value) : [...model.value, value];
+  announcement.value = `${labelFor(value)}${remove ? 'の選択を解除' : 'を選択'}。`;
+  input.value?.focus({ preventScroll: true });
+  input.value?.select();
+};
+const toggleAll = () => {
+  const matches = new Set(results.value.map(({ value }) => value));
+  const remove = allSelected.value;
+  model.value = remove ? model.value.filter((v) => !matches.has(v)) : [...new Set([...model.value, ...matches])];
+  announcement.value = `候補${matches.size}件${remove ? 'の選択を解除' : 'を選択'}。`;
 };
 
-// click より先にフォーカスが外れると、閉じた直後に同じクリックで開き直してしまう
-const handleRootMouseDown = (event: MouseEvent) => {
-  if (isOpen.value && event.target instanceof Node && !overlayRef.value?.contains(event.target)) event.preventDefault();
+// 選択済みの項目が多くてもTabは1回。左右キーで取り消す項目を選び、ボタンで明示的に外す。
+const focusToken = (index: number) => {
+  const buttons = root.value?.querySelectorAll<HTMLButtonElement>('.combo-token');
+  (buttons?.[Math.max(0, index)] ?? input.value)?.focus();
 };
-
-const closeToInput = () => {
-  hide();
-  inputRef.value?.focus({ preventScroll: true });
-};
-
-const handleRootClick = (event: MouseEvent) => {
-  const target = event.target;
-  if (!(target instanceof Element)) return;
-  // 候補一覧の中のクリック (Teleport を使わない環境では root の中に入る) では開閉しない
-  if (target.closest('.base-chip-remove-icon, .base-multiselect-overlay')) return;
-  if (isOpen.value) closeToInput();
-  else show();
-};
-
-const handleKeydown = (event: KeyboardEvent) => {
-  const count = filteredOptions.value.length;
-  switch (event.key) {
-    case 'ArrowDown':
-      event.preventDefault();
-      // 閉じているときは開いて先頭の候補に移り、そのまま Enter で選べるようにする
-      if (!isOpen.value) {
-        show();
-        if (count > 0) focusedIndex.value = 0;
-      } else focusedIndex.value = Math.min(count - 1, focusedIndex.value + 1);
-      return;
-    case 'ArrowUp':
-      event.preventDefault();
-      if (isOpen.value) focusedIndex.value = Math.max(0, focusedIndex.value - 1);
-      return;
-    case 'Enter':
-    case ' ': {
-      if (event.target !== inputRef.value && event.key === ' ') return;
-      event.preventDefault();
-      const option = filteredOptions.value[focusedIndex.value];
-      if (isOpen.value && option) toggleOption(option);
-      else if (!isOpen.value) show();
-      return;
-    }
-    case 'Escape':
-      if (isOpen.value) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeToInput();
-      }
-      return;
-    case 'Tab':
-      if (event.target === inputRef.value && isOpen.value) {
-        if (event.shiftKey) hide();
-        else {
-          event.preventDefault();
-          overlayRef.value?.querySelector<HTMLInputElement>('.base-multiselect-header input')?.focus();
-        }
-      }
-      return;
-    default:
-      if (event.target === inputRef.value && isOpen.value) searchOption(event);
+const onKeydown = (event: KeyboardEvent) => {
+  // IMEによっては変換確定のkeydownより前にcompositionendが届く。
+  if (event.isComposing || event.keyCode === 229) return;
+  const { key } = event;
+  if (key === 'Escape' && open.value) {
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+    input.value?.focus({ preventScroll: true });
+    return;
   }
-};
-
-const handleFocusOut = (event: FocusEvent) => {
-  const next = event.relatedTarget;
-  if (next instanceof Node && (overlayRef.value?.contains(next) || next === inputRef.value)) return;
-  if (next) hide();
-};
-
-const handleScroll = (event: Event) => {
-  if (event.currentTarget instanceof HTMLElement) scrollTop.value = event.currentTarget.scrollTop;
+  if (event.target !== input.value || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  if (key === 'ArrowLeft' && !text.value && model.value.length) {
+    event.preventDefault();
+    focusToken(model.value.length - 1);
+    return;
+  }
+  if (key === 'Enter') {
+    event.preventDefault();
+    if (!open.value) show();
+    else if (activeOption.value) toggle(activeOption.value.value);
+    return;
+  }
+  if (key !== 'ArrowDown' && key !== 'ArrowUp') return;
+  event.preventDefault();
+  show();
+  const last = results.value.length - 1;
+  if (last < 0) return;
+  if (activeOption.value) {
+    const delta = key === 'ArrowDown' ? 1 : -1;
+    active.value = Math.max(0, Math.min(last, active.value + delta));
+  } else if (key === 'ArrowDown') {
+    active.value = Math.min(last, Math.ceil(scrollTop.value / rowHeight));
+  } else {
+    const bottom = Math.floor((scrollTop.value + viewportHeight.value) / rowHeight);
+    active.value = scrollTop.value ? Math.min(last, bottom - 1) : last;
+  }
+  revealActive();
 };
 </script>
 
 <template>
-  <div
-    ref="root"
-    :class="['base-multiselect', { 'base-focus': isFocused || isOpen }]"
-    @mousedown="handleRootMouseDown"
-    @click="handleRootClick"
-  >
-    <div class="base-hidden-accessible">
-      <input
-        ref="input"
-        type="text"
-        readonly
-        :placeholder="props.placeholder"
-        role="combobox"
-        aria-haspopup="listbox"
-        :aria-expanded="isOpen"
-        :aria-controls="isOpen ? listId : undefined"
-        :aria-label="props.ariaLabel ?? props.placeholder"
-        :aria-activedescendant="activeDescendant"
-        @focus="isFocused = true"
-        @blur="isFocused = false"
-        @focusout="handleFocusOut"
-        @keydown="handleKeydown"
-      />
-    </div>
-    <div class="base-multiselect-label-container">
-      <div :class="['base-multiselect-label', { 'base-placeholder': model.length === 0 }]">
-        <template v-if="model.length > 0">
-          <span v-for="value in model" :key="value" class="base-multiselect-chip-item">
-            <!-- 候補に無い値 (一覧から外れたユーザーなど) は値そのものを出す -->
-            <div class="base-chip base-multiselect-chip" :aria-label="labelByValue.get(value) ?? value">
-              <div class="base-chip-label">{{ labelByValue.get(value) ?? value }}</div>
-              <span
-                class="base-chip-remove-icon"
-                role="button"
-                tabindex="0"
-                :aria-label="`${labelByValue.get(value) ?? value} の選択を外す`"
-                @click="removeValue(value)"
-                @keydown.enter.prevent="removeValue(value)"
-                @keydown.space.prevent="removeValue(value)"
-              >
-                <BaseIcon :icon="iconTimesCircle" />
-              </span>
-            </div>
-          </span>
-        </template>
-        <template v-else>{{ props.placeholder ?? '&nbsp;' }}</template>
+  <div ref="root" class="combo" @focusout="onFocusOut" @keydown="onKeydown">
+    <div class="combo-field" :class="{ 'is-open': open }" @click="show">
+      <span v-if="!model.length && $slots.leading" class="combo-leading" aria-hidden="true">
+        <slot name="leading" />
+      </span>
+      <div class="combo-values">
+        <button
+          v-for="(value, index) in model"
+          :key="value"
+          type="button"
+          class="combo-token"
+          :tabindex="index === model.length - 1 ? 0 : -1"
+          @mousedown.prevent
+          @click.stop="toggle(value)"
+          @keydown.left.prevent="focusToken(index - 1)"
+          @keydown.right.prevent="focusToken(index + 1)"
+        >
+          <slot name="chip" :label="labelFor(value)">
+            <span>{{ labelFor(value) }}</span>
+            <BaseIcon :icon="iconTimes" />
+          </slot>
+          <span class="combo-sr-only">の選択を外す</span>
+        </button>
+        <input
+          ref="input"
+          v-model="text"
+          class="combo-input"
+          type="text"
+          role="combobox"
+          autocomplete="off"
+          autocapitalize="none"
+          autocorrect="off"
+          spellcheck="false"
+          :placeholder="props.placeholder"
+          :aria-label="props.label"
+          aria-autocomplete="list"
+          :aria-expanded="open"
+          :aria-controls="open ? listId : undefined"
+          :aria-activedescendant="open && activeOption ? optionId(active) : undefined"
+          :aria-describedby="statusId"
+          @input="show"
+        />
       </div>
-    </div>
-    <div class="base-multiselect-dropdown">
-      <BaseIcon :icon="iconChevronDown" />
-    </div>
-    <Teleport :to="modalHost">
-      <div
-        v-if="isOpen"
-        ref="overlay"
-        popover="manual"
-        class="base-multiselect-overlay base-anchored-overlay base-anchored-overlay-match-width"
-        @focusout="handleFocusOut"
-        @mousedown.self.prevent
-        @keydown="handleKeydown"
+      <button
+        type="button"
+        class="combo-toggle"
+        tabindex="-1"
+        :aria-label="`${props.label}の候補を${open ? '閉じる' : '開く'}`"
+        :aria-expanded="open"
+        :aria-controls="open ? listId : undefined"
+        @mousedown.prevent
+        @click.stop="open ? close() : show()"
       >
-        <div class="base-multiselect-header" @mousedown.self.prevent>
-          <BaseCheckbox
-            binary
-            :model-value="isAllSelected"
-            :aria-label="isAllSelected ? 'すべての選択を外す' : 'すべて選択'"
-            @keydown.enter.stop.prevent
-            @keydown.shift.tab.prevent="closeToInput"
-            @update:model-value="toggleAll($event === true)"
-          />
-          <!-- 絞り込み欄からは入力欄に戻して既定の Tab を続け、次の欄へ進める -->
-          <div class="base-iconfield base-multiselect-filter-container">
-            <input
-              v-model="filterText"
-              type="text"
-              class="base-inputtext base-multiselect-filter"
-              role="searchbox"
-              autocomplete="off"
-              aria-label="候補を絞り込む"
-              :aria-controls="listId"
-              @keydown.tab.exact="closeToInput"
-            />
-            <span class="base-inputicon" aria-hidden="true">
-              <BaseIcon :icon="iconSearch" />
-            </span>
-          </div>
-        </div>
-        <div class="base-multiselect-list-container">
+        <BaseIcon :icon="iconChevronDown" />
+      </button>
+    </div>
+    <span :id="statusId" class="combo-sr-only" role="status" aria-atomic="true">{{ status }}</span>
+
+    <div
+      v-if="open"
+      ref="panel"
+      class="combo-panel base-anchored-overlay base-anchored-overlay-scroll"
+      popover="manual"
+    >
+      <div v-if="results.length" class="combo-header">
+        <span>{{ query ? '検索結果' : '候補' }} {{ results.length }}件</span>
+        <button
+          type="button"
+          class="combo-bulk"
+          :aria-label="allSelected ? 'すべての選択を外す' : 'すべて選択'"
+          @click="toggleAll"
+        >
+          {{ allSelected ? 'すべての選択を外す' : 'すべて選択' }}
+        </button>
+      </div>
+      <div
+        :id="listId"
+        ref="list"
+        class="combo-list"
+        role="listbox"
+        tabindex="-1"
+        :aria-label="props.label"
+        aria-multiselectable="true"
+        :style="{ maxBlockSize: `${rows * rowHeight}px` }"
+        @scroll="updateViewport"
+        @mousedown.prevent
+      >
+        <div role="presentation" :style="{ blockSize: `${results.length * rowHeight}px` }">
           <div
-            ref="scroller"
-            class="base-virtualscroller"
-            tabindex="-1"
-            :style="{ height: `${props.scrollHeight}px` }"
-            @scroll="handleScroll"
+            v-for="(option, offset) in visible"
+            :id="optionId(start + offset)"
+            :key="option.value"
+            role="option"
+            class="combo-option"
+            :class="{ 'is-active': active === start + offset }"
+            :aria-selected="selected.has(option.value)"
+            :aria-setsize="results.length"
+            :aria-posinset="start + offset + 1"
+            :style="{ blockSize: `${rowHeight}px`, transform: `translateY(${start * rowHeight}px)` }"
+            @mousemove="active = start + offset"
+            @click="toggle(option.value)"
           >
-            <ul
-              :id="listId"
-              class="base-multiselect-list base-virtualscroller-content"
-              role="listbox"
-              aria-multiselectable="true"
-              :style="{ transform: `translate3d(0px, ${visibleRange.start * props.itemSize}px, 0px)` }"
-              @mousedown.prevent
-            >
-              <li
-                v-for="{ option, index } in visibleOptions"
-                :id="`${listId}_${index}`"
-                :key="option.value"
-                :class="[
-                  'base-multiselect-option',
-                  { 'base-multiselect-option-selected': isSelected(option), 'base-focus': index === focusedIndex },
-                ]"
-                role="option"
-                :aria-label="option.label"
-                :aria-selected="isSelected(option)"
-                :aria-setsize="filteredOptions.length"
-                :aria-posinset="index + 1"
-                :style="{ height: `${props.itemSize}px` }"
-                @click="toggleOption(option)"
-                @mousemove="focusedIndex = index"
-              >
-                <BaseCheckbox binary inert :model-value="isSelected(option)" :tabindex="-1" />
-                <slot name="option" :option="option" :index="index">
-                  <span>{{ option.label }}</span>
-                </slot>
-              </li>
-              <li v-if="filteredOptions.length === 0" class="base-multiselect-empty-message" role="option">
-                該当する候補がありません
-              </li>
-            </ul>
-            <div
-              class="base-virtualscroller-spacer"
-              :style="{ height: `${filteredOptions.length * props.itemSize}px` }"
+            <slot name="avatar" :option="option" />
+            <span class="combo-name">
+              <span>{{ option.label }}</span>
+              <small v-if="option.displayName">{{ option.displayName }}</small>
+            </span>
+            <BaseIcon v-if="selected.has(option.value)" class="combo-check" :icon="iconCheck" />
+            <Icon
+              v-else-if="query && active === start + offset"
+              name="mdi:keyboard-return"
+              class="combo-enter"
+              aria-hidden="true"
             />
           </div>
         </div>
       </div>
-    </Teleport>
+      <p v-if="!results.length" class="combo-empty" aria-hidden="true">該当する候補がありません</p>
+    </div>
   </div>
 </template>
 
-<style>
-.base-multiselect {
-  position: relative;
-  display: inline-flex;
-  cursor: pointer;
-  user-select: none;
-  outline-color: transparent;
+<style scoped>
+.combo {
+  min-width: 0;
+  anchor-scope: --combo-field;
+  color: var(--app-text);
+}
+
+.combo-field {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  min-width: 0;
+  padding-inline-start: 0.5rem;
+  anchor-name: --combo-field;
+  cursor: text;
   background: var(--app-surface-0);
   border: 1px solid var(--app-surface-300);
-  border-radius: 6px;
-  box-shadow: none;
-  transition:
-    background 0.2s,
-    color 0.2s,
-    border-color 0.2s,
-    outline-color 0.2s,
-    box-shadow 0.2s;
+  border-radius: var(--app-radius-md);
 }
 
-.base-multiselect:hover {
+.combo-field:hover {
+  border-color: var(--app-surface-500);
+}
+
+.combo-field:focus-within {
   border-color: var(--app-primary-500);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-primary-500) 16%, transparent);
 }
 
-.base-multiselect.base-focus {
-  outline: 0 none transparent;
-  outline-offset: 0;
-  border-color: var(--app-primary-500);
-  box-shadow: 0 0 0 0.2rem var(--app-primary-200);
+.combo-leading {
+  margin-inline-start: 0.25rem;
 }
 
-.base-multiselect-dropdown {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 2.5rem;
-  color: var(--app-surface-500);
-  background: transparent;
-  border-start-end-radius: 6px;
-  border-end-end-radius: 6px;
+.combo-leading,
+.combo-toggle {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--app-text-muted);
 }
 
-.base-multiselect-label-container {
-  display: flex;
-  flex: 1 1 auto;
-  /* 入りきらないときは上端から並べ、先頭の行までスクロールで届くようにする */
-  align-items: safe center;
-  min-width: 0;
-  /* 選んだものが多いときは折り返して数行分まで見せ、残りはスクロールで見せる (すべてを確かめて外せるように) */
-  max-height: 7.5rem;
-  overflow-y: auto;
+.combo-toggle {
+  width: 2.75rem;
+  height: 2.75rem;
   cursor: pointer;
+  border-radius: var(--app-radius-md);
 }
 
-.base-multiselect-label {
+.combo-toggle:hover,
+.combo-field.is-open .combo-leading {
+  color: var(--app-primary-600);
+}
+
+.is-open .combo-toggle svg {
+  transform: rotate(180deg);
+}
+
+.combo-values {
   display: flex;
-  gap: 4px;
-  align-items: center;
-  max-height: 40px;
-  padding: 0.625rem 0.75rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  color: var(--app-surface-700);
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.base-multiselect-label.base-placeholder {
-  color: var(--app-gray-400);
-}
-
-.base-multiselect-label:has(.base-chip) {
+  flex: 1;
   flex-wrap: wrap;
-  max-height: none;
-  padding: calc(0.625rem / 2) calc(0.75rem / 2);
-  white-space: normal;
-}
-
-.base-chip {
-  display: inline-flex;
-  gap: 0.5rem;
+  gap: 0.25rem;
   align-items: center;
-  padding-block: 0.625rem;
-  padding-inline: 0.875rem;
-  color: var(--app-surface-800);
-  background: var(--app-surface-100);
-  border-radius: 16px;
-}
-
-.base-multiselect-label .base-chip {
-  padding-block: calc(0.625rem / 2);
-  border-radius: 4px;
-}
-
-.base-chip-remove-icon {
-  display: inline-flex;
-  width: 1rem;
-  height: 1rem;
-  font-size: 1rem;
-  color: var(--app-surface-800);
-  cursor: pointer;
-  outline-color: transparent;
-  border-radius: 50%;
-  transition:
-    outline-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.base-chip-remove-icon:focus-visible {
-  outline: 0 none transparent;
-  outline-offset: 0;
-  box-shadow: 0 0 0 0.2rem var(--app-primary-200);
-}
-
-.base-multiselect-overlay {
-  position: fixed;
-  inline-size: anchor-size(inline);
-  color: var(--app-surface-700);
-  background: var(--app-surface-0);
-  border: 1px solid var(--app-surface-200);
-  border-radius: 6px;
-  box-shadow: 0 2px 12px 0 rgb(0 0 0 / 10%);
-}
-
-.base-multiselect-header {
-  display: flex;
-  align-items: center;
-  padding: 0.625rem 1rem 0;
-}
-
-.base-multiselect-header > .base-checkbox {
-  margin-inline-end: 0.5rem;
-}
-
-.base-iconfield {
-  position: relative;
-}
-
-.base-inputicon {
-  position: absolute;
-  inset-inline-end: 0.75rem;
-  top: 50%;
-  z-index: 1;
-  margin-top: -0.5rem;
-  line-height: 1rem;
-  color: var(--app-surface-500);
-}
-
-.base-multiselect-filter-container {
-  flex: 1 1 auto;
   min-width: 0;
+  max-height: 6.75rem;
+  padding-block: 0.25rem;
+  overflow-y: auto;
 }
 
-.base-multiselect-filter {
-  width: 100%;
-  padding-inline-end: calc((0.75rem * 2) + 1rem);
+.combo-input {
+  flex: 1 1 8.25rem;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 2.25rem;
+  font: inherit;
+  font-size: 1rem;
+  color: inherit;
+  outline: none;
+  scroll-margin-block: 0.75rem;
+  background: transparent;
+  border: 0;
 }
 
-.base-multiselect-list-container {
-  overflow: auto;
+.combo-input::placeholder {
+  color: var(--app-text-muted);
 }
 
-.base-virtualscroller {
-  position: relative;
-  contain: strict;
-  overflow: auto;
-  outline: 0 none;
-  transform: translateZ(0);
-  will-change: scroll-position;
+.combo-token {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  min-height: 1.75rem;
+  cursor: pointer;
+  border-radius: 999px;
 }
 
-.base-virtualscroller-content {
+.combo button:focus-visible {
+  outline: 2px solid var(--app-primary-600);
+  outline-offset: -2px;
+}
+
+.combo-sr-only {
   position: absolute;
-  top: 0;
-  left: 0;
-  min-width: 100%;
-  min-height: 100%;
-  will-change: transform;
-}
-
-.base-virtualscroller-spacer {
-  position: absolute;
-  top: 0;
-  left: 0;
   width: 1px;
-  pointer-events: none;
-  transform-origin: 0 0;
+  height: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+  clip-path: inset(50%);
 }
 
-.base-multiselect-list {
+.combo-panel:popover-open {
+  --base-anchored-gap: 5px;
+
   display: flex;
   flex-direction: column;
-  gap: 0;
-  padding: 0.5rem 0;
-  margin: 0;
-  list-style-type: none;
-}
-
-.base-multiselect-option {
-  position: relative;
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.625rem 1rem;
+  width: anchor-size(width);
+  max-width: calc(100dvw - 1rem);
+  position-anchor: --combo-field;
   overflow: hidden;
-  font-weight: normal;
-  color: var(--app-surface-700);
-  white-space: nowrap;
+  color: var(--app-text);
+  background: var(--app-surface-0);
+  border: 1px solid var(--app-surface-300);
+  border-radius: var(--app-radius-md);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--app-surface-900) 12%, transparent);
+}
+
+.combo-header {
+  display: flex;
+  flex: none;
+  gap: 0.25rem;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 2.625rem;
+  padding-inline: 0.875rem 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--app-surface-600);
+  border-bottom: 1px solid var(--app-surface-200);
+}
+
+.combo-bulk {
+  padding: 0.625rem 0.5rem;
+  font-weight: 600;
+  color: var(--app-primary-600);
   cursor: pointer;
-  background: transparent;
-  border: 0 none;
-  border-radius: 0;
-  transition:
-    background 0.2s,
-    color 0.2s,
-    border-color 0.2s,
-    box-shadow 0.2s,
-    outline-color 0.2s;
+  border-radius: var(--app-radius-sm);
 }
 
-.base-multiselect-empty-message {
-  padding: 0.625rem 1rem;
+.combo-bulk:hover {
+  background: var(--app-primary-50);
 }
 
-.base-multiselect-option:not(.base-multiselect-option-selected).base-focus {
-  color: var(--app-surface-800);
-  background: var(--app-surface-100);
+.combo-list {
+  overflow-y: auto;
 }
 
-.base-multiselect-option.base-multiselect-option-selected {
+.combo-option {
+  display: flex;
+  gap: 0.625rem;
+  align-items: center;
+  padding-inline: 0.875rem;
+  cursor: pointer;
+  user-select: none;
+}
+
+.combo-option[aria-selected='true'] {
   color: var(--app-primary-700);
   background: var(--app-primary-50);
 }
 
-.base-multiselect-option.base-multiselect-option-selected.base-focus {
-  color: var(--app-primary-800);
+.combo-option.is-active {
+  background: var(--app-surface-100);
+  box-shadow: inset 3px 0 var(--app-primary-500);
+}
+
+.combo-option.is-active[aria-selected='true'] {
   background: var(--app-primary-100);
+}
+
+.combo-enter {
+  flex: none;
+  color: var(--app-surface-600);
+}
+
+@media (hover: none) {
+  .combo-enter {
+    display: none;
+  }
+}
+
+.combo-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.combo-name small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  color: var(--app-surface-600);
+}
+
+.combo-name > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combo-empty {
+  padding: 1.25rem 0.75rem;
+  color: var(--app-surface-600);
+  text-align: center;
+}
+
+@media (forced-colors: active) {
+  .combo-field:focus-within,
+  .combo-option.is-active {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 </style>

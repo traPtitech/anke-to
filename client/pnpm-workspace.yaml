@@ -1,6 +1,20 @@
 allowBuilds:
-  '@parcel/watcher': true
   esbuild: true
   fsevents: true
   msw: false
   unrs-resolver: true
+
+# 依存元の指定範囲に修正版が入らず、Dependabot では上げられない脆弱性への対処。
+# 依存元が修正版に対応したら消す (消して pnpm install し、古い版が戻らなければ不要になっている)
+overrides:
+  # postcss-html → htmlparser2 9系
+  'domutils@<4.1.0': ^4.1.0
+  # @vue/test-utils → js-beautify
+  'glob@>=13.0.5 <14.0.6': ^14.0.6
+  # js-beautify → editorconfig、nitropack → archiver → readdir-glob
+  'minimatch@>=7.0.0 <11.0.8': ^11.0.8
+  # traq-markdown-it、markdown-it-katex
+  'katex@<0.18.2': ^0.18.2
+  # 修正版の tar 8 は API が変わり node-pre-gyp では動かないので、依存ごと外す。
+  # tar を使うのは node-pre-gyp の install などのコマンドだけで、@vercel/nft が使うパスの解決では読み込まれない
+  '@mapbox/node-pre-gyp>tar': '-'

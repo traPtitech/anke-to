@@ -12,14 +12,14 @@ defineProps<{
   </span>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .answer-text {
   display: inline-block;
   max-width: 100%;
   font-size: 15px;
-  color: var(--app-text);
   line-height: 1.6;
-  white-space: pre-wrap;
+  color: var(--app-text);
   overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 </style>

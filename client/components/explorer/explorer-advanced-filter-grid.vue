@@ -142,11 +142,11 @@ const filterId = useId();
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .advanced-filter-panel {
-  border-top: 1px solid var(--app-surface-300);
   padding: 14px 12px 12px;
   background-color: var(--app-surface-0);
+  border-top: 1px solid var(--app-surface-300);
 }
 
 .advanced-filter-grid {
@@ -156,19 +156,19 @@ const filterId = useId();
 }
 
 .mobile-search-field {
-  display: none;
   position: relative;
+  display: none;
   margin-bottom: 12px;
 }
 
 .mobile-search-icon {
   position: absolute;
-  left: 12px;
   top: 50%;
-  transform: translateY(-50%);
+  left: 12px;
+  z-index: 1;
   color: inherit;
   pointer-events: none;
-  z-index: 1;
+  transform: translateY(-50%);
 }
 
 .mobile-search-input {

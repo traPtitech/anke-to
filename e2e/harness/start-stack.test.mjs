@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import fsSync from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -27,6 +28,7 @@ const CI_ENV = {
 
 test('通常の E2E は CI 向けの E2E_ 環境変数を使う', () => {
   assert.deepEqual(resolveStackOptions(CI_ENV, { dev: false }), {
+    backendEnv: 'test',
     skipBuild: true,
     skipClientBuild: true,
     useExternalDb: true,
@@ -37,10 +39,11 @@ test('通常の E2E は CI 向けの E2E_ 環境変数を使う', () => {
 
 test('dev は E2E_ 環境変数を無視して新規ビルドと使い捨て DB を使う', () => {
   assert.deepEqual(resolveStackOptions(CI_ENV, { dev: true }), {
+    backendEnv: 'dev',
     skipBuild: false,
     skipClientBuild: false,
     useExternalDb: false,
-    mariadbImage: 'mariadb:12.1.2',
+    mariadbImage: 'mariadb:13.1.2',
     traqCacheTtl: '300s',
   });
 });
@@ -67,35 +70,47 @@ test('Go の再ビルド対象は .go と go.mod・go.sum だけ', () => {
   assert.ok(!isGoSourcePath('.main.go.swp'));
 });
 
-test('Go ソースの変更をまとめて1回通知し、client と e2e は見ない', async () => {
+test('Go ソースの変更をまとめて1回通知し、client と e2e は見ない', async (t) => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'anke-to-watch-'));
   for (const dir of ['handler', 'client', 'e2e', 'node_modules/x']) {
     await fs.mkdir(path.join(root, dir), { recursive: true });
   }
-  await fs.writeFile(path.join(root, 'handler/a.go'), 'package handler\n');
-  await fs.writeFile(path.join(root, 'client/a.go'), 'package client\n');
 
+  // CI の負荷や OS ごとの通知回数に依存せず、変更の間隔を指定する。
+  const notify = new Map();
+  t.mock.method(fsSync, 'watch', (dir, listener) => {
+    notify.set(path.relative(root, dir), listener);
+    return { close: () => notify.delete(path.relative(root, dir)) };
+  });
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   let calls = 0;
-  const watcher = await watchGoSources(root, () => calls++, { debounceMs: 50 });
+  const watcher = watchGoSources(root, () => calls++, { debounceMs: 50 });
   try {
-    assert.deepEqual(watcher.dirs.map((d) => path.relative(root, d)).sort(), ['', 'handler']);
-    await fs.writeFile(path.join(root, 'client/a.go'), 'package client // x\n');
-    await fs.writeFile(path.join(root, 'handler/readme.md'), 'x');
-    await new Promise((r) => setTimeout(r, 150));
+    assert.deepEqual([...notify.keys()].sort(), ['', 'handler']);
+    notify.get('handler')('change', 'readme.md');
+    t.mock.timers.tick(50);
     assert.equal(calls, 0);
 
-    await fs.writeFile(path.join(root, 'handler/a.go'), 'package handler // 1\n');
-    await fs.writeFile(path.join(root, 'go.mod'), 'module x\n');
-    await new Promise((r) => setTimeout(r, 200));
+    notify.get('handler')('change', 'a.go');
+    t.mock.timers.tick(40);
+    notify.get('')('change', 'go.mod');
+    t.mock.timers.tick(40);
+    assert.equal(calls, 0);
+    t.mock.timers.tick(10);
     assert.equal(calls, 1);
     await fs.mkdir(path.join(root, 'new-package'));
-    await fs.writeFile(path.join(root, 'new-package/new.go'), 'package added\n');
-    await new Promise((r) => setTimeout(r, 200));
+    notify.get('')('rename', 'new-package');
+    notify.get('new-package')('change', 'new.go');
+    t.mock.timers.tick(50);
     assert.equal(calls, 2);
+    notify.get('handler')('change', 'after.go');
   } finally {
     watcher.close();
     await fs.rm(root, { recursive: true, force: true });
   }
+  t.mock.timers.tick(50);
+  assert.equal(calls, 2);
+  assert.equal(notify.size, 0);
 });
 
 test('偽 traQ は利用者アイコンとスタンプ画像を返す', async () => {

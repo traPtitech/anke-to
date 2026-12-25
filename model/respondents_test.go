@@ -9,9 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/guregu/null.v4"
+	"github.com/traPtitech/anke-to/usecase"
 	"gorm.io/gorm"
 )
 
@@ -710,8 +711,7 @@ func TestGetRespondentDetails(t *testing.T) {
 
 	type args struct {
 		questionnaireID int
-		sort            string
-		onlyMyResponse  bool
+		filter          usecase.ResponseFilter
 		userID          string
 	}
 	type expect struct {
@@ -824,8 +824,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "traqid",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "traqid",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseTraQIDAsc},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -837,8 +836,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "-traqid",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-traqid",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseTraQIDDesc},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -850,8 +848,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "submitted_at",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "submitted_at",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSubmittedAtAsc},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -863,8 +860,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "-submitted_at",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-submitted_at",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSubmittedAtDesc},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -876,8 +872,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "questionnaire does not exist",
 			args: args{
 				questionnaireID: -1,
-				sort:            "1",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{SortByAnswer: 1},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -889,8 +884,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Number",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "3",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{SortByAnswer: 3},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -902,8 +896,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Number",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-3",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{SortByAnswer: -3},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -915,8 +908,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Text",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "1",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{SortByAnswer: 1},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -928,8 +920,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Text desc",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-1",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{SortByAnswer: -1},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -938,11 +929,10 @@ func TestGetRespondentDetails(t *testing.T) {
 			},
 		},
 		{
-			description: "invalid sortnum",
+			description: "invalid sort key",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "a",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSort(255)},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -950,11 +940,10 @@ func TestGetRespondentDetails(t *testing.T) {
 			},
 		},
 		{
-			description: "empty sortnum",
+			description: "default order",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "",
-				onlyMyResponse:  false,
+				filter:          usecase.ResponseFilter{},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -966,8 +955,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "traqid",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "traqid",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseTraQIDAsc, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -979,8 +967,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "-traqid",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-traqid",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseTraQIDDesc, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -992,8 +979,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "submitted_at",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "submitted_at",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSubmittedAtAsc, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1005,8 +991,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "-submitted_at",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-submitted_at",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSubmittedAtDesc, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1018,8 +1003,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "questionnaire does not exist",
 			args: args{
 				questionnaireID: -1,
-				sort:            "1",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{SortByAnswer: 1, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1031,8 +1015,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Number",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "3",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{SortByAnswer: 3, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1044,8 +1027,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Number",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-3",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{SortByAnswer: -3, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1057,8 +1039,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Text",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "1",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{SortByAnswer: 1, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1070,8 +1051,7 @@ func TestGetRespondentDetails(t *testing.T) {
 			description: "sortNum Text desc",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "-1",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{SortByAnswer: -1, OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1080,11 +1060,10 @@ func TestGetRespondentDetails(t *testing.T) {
 			},
 		},
 		{
-			description: "invalid sortnum",
+			description: "invalid sort key",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "a",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{Sort: usecase.ResponseSort(255), OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1092,11 +1071,10 @@ func TestGetRespondentDetails(t *testing.T) {
 			},
 		},
 		{
-			description: "empty sortnum",
+			description: "default order",
 			args: args{
 				questionnaireID: questionnaireID,
-				sort:            "",
-				onlyMyResponse:  true,
+				filter:          usecase.ResponseFilter{OnlyMyResponse: true},
 				userID:          userOne,
 			},
 			expect: expect{
@@ -1107,7 +1085,7 @@ func TestGetRespondentDetails(t *testing.T) {
 	}
 
 	for _, testCase := range testCases {
-		respondentDetails, err := respondentImpl.GetRespondentDetails(ctx, testCase.args.questionnaireID, testCase.args.sort, testCase.args.onlyMyResponse, testCase.args.userID, nil)
+		respondentDetails, err := respondentImpl.GetRespondentDetails(ctx, testCase.args.questionnaireID, testCase.args.userID, testCase.args.filter)
 		if !testCase.expect.isErr {
 			assertion.NoError(err, testCase.description, "no error")
 		} else if testCase.expect.err != nil {
@@ -1264,7 +1242,7 @@ func TestGetMyResponseIDs(t *testing.T) {
 	}
 
 	type args struct {
-		sort   string
+		sort   usecase.ResponseSort
 		userID string
 	}
 	type expect struct {
@@ -1280,9 +1258,17 @@ func TestGetMyResponseIDs(t *testing.T) {
 
 	testCases := []test{
 		{
-			description: "valid user with one resonse",
+			description: "invalid response sort",
 			args: args{
-				sort:   "submitted_at",
+				sort:   usecase.ResponseSort(255),
+				userID: "TestGetMyResponseIDsuserOne",
+			},
+			expect: expect{isErr: true, err: ErrInvalidSortParam},
+		},
+		{
+			description: "valid user with one response",
+			args: args{
+				sort:   usecase.ResponseSubmittedAtAsc,
 				userID: "TestGetMyResponseIDsuserOne",
 			},
 			expect: expect{
@@ -1292,7 +1278,7 @@ func TestGetMyResponseIDs(t *testing.T) {
 		{
 			description: "valid user with multiple responses",
 			args: args{
-				sort:   "submitted_at",
+				sort:   usecase.ResponseSubmittedAtAsc,
 				userID: "TestGetMyResponseIDsuserTwo",
 			},
 			expect: expect{
@@ -1302,7 +1288,7 @@ func TestGetMyResponseIDs(t *testing.T) {
 		{
 			description: "valid user with no response",
 			args: args{
-				sort:   "submitted_at",
+				sort:   usecase.ResponseSubmittedAtAsc,
 				userID: "TestGetMyResponseIDsuserThree",
 			},
 			expect: expect{
@@ -1597,7 +1583,7 @@ func TestStreamRespondentDetails(t *testing.T) {
 	}
 
 	var streamed []RespondentDetail
-	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", usecase.ResponseFilter{}, func(detail RespondentDetail, isAnon bool) error {
 		assert.False(t, isAnon)
 		streamed = append(streamed, detail)
 		return nil
@@ -1611,7 +1597,7 @@ func TestStreamRespondentDetails(t *testing.T) {
 		assert.Equal(t, []string{"optA"}, d.Responses[1].OptionResponse)
 	}
 
-	all, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", false, "", nil)
+	all, err := respondentImpl.GetRespondentDetails(ctx, questionnaireID, "", usecase.ResponseFilter{})
 	require.NoError(t, err)
 	assert.Equal(t, all, streamed)
 
@@ -1650,7 +1636,7 @@ func TestStreamRespondentDetailsSnapshotIsolation(t *testing.T) {
 
 	seenCount := 0
 	mutated := false
-	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", false, "", nil, func(detail RespondentDetail, isAnon bool) error {
+	err = respondentImpl.StreamRespondentDetails(ctx, questionnaireID, "", usecase.ResponseFilter{}, func(detail RespondentDetail, isAnon bool) error {
 		seenCount++
 		assert.False(t, isAnon)
 		assert.NotEmpty(t, detail.TraqID)
@@ -1734,4 +1720,42 @@ func TestSortRespondentDetailNumbersKeepMissingAnswersLast(t *testing.T) {
 			require.Equal(t, tc.want, ids)
 		})
 	}
+}
+
+func TestInsertRespondentRejectsDuplicateAfterSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	qid, err := questionnaireImpl.InsertQuestionnaire(ctx, "重複確認", "", null.Time{}, "private", true, false, false)
+	require.NoError(t, err)
+
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		tx, err := getTx(txCtx)
+		if err != nil {
+			return err
+		}
+		// まだ回答がない時点のスナップショットを作る。
+		var count int64
+		if err := tx.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error; err != nil {
+			return err
+		}
+		// 別のトランザクションで同じ利用者の回答をコミットする。
+		if err := NewTransaction().Do(ctx, nil, func(otherCtx context.Context) error {
+			_, err := respondentImpl.InsertRespondent(otherCtx, userOne, qid, null.Time{})
+			return err
+		}); err != nil {
+			return err
+		}
+		_, err = respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
+	require.Error(t, err)
+	// 新しいトランザクションで再試行すると、先に保存した回答が見つかる。
+	err = NewTransaction().Do(ctx, nil, func(txCtx context.Context) error {
+		_, err := respondentImpl.InsertRespondent(txCtx, userOne, qid, null.Time{})
+		return err
+	})
+	require.ErrorIs(t, err, ErrDuplicatedAnswered)
+	var count int64
+	require.NoError(t, db.Model(&Respondents{}).Where("questionnaire_id = ?", qid).Count(&count).Error)
+	require.EqualValues(t, 1, count)
 }

@@ -19,9 +19,9 @@ import (
 	_ "time/tzdata"
 
 	"github.com/getkin/kin-openapi/openapi3"
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
-	oapiMiddleware "github.com/oapi-codegen/echo-middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
+	oapiMiddleware "github.com/oapi-codegen/echo-v5-middleware"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
@@ -34,8 +34,8 @@ const responseGzipLevel = gzip.BestSpeed
 // これより小さいレスポンスは圧縮しても通信量がほとんど減らないので、そのまま返す
 const responseGzipMinLength = 1024
 
-func configureBaseMiddlewares(e *echo.Echo) {
-	e.Use(newRequestLogger(slog.Default()))
+func configureBaseMiddlewares(e *echo.Echo, env string) {
+	e.Use(newRequestLogger(slog.Default(), env))
 	// Recover より外側に置き、panic も 500 としてスパンに記録する
 	e.Use(traceRouteMiddleware())
 	e.Use(middleware.Recover())
@@ -44,14 +44,14 @@ func configureBaseMiddlewares(e *echo.Echo) {
 		Level:     responseGzipLevel,
 		MinLength: responseGzipMinLength,
 	}))
-	e.Use(middleware.BodyLimit("2M"))
+	e.Use(middleware.BodyLimit(2_000_000))
 
 	swagger, err := validationSpec()
 	if err != nil {
 		panic(err)
 	}
 	e.Use(oapiMiddleware.OapiRequestValidatorWithOptions(swagger, &oapiMiddleware.Options{
-		ErrorHandler: func(_ echo.Context, err *echo.HTTPError) error {
+		ErrorHandler: func(_ *echo.Context, err *echo.HTTPError) error {
 			// OpenAPI バリデータ内のストリーム読み込みで BodyLimit が中断した場合、デフォルトでは 400 に潰れるため 413 を保持する
 			if errors.Is(err, echo.ErrStatusRequestEntityTooLarge) {
 				return echo.ErrStatusRequestEntityTooLarge
@@ -66,7 +66,7 @@ func configureBaseMiddlewares(e *echo.Echo) {
 // servers に載っていないホスト (127.0.0.1 やポートフォワード先など) への正しいリクエストを 404 にしてしまう。
 // 検証では経路だけを見ればよいので、servers を共通のベースパスだけの相対 URL 1つに置き換える
 func validationSpec() (*openapi3.T, error) {
-	swagger, err := openapi.GetSwagger()
+	swagger, err := openapi.GetSpec()
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +186,7 @@ func run(ctx context.Context, cfg config) (err error) {
 			defer background.Done()
 			// 補助サーバーの失敗で API を止めない
 			if err := serveHTTP(ctx, addr, handler); err != nil {
-				e.Logger.Errorf("%s server failed: %+v", name, err)
+				e.Logger.ErrorContext(ctx, "server failed", "server", name, "error", err)
 			}
 		}()
 	}
@@ -199,7 +199,7 @@ func run(ctx context.Context, cfg config) (err error) {
 	}
 
 	api := InjectAPIServer()
-	configureBaseMiddlewares(e)
+	configureBaseMiddlewares(e, cfg.env)
 	e.Use(api.Middleware.SetUserIDMiddleware)
 	e.Use(newMiddlewareSwitcher(api.Middleware).ApplyMiddlewares)
 	openapi.RegisterHandlersWithBaseURL(e, api, "/api")
@@ -214,7 +214,7 @@ func run(ctx context.Context, cfg config) (err error) {
 	go func() {
 		defer background.Done()
 		model.RunIdempotencyKeyCleanup(ctx, idempotencyKeyCleanupInterval, func(err error) {
-			e.Logger.Errorf("failed to clean up expired idempotency keys: %+v", err)
+			e.Logger.ErrorContext(ctx, "failed to clean up expired idempotency keys", "error", err)
 		})
 	}()
 

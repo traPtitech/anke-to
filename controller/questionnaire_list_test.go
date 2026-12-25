@@ -121,7 +121,7 @@ func TestGetQuestionnaires(t *testing.T) {
 	}
 	t.Run("invalid sort", func(t *testing.T) {
 		_, err := q.GetQuestionnaires(newTestEchoContext(), userOne, params{Sort: new(openapi.SortInQuery("invalid"))})
-		require.ErrorIs(t, err, model.ErrInvalidSortParam)
+		requireHTTPStatus(t, err, http.StatusBadRequest)
 	})
 	t.Run("page out of range", func(t *testing.T) {
 		_, err := q.GetQuestionnaires(newTestEchoContext(), userOne, params{Search: &prefix, Page: new(2)})
@@ -190,7 +190,7 @@ func TestGetQuestionnaireResponses(t *testing.T) {
 	}
 	t.Run("invalid sort", func(t *testing.T) {
 		_, err := q.GetQuestionnaireResponses(newTestEchoContext(), id, params{Sort: new(openapi.ResponseSortInQuery("invalid"))}, userOne)
-		requireHTTPStatus(t, err, http.StatusInternalServerError)
+		requireHTTPStatus(t, err, http.StatusBadRequest)
 	})
 	t.Run("anonymous", func(t *testing.T) {
 		body := newSampleQuestionnaire()

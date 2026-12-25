@@ -3,7 +3,7 @@ package main
 import (
 	"strings"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 )
 
 type RouteConfig struct {
@@ -63,7 +63,7 @@ func (m *MiddlewareSwitcher) FindMiddlewares(path string, method string) []echo.
 }
 
 func (m *MiddlewareSwitcher) ApplyMiddlewares(next echo.HandlerFunc) echo.HandlerFunc {
-	return func(c echo.Context) error {
+	return func(c *echo.Context) error {
 		path := c.Path()
 		method := c.Request().Method
 

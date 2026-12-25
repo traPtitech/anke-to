@@ -13,7 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -21,8 +22,8 @@ import (
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 // newCompressionTestServer は本番と同じ共通ミドルウェアの下に回答一覧のストリーミングハンドラを載せる。
@@ -34,8 +35,8 @@ func newCompressionTestServer(t *testing.T, count, failAfter int) *httptest.Serv
 	mockRespondent := mock_model.NewMockIRespondent(ctrl)
 	now := time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)
 	mockRespondent.EXPECT().
-		StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
-		DoAndReturn(func(_ context.Context, _ int, _ string, _ bool, _ string, _ *bool, yield func(model.RespondentDetail, bool) error) error {
+		StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
+		DoAndReturn(func(_ context.Context, _ int, _ string, _ usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 			for i := range count {
 				if failAfter > 0 && i == failAfter {
 					return errors.New("storage failure")
@@ -62,8 +63,7 @@ func newCompressionTestServer(t *testing.T, count, failAfter int) *httptest.Serv
 		Middleware: mw,
 	}
 	e := echo.New()
-	e.HideBanner = true
-	configureBaseMiddlewares(e)
+	configureBaseMiddlewares(e, "test")
 	e.Use(mw.SetUserIDMiddleware)
 	openapi.RegisterHandlersWithBaseURL(e, h, "/api")
 
@@ -173,8 +173,8 @@ func TestResponseCompression(t *testing.T) {
 	t.Run("oversized request bodies are still rejected with 413", func(t *testing.T) {
 		t.Parallel()
 		e := echo.New()
-		configureBaseMiddlewares(e)
-		e.POST("/api/questionnaires", func(c echo.Context) error {
+		configureBaseMiddlewares(e, "test")
+		e.POST("/api/questionnaires", func(c *echo.Context) error {
 			_, err := io.ReadAll(c.Request().Body)
 			if err != nil {
 				return err

@@ -35,12 +35,12 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .respondents-cell {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
   gap: 8px;
+  align-items: flex-start;
+  justify-content: space-between;
 }
 
 .respondents-chip-list {
@@ -52,8 +52,8 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
 
 .respondents-chip-list :deep(.clickable-user-chip-link),
 .respondents-chip-list :deep(.ui-chip) {
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .respondents-chip-list :deep(.user-chip-name) {
@@ -62,7 +62,7 @@ const { responseHref, navigateToResponse } = useResponseLink(() => props.questio
   white-space: nowrap;
 }
 
-// 狭い画面では横スクロールしないとボタンに届かないのでチップの上に置く
+/* 狭い画面では横スクロールしないとボタンに届かないのでチップの上に置く */
 @media screen and (max-width: 640px) {
   .respondents-cell {
     flex-direction: column-reverse;

@@ -1,6 +1,6 @@
 # anke-to
 [![codecov](https://codecov.io/gh/traPtitech/anke-to/branch/main/graph/badge.svg)](https://codecov.io/gh/traPtitech/anke-to)
-[![](https://github.com/traPtitech/anke-to/workflows/Release/badge.svg?branch=release)](https://github.com/traPtitech/anke-to/actions)
+[![Release](https://github.com/traPtitech/anke-to/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/traPtitech/anke-to/actions/workflows/release.yml)
 [![swagger](https://img.shields.io/badge/swagger-docs-brightgreen)](https://apis.trap.jp/?urls.primaryName=anke-to)
 [![go report](https://goreportcard.com/badge/traPtitech/anke-to)](https://goreportcard.com/report/traPtitech/anke-to)
 
@@ -30,9 +30,24 @@ mise run dev
 
 個別の検査は `mise tasks` で探せます。カバレッジは `mise exec -- go tool cover -html=coverage.out` と `coverage/client/index.html` で確認できます。
 
+## リリースと依存関係の更新
+
+[Actions の Release](https://github.com/traPtitech/anke-to/actions/workflows/release.yml) で **Run workflow** を開き、`main` と更新する桁 (`patch`、`minor`、`major`) を選びます。たとえば最新の安定版が `v3.6.1` なら、`patch` で `v3.6.2`、`minor` で `v3.7.0` になります。
+
+実行時点のコミットで CI と E2E が通り (`main` への push で成功済みなら再実行しません)、両イメージの公開に成功すると、タグとリリースノートを作ります。同じコミットに安定版のタグがあるときは新しいバージョンを発行しません。
+
+Dependabot の PR は CI と E2E がすべて通り、更新がすべて minor または patch のときに自動で承認・マージします。メジャー更新、更新種別が不明なもの、別のコミットを追加した PR は手動で確認します。
+
 ## デプロイ
 
-`v*.*.*` タグを打つと、サーバー (`ghcr.io/traptitech/anke-to`) とクライアント (`ghcr.io/traptitech/anke-to-ui`) の両方のイメージがビルドされます。`main` への push では、変更のあった側のイメージだけが `latest` として更新されます。
+手動リリースでも `v*.*.*` タグの直接 push でも、両イメージに Git と同じタグを付けます。たとえば `v3.6.2` なら `ghcr.io/traptitech/anke-to:v3.6.2` と `ghcr.io/traptitech/anke-to-ui:v3.6.2` を公開します。`main` の更新時は変更のあった側の `main` と `latest` を更新します。
+
+**安定版タグを直接 push した場合も本番に反映されます。** Release の成功後に [Deploy](.github/workflows/deploy.yml) が `main` 上で動き、[manifest](https://github.com/traPtitech/manifest) の再利用 workflow を呼びます。専用の GitHub App が検証したイメージの差分を manifest の `main` に直接コミットし、Argo CD が反映します。
+
+- 開発環境では `main` の最新イメージの digest を反映します。
+- 本番では `v3.6.1` より新しい最新の安定版について、両イメージを同じタグに更新します。プレリリースは公開のみです。
+
+再利用 workflow の SHA は GitHub App の OIDC ポリシーと対で管理します。[SHA の更新・切り戻しと、旧 Release からの移行手順](docs/deployment.md) を参照してください。
 
 認証はリバースプロキシ側で行い、認証済みのユーザーIDで `X-Forwarded-User` を上書きしてから転送してください。ヘッダーが未指定、空、空白のみ、または `-` の場合、APIは401を返します。
 

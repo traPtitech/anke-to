@@ -74,7 +74,7 @@ const handleDelete = async (responseId: number) => {
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .my-responses-container {
   display: flex;
   flex-direction: column;
@@ -83,22 +83,22 @@ const handleDelete = async (responseId: number) => {
 
 .my-responses-title {
   display: flex;
-  align-items: center;
   gap: 6px;
+  align-items: center;
+  margin: 0;
   font-size: 15px;
   font-weight: 700;
   color: var(--app-text);
-  margin: 0;
 }
 
 .status-text {
-  color: var(--app-text-muted);
   font-size: 14px;
+  color: var(--app-text-muted);
 }
 
 .due-over-note {
-  color: var(--app-text-muted);
   font-size: 12px;
+  color: var(--app-text-muted);
 }
 
 .response-list {
@@ -109,11 +109,11 @@ const handleDelete = async (responseId: number) => {
 
 .response-item {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
   padding: 10px 14px;
-  border-radius: var(--app-radius-md);
   background: var(--app-surface-50);
+  border-radius: var(--app-radius-md);
   transition: background-color 0.15s ease;
 }
 
@@ -124,9 +124,9 @@ const handleDelete = async (responseId: number) => {
 .response-link {
   display: flex;
   flex: 1;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
   color: inherit;
   text-decoration: none;
 }
@@ -137,13 +137,13 @@ const handleDelete = async (responseId: number) => {
 
 .response-header {
   display: flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 
 .response-date {
-  font-weight: 600;
   font-size: 14px;
+  font-weight: 600;
 }
 
 .response-sub-date {
@@ -153,26 +153,26 @@ const handleDelete = async (responseId: number) => {
 }
 
 .response-arrow {
-  color: var(--app-text-muted);
   flex-shrink: 0;
+  color: var(--app-text-muted);
 }
 
 .draft-chip {
   display: inline-block;
   padding: 1px 8px;
-  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  background-color: var(--app-primary-500);
   color: white;
   letter-spacing: 0.02em;
+  background-color: var(--app-primary-500);
+  border-radius: 999px;
 }
 
 .response-actions {
   display: flex;
-  align-items: center;
-  gap: 4px;
   flex-shrink: 0;
+  gap: 4px;
+  align-items: center;
 }
 
 .action-btn {
@@ -181,27 +181,27 @@ const handleDelete = async (responseId: number) => {
   justify-content: center;
   width: 28px;
   height: 28px;
-  border: none;
-  border-radius: var(--app-radius-md);
-  background: none;
   color: var(--app-text-muted);
   text-decoration: none;
   cursor: pointer;
+  background: none;
+  border: none;
+  border-radius: var(--app-radius-md);
   transition: all 0.15s ease;
 }
 
 .action-btn:disabled {
-  opacity: 0.4;
   cursor: not-allowed;
+  opacity: 0.4;
 }
 
 .edit-btn:hover:not(:disabled) {
-  background-color: var(--app-surface-200);
   color: var(--app-primary-600);
+  background-color: var(--app-surface-200);
 }
 
 .delete-btn:hover:not(:disabled) {
-  background-color: var(--app-surface-200);
   color: var(--app-orange-600);
+  background-color: var(--app-surface-200);
 }
 </style>

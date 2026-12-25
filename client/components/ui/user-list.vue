@@ -85,7 +85,7 @@ const markDialogAvatarFailed = (user: string) => {
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .user-list-wrapper {
   width: 100%;
 }
@@ -98,14 +98,14 @@ const markDialogAvatarFailed = (user: string) => {
 }
 
 .user-chip-more {
-  border: 1px dashed var(--app-surface-400);
-  border-radius: 999px;
-  background-color: var(--app-surface-0);
-  color: inherit;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 700;
+  color: inherit;
   cursor: pointer;
+  background-color: var(--app-surface-0);
+  border: 1px dashed var(--app-surface-400);
+  border-radius: 999px;
 }
 
 .user-chip-more:hover {
@@ -122,23 +122,23 @@ const markDialogAvatarFailed = (user: string) => {
 
 .dialog-user-item {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
   border: 1px solid var(--app-surface-200);
   border-radius: var(--app-radius-sm);
-  padding: 8px 10px;
 }
 
 .dialog-user-item-me {
-  border-color: var(--app-primary-300);
   background-color: var(--app-primary-50);
+  border-color: var(--app-primary-300);
 }
 
 .dialog-user-avatar {
   width: 22px;
   height: 22px;
-  border-radius: 999px;
   background-color: var(--app-surface-300);
+  border-radius: 999px;
 }
 
 .dialog-user-name {

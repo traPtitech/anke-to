@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -41,13 +41,13 @@ func buildJSONPayloadWithExactSize(t *testing.T, targetBytes int) []byte {
 func TestRequestBodyLimitWithOpenAPIValidator(t *testing.T) {
 	t.Parallel()
 
-	// Echo の BodyLimit("2M") は 2MiB ではなく 10 進の 2,000,000 バイト境界で判定する
+	// リクエストの上限は従来の 2,000,000 バイトに保つ
 	const twoMB = 2_000_000
 
 	newTestEcho := func() *echo.Echo {
 		e := echo.New()
-		configureBaseMiddlewares(e)
-		e.POST("/api/questionnaires", func(c echo.Context) error {
+		configureBaseMiddlewares(e, "test")
+		e.POST("/api/questionnaires", func(c *echo.Context) error {
 			body, err := io.ReadAll(c.Request().Body)
 			if err != nil {
 				return err

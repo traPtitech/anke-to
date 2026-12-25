@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/codes"
@@ -99,12 +99,6 @@ func serviceVersion() string {
 // newAPIHandler は echo の前段でスパンを開始する。
 // echo のミドルウェアより外側に置くことで、認証や圧縮、リクエストのバリデーションにかかった時間もスパンに含める
 func newAPIHandler(e *echo.Echo, opts ...otelhttp.Option) http.Handler {
-	opts = append([]otelhttp.Option{
-		otelhttp.WithSpanNameFormatter(func(_ string, r *http.Request) string {
-			// ルートが決まる前の仮の名前。traceRouteMiddleware が "GET /api/questionnaires/:questionnaireID" の形に直す
-			return r.Method
-		}),
-	}, opts...)
 	return otelhttp.NewHandler(e, "anke-to", opts...)
 }
 
@@ -112,7 +106,7 @@ func newAPIHandler(e *echo.Echo, opts ...otelhttp.Option) http.Handler {
 // URL そのものではなくパターンにすることで、ID ごとに別の名前にならず Tempo で集計できる
 func traceRouteMiddleware() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		return func(c echo.Context) error {
+		return func(c *echo.Context) error {
 			span := trace.SpanFromContext(c.Request().Context())
 			if !span.IsRecording() {
 				return next(c)
@@ -142,27 +136,37 @@ func traceRouteMiddleware() echo.MiddlewareFunc {
 
 // newRequestLogger はリクエストのログを、スパンと結びつけられる形で出す。
 // echo 既定の RequestLogger はコンテキストを渡さずに記録するため trace_id を付けられない
-func newRequestLogger(logger *slog.Logger) echo.MiddlewareFunc {
+func newRequestLogger(logger *slog.Logger, env string) echo.MiddlewareFunc {
+	detailed := env != "test"
 	return middleware.RequestLoggerWithConfig(middleware.RequestLoggerConfig{
-		LogLatency:   true,
+		LogLatency:   detailed,
 		LogMethod:    true,
-		LogURI:       true,
-		LogRoutePath: true,
+		LogURI:       detailed,
+		LogRoutePath: detailed,
 		LogStatus:    true,
-		LogError:     true,
-		LogRemoteIP:  true,
-		LogUserAgent: true,
+		LogRemoteIP:  detailed,
+		LogUserAgent: detailed,
 		// エラーをグローバルのエラーハンドラーへ渡して、記録するステータスを実際の応答と揃える
 		HandleError: true,
-		LogValuesFunc: func(c echo.Context, v middleware.RequestLoggerValues) error {
-			attrs := []slog.Attr{
+		LogValuesFunc: func(c *echo.Context, v middleware.RequestLoggerValues) error {
+			uri := v.URI
+			if !detailed {
+				// httptest の絶対URLからもホストを除き、検索条件は残す
+				uri = c.Request().URL.RequestURI()
+			}
+			attrs := make([]slog.Attr, 0, 8)
+			attrs = append(attrs,
 				slog.String("method", v.Method),
-				slog.String("uri", v.URI),
-				slog.String("route", v.RoutePath),
+				slog.String("uri", uri),
 				slog.Int("status", v.Status),
-				slog.Float64("latency_ms", float64(v.Latency)/float64(time.Millisecond)),
-				slog.String("remote_ip", v.RemoteIP),
-				slog.String("user_agent", v.UserAgent),
+			)
+			if detailed {
+				attrs = append(attrs,
+					slog.String("route", v.RoutePath),
+					slog.Float64("latency_ms", float64(v.Latency)/float64(time.Millisecond)),
+					slog.String("remote_ip", v.RemoteIP),
+					slog.String("user_agent", v.UserAgent),
+				)
 			}
 			level := slog.LevelInfo
 			if v.Error != nil {

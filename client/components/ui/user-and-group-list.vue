@@ -23,7 +23,7 @@ const { restUsers, groups } = useResolveUserSpecifier(props.specifier, props.act
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .user-and-group-list {
   display: flex;
   flex-direction: column;

@@ -10,16 +10,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
-	"github.com/labstack/echo/v4/middleware"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
+	"github.com/labstack/echo/v5/middleware"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
 	"github.com/traPtitech/anke-to/openapi"
+	"github.com/traPtitech/anke-to/usecase"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
@@ -114,8 +115,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 			}
 
 			mockRespondent.EXPECT().
-				StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
-				DoAndReturn(func(_ context.Context, _ int, _ string, _ bool, _ string, _ *bool, yield func(model.RespondentDetail, bool) error) error {
+				StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
+				DoAndReturn(func(_ context.Context, _ int, _ string, _ usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 					for _, d := range detailsCopy {
 						if err := yield(d, tc.isAnonymous); err != nil {
 							return err
@@ -136,7 +137,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c := e.NewContext(req, rec)
 
-			err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+			err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 				return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 			})(c)
 			require.NoError(t, err)
@@ -165,7 +166,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		mockQuestionnaire := mock_model.NewMockIQuestionnaire(ctrl)
 		mockRespondent := mock_model.NewMockIRespondent(ctrl)
 		mockRespondent.EXPECT().
-			StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
+			StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
 			Return(errors.New("db connection failed"))
 
 		mw := controller.NewMiddleware(nil, mockRespondent, nil, mockQuestionnaire)
@@ -180,7 +181,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+		err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})(c)
 		var httpErr *echo.HTTPError
@@ -197,8 +198,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		mockQuestionnaire := mock_model.NewMockIQuestionnaire(ctrl)
 		mockRespondent := mock_model.NewMockIRespondent(ctrl)
 		mockRespondent.EXPECT().
-			StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ int, _ string, _ bool, _ string, _ *bool, yield func(model.RespondentDetail, bool) error) error {
+			StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ int, _ string, _ usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 				return yield(model.RespondentDetail{
 					ResponseID:      1,
 					QuestionnaireID: 1,
@@ -222,7 +223,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := e.NewContext(req, rec)
 
-		err := mw.SetUserIDMiddleware(func(c echo.Context) error {
+		err := mw.SetUserIDMiddleware(func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})(c)
 		var httpErr *echo.HTTPError
@@ -239,8 +240,8 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		mockQuestionnaire := mock_model.NewMockIQuestionnaire(ctrl)
 		mockRespondent := mock_model.NewMockIRespondent(ctrl)
 		mockRespondent.EXPECT().
-			StreamRespondentDetails(gomock.Any(), 1, "", false, "alice", gomock.Any(), gomock.Any()).
-			DoAndReturn(func(_ context.Context, _ int, _ string, _ bool, _ string, _ *bool, yield func(model.RespondentDetail, bool) error) error {
+			StreamRespondentDetails(gomock.Any(), 1, "alice", usecase.ResponseFilter{IsDraft: new(false)}, gomock.Any()).
+			DoAndReturn(func(_ context.Context, _ int, _ string, _ usecase.ResponseFilter, yield func(model.RespondentDetail, bool) error) error {
 				if err := yield(model.RespondentDetail{
 					ResponseID:      10,
 					TraqID:          "alice",
@@ -265,7 +266,7 @@ func TestGetQuestionnaireResponsesStreaming(t *testing.T) {
 		e := echo.New()
 		e.Use(middleware.Recover())
 		e.Use(mw.SetUserIDMiddleware)
-		e.GET("/api/questionnaires/:questionnaireID/responses", func(c echo.Context) error {
+		e.GET("/api/questionnaires/:questionnaireID/responses", func(c *echo.Context) error {
 			return h.GetQuestionnaireResponses(c, 1, openapi.GetQuestionnaireResponsesParams{})
 		})
 

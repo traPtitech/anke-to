@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/labstack/echo/v4"
+	"github.com/guregu/null/v6"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/model"
 	"go.uber.org/mock/gomock"
-	"gopkg.in/guregu/null.v4"
 )
 
 func TestForwardedIdentity(t *testing.T) {
@@ -18,7 +18,7 @@ func TestForwardedIdentity(t *testing.T) {
 	mw := &Middleware{}
 	e := echo.New()
 	e.Use(mw.SetUserIDMiddleware, mw.TraPMemberAuthenticate)
-	e.GET("/", func(c echo.Context) error {
+	e.GET("/", func(c *echo.Context) error {
 		user, err := mw.GetUserID(c)
 		if err != nil {
 			return err

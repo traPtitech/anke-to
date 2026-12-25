@@ -79,15 +79,15 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .response-detail-container {
   display: flex;
   flex-direction: column;
   gap: 20px;
   width: 100%;
   max-width: 800px;
-  margin: 0 auto;
   padding-bottom: 24px;
+  margin: 0 auto;
 }
 
 .response-detail-nav {
@@ -97,13 +97,13 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 
 .response-detail-title-row {
   display: flex;
+  gap: 16px;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 16px;
   padding: 24px 28px;
-  border-radius: 12px;
-  border: 1px solid var(--app-surface-200);
   background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 12px;
 }
 
 .response-detail-title-area {
@@ -121,53 +121,53 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
 
 .response-badge {
   display: inline-flex;
-  align-items: center;
   gap: 4px;
+  align-items: center;
   padding: 3px 10px;
-  border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  border-radius: 999px;
 }
 
 .response-badge-draft {
-  background-color: var(--app-primary-500);
   color: white;
+  background-color: var(--app-primary-500);
 }
 
 .response-badge-submitted {
-  background-color: color-mix(in srgb, var(--app-green-500) 15%, white);
   color: var(--app-green-700);
+  background-color: color-mix(in srgb, var(--app-green-500) 15%, white);
   border: 1px solid var(--app-green-200);
 }
 
 .response-detail-title {
+  margin: 0;
   font-size: 22px;
   font-weight: 700;
-  color: var(--app-text);
-  margin: 0;
   line-height: 1.4;
+  color: var(--app-text);
   overflow-wrap: anywhere;
 }
 
 .response-detail-respondent-row {
   display: flex;
-  align-items: center;
-  gap: 8px;
   flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
   margin-top: 12px;
 }
 
 .response-detail-respondent-label {
-  color: var(--app-text-muted);
   font-size: 12px;
   font-weight: 600;
+  color: var(--app-text-muted);
 }
 
 .response-edit-button {
-  flex-shrink: 0;
   display: flex;
-  align-items: center;
+  flex-shrink: 0;
   gap: 6px;
+  align-items: center;
   white-space: nowrap;
 }
 
@@ -195,8 +195,8 @@ const resolvedBackTo = computed(() => props.backTo ?? `/questionnaires/${props.q
   }
 
   .response-edit-button {
-    width: 100%;
     justify-content: center;
+    width: 100%;
   }
 }
 </style>

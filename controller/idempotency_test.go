@@ -9,11 +9,11 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
-	"gopkg.in/guregu/null.v4"
 )
 
 // uniqueUser returns a traQ ID that no other (parallel) test uses.
@@ -302,6 +302,35 @@ func questionnaireAllowingOneAnswer(t *testing.T, admin string) openapi.Question
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = q.DeleteQuestionnaire(newTestEchoContext(), detail.QuestionnaireId) })
 	return detail
+}
+
+func TestConcurrentResponsesToDifferentQuestionnaires(t *testing.T) {
+	t.Parallel()
+	// One user answering several single-response questionnaires hits adjacent
+	// keys in the respondents index. Each questionnaire must accept one answer.
+	user := uniqueUser("irgap")
+	const n = 6
+	var submit [n]func() error
+	for i := range submit {
+		detail := questionnaireAllowingOneAnswer(t, uniqueUser("iradmin"))
+		answers := sampleAnswersFor(t, detail.QuestionnaireId, false)
+		submit[i] = func() error {
+			_, err := q.PostQuestionnaireResponse(newTestEchoContext(), detail.QuestionnaireId, answers, user)
+			return err
+		}
+	}
+	start := make(chan struct{})
+	results := make(chan error, n)
+	for _, post := range submit {
+		go func() {
+			<-start
+			results <- post()
+		}()
+	}
+	close(start)
+	for range n {
+		assert.NoError(t, <-results)
+	}
 }
 
 func TestPostQuestionnaireResponseWithIdempotencyKey(t *testing.T) {

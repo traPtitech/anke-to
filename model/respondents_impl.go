@@ -12,7 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"gopkg.in/guregu/null.v4"
+	"github.com/guregu/null/v6"
+	"github.com/traPtitech/anke-to/usecase"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -117,6 +118,7 @@ func (*Respondent) InsertRespondent(ctx context.Context, userID string, question
 			return 0, fmt.Errorf("failed to lock questionnaire row: %w", err)
 		}
 		err = db.
+			Clauses(clause.Locking{Strength: "UPDATE"}).
 			Where("questionnaire_id = ? AND user_traqid = ?", questionnaireID, userID).
 			First(&Respondents{}).Error
 		if err == nil {
@@ -439,10 +441,8 @@ func buildBatchRespondentDetails(
 func (r *Respondent) StreamRespondentDetails(
 	ctx context.Context,
 	questionnaireID int,
-	sort string,
-	onlyMyResponse bool,
 	userID string,
-	isDraft *bool,
+	filter usecase.ResponseFilter,
 	yield func(RespondentDetail, bool) error,
 ) error {
 	if !hasActiveTx(ctx) {
@@ -451,19 +451,17 @@ func (r *Respondent) StreamRespondentDetails(
 			Isolation: sql.LevelRepeatableRead,
 			ReadOnly:  true,
 		}, func(txCtx context.Context) error {
-			return r.streamRespondentDetailsTx(txCtx, questionnaireID, sort, onlyMyResponse, userID, isDraft, yield)
+			return r.streamRespondentDetailsTx(txCtx, questionnaireID, userID, filter, yield)
 		})
 	}
-	return r.streamRespondentDetailsTx(ctx, questionnaireID, sort, onlyMyResponse, userID, isDraft, yield)
+	return r.streamRespondentDetailsTx(ctx, questionnaireID, userID, filter, yield)
 }
 
 func (*Respondent) streamRespondentDetailsTx(
 	ctx context.Context,
 	questionnaireID int,
-	sort string,
-	onlyMyResponse bool,
 	userID string,
-	isDraft *bool,
+	filter usecase.ResponseFilter,
 	yield func(RespondentDetail, bool) error,
 ) error {
 	db, err := getTx(ctx)
@@ -477,18 +475,18 @@ func (*Respondent) streamRespondentDetailsTx(
 		Session(&gorm.Session{}).
 		Where("respondents.questionnaire_id = ?", questionnaireID).
 		Select("ResponseID", "UserTraqid", "ModifiedAt", "SubmittedAt")
-	if onlyMyResponse {
+	if filter.OnlyMyResponse {
 		query = query.Where("user_traqid = ?", userID)
 	}
-	if isDraft != nil {
-		if *isDraft {
+	if filter.IsDraft != nil {
+		if *filter.IsDraft {
 			query = query.Where("submitted_at IS NULL")
 		} else {
 			query = query.Where("submitted_at IS NOT NULL")
 		}
 	}
 
-	query, sortNum, err := setRespondentsOrder(query, sort)
+	query, err = setRespondentsOrder(query, filter.Sort)
 	if err != nil {
 		return fmt.Errorf("failed to set order: %w", err)
 	}
@@ -518,7 +516,7 @@ func (*Respondent) streamRespondentDetailsTx(
 		return fmt.Errorf("failed to get questions: %w", err)
 	}
 
-	if sortNum == 0 {
+	if filter.SortByAnswer == 0 {
 		for start := 0; start < len(respondents); start += respondentStreamBatchSize {
 			end := min(start+respondentStreamBatchSize, len(respondents))
 			batchDetails, err := buildBatchRespondentDetails(db, questionnaireID, isAnonymous, questions, respondents[start:end])
@@ -545,7 +543,7 @@ func (*Respondent) streamRespondentDetailsTx(
 		allDetails = append(allDetails, batchDetails...)
 	}
 
-	allDetails, err = sortRespondentDetail(sortNum, len(questions), allDetails)
+	allDetails, err = sortRespondentDetail(filter.SortByAnswer, len(questions), allDetails)
 	if err != nil {
 		return fmt.Errorf("failed to sort RespondentDetails: %w", err)
 	}
@@ -560,9 +558,9 @@ func (*Respondent) streamRespondentDetailsTx(
 	return nil
 }
 
-func (r *Respondent) GetRespondentDetails(ctx context.Context, questionnaireID int, sort string, onlyMyResponse bool, userID string, isDraft *bool) ([]RespondentDetail, error) {
+func (r *Respondent) GetRespondentDetails(ctx context.Context, questionnaireID int, userID string, filter usecase.ResponseFilter) ([]RespondentDetail, error) {
 	respondentDetails := []RespondentDetail{}
-	err := r.StreamRespondentDetails(ctx, questionnaireID, sort, onlyMyResponse, userID, isDraft, func(detail RespondentDetail, _ bool) error {
+	err := r.StreamRespondentDetails(ctx, questionnaireID, userID, filter, func(detail RespondentDetail, _ bool) error {
 		respondentDetails = append(respondentDetails, detail)
 		return nil
 	})
@@ -817,7 +815,7 @@ func (*Respondent) GetNotAllRespondedQuestionnaireIDs(ctx context.Context, quest
 }
 
 // GetMyResponses 自分のすべての回答を取得
-func (*Respondent) GetMyResponseIDs(ctx context.Context, sort string, userID string, questionnaireIDs []int, isDraft *bool) ([]int, error) {
+func (*Respondent) GetMyResponseIDs(ctx context.Context, order usecase.ResponseSort, userID string, questionnaireIDs []int, isDraft *bool) ([]int, error) {
 	db, err := getTx(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get transaction: %w", err)
@@ -840,7 +838,7 @@ func (*Respondent) GetMyResponseIDs(ctx context.Context, sort string, userID str
 		}
 	}
 
-	query, _, err = setRespondentsOrder(query, sort)
+	query, err = setRespondentsOrder(query, order)
 	if err != nil {
 		return nil, fmt.Errorf("failed to set respondents order: %w", err)
 	}
@@ -873,33 +871,25 @@ func (*Respondent) CheckRespondent(ctx context.Context, userID string, questionn
 	return true, nil
 }
 
-func setRespondentsOrder(query *gorm.DB, sort string) (*gorm.DB, int, error) {
-	var sortNum int
-	switch sort {
-	case "traqid":
+func setRespondentsOrder(query *gorm.DB, order usecase.ResponseSort) (*gorm.DB, error) {
+	switch order {
+	case usecase.ResponseTraQIDAsc:
 		query = query.Order("user_traqid")
-	case "-traqid":
+	case usecase.ResponseTraQIDDesc:
 		query = query.Order("user_traqid DESC")
-	case "submitted_at":
+	case usecase.ResponseSubmittedAtAsc:
 		query = query.Order("submitted_at")
-	case "-submitted_at":
+	case usecase.ResponseSubmittedAtDesc:
 		query = query.Order("submitted_at DESC")
-	case "modified_at":
+	case usecase.ResponseModifiedAtAsc:
 		query = query.Order("modified_at")
-	case "-modified_at":
+	case usecase.ResponseModifiedAtDesc:
 		query = query.Order("modified_at DESC")
-	case "":
+	case usecase.ResponseSortDefault:
 	default:
-		var err error
-		sortNum, err = strconv.Atoi(sort)
-		if err != nil {
-			return nil, 0, fmt.Errorf("failed to convert sort param to int: %w", err)
-		}
+		return nil, ErrInvalidSortParam
 	}
-
-	query = query.Order("response_id")
-
-	return query, sortNum, nil
+	return query.Order("response_id"), nil
 }
 
 func numericAnswer(body null.String) (float64, bool) {

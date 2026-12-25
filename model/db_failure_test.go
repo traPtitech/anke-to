@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 )
 
 // repositoryCall は ctx だけを差し替えてリポジトリのメソッドを呼び出し、エラーのみを返す。
@@ -130,10 +130,10 @@ func allRepositoryCalls() []repositoryCall {
 		}},
 		{"GetRespondentDetail", func(ctx context.Context) error { return ignoreValue(respondentImpl.GetRespondentDetail(ctx, 1)) }},
 		{"GetRespondentDetails", func(ctx context.Context) error {
-			return ignoreValue(respondentImpl.GetRespondentDetails(ctx, 1, "", false, userOne, nil))
+			return ignoreValue(respondentImpl.GetRespondentDetails(ctx, 1, userOne, usecase.ResponseFilter{}))
 		}},
 		{"StreamRespondentDetails", func(ctx context.Context) error {
-			return respondentImpl.StreamRespondentDetails(ctx, 1, "", false, userOne, nil, noop)
+			return respondentImpl.StreamRespondentDetails(ctx, 1, userOne, usecase.ResponseFilter{}, noop)
 		}},
 		{"GetMyResponseGroups", func(ctx context.Context) error {
 			_, _, err := respondentImpl.GetMyResponseGroups(ctx, userOne, nil, &isDraft, 1)
@@ -146,7 +146,7 @@ func allRepositoryCalls() []repositoryCall {
 			return ignoreValue(respondentImpl.GetNotAllRespondedQuestionnaireIDs(ctx, []int{1}))
 		}},
 		{"GetMyResponseIDs", func(ctx context.Context) error {
-			return ignoreValue(respondentImpl.GetMyResponseIDs(ctx, "", userOne, []int{1}, &isDraft))
+			return ignoreValue(respondentImpl.GetMyResponseIDs(ctx, usecase.ResponseSortDefault, userOne, []int{1}, &isDraft))
 		}},
 		{"CheckRespondent", func(ctx context.Context) error { return ignoreValue(respondentImpl.CheckRespondent(ctx, userOne, 1)) }},
 		{"InsertQuestionnaire", func(ctx context.Context) error {
@@ -174,7 +174,7 @@ func allRepositoryCalls() []repositoryCall {
 			return err
 		}},
 		{"GetTargettedQuestionnaires", func(ctx context.Context) error {
-			return ignoreValue(questionnaireImpl.GetTargettedQuestionnaires(ctx, userOne, "", ""))
+			return ignoreValue(questionnaireImpl.GetTargettedQuestionnaires(ctx, userOne, "", usecase.QuestionnaireSortDefault))
 		}},
 		{"GetQuestionnairesInfoForReminder", func(ctx context.Context) error {
 			return ignoreValue(questionnaireImpl.GetQuestionnairesInfoForReminder(ctx))
@@ -217,6 +217,9 @@ func allRepositoryCalls() []repositoryCall {
 		}},
 		{"GetIdempotencyKey", func(ctx context.Context) error {
 			return ignoreValue(NewIdempotencyKey().GetIdempotencyKey(ctx, userOne, "scope", "key"))
+		}},
+		{"DeleteExpiredIdempotencyKeys", func(ctx context.Context) error {
+			return ignoreValue(NewIdempotencyKey().DeleteExpiredIdempotencyKeys(ctx))
 		}},
 	}
 }

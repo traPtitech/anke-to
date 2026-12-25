@@ -4,7 +4,7 @@ import type { DOMWrapper } from '@vue/test-utils';
 import { enableAutoUnmount, flushPromises } from '@vue/test-utils';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { ref } from 'vue';
-import { useStoreNewQuestionnaireForm } from '~/components/questionnaire-form/store';
+import { useNewQuestionnaireForm } from '~/components/questionnaire-form/store';
 import { sampleQuestionnaire, sampleResponse } from '~/test/fixtures';
 import QuestionnaireDetail from './questionnaire-detail.vue';
 
@@ -176,7 +176,7 @@ it('複製は自分だけを管理者にした未公開の下書きを作って�
   await button(view, 'コピーして新しいアンケートを作る').trigger('click');
   await flushPromises();
   expect(api.navigate).toHaveBeenCalledExactlyOnceWith('/questionnaires/new');
-  const { state } = useStoreNewQuestionnaireForm();
+  const { state } = reactive(useNewQuestionnaireForm());
   expect(state).toMatchObject({ title: '複製元', is_published: false, admin: { users: ['bob'], groups: [] } });
   expect(state.questions[0]).toMatchObject({ title: '好きな色', options: ['赤', '青'] });
   expect(state.questions[0].question_id).not.toBe(1);

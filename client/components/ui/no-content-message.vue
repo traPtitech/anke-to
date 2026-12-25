@@ -4,9 +4,9 @@
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .empty-message {
-  color: var(--app-text-muted);
   font-size: 13px;
+  color: var(--app-text-muted);
 }
 </style>

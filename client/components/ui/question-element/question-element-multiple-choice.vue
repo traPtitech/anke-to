@@ -47,7 +47,7 @@ const name = `question-element-multiple-choice-${useId()}`;
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-element-multiple-choice-container {
   display: flex;
   flex-direction: column;

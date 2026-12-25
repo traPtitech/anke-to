@@ -1,8 +1,11 @@
 package model
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"errors"
+	"log"
 	"maps"
 	"os"
 	"slices"
@@ -10,11 +13,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/guregu/null/v6"
 	"github.com/prometheus/client_golang/prometheus"
 	dto "github.com/prometheus/client_model/go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"gopkg.in/guregu/null.v4"
+	"gorm.io/gorm"
 )
 
 const (
@@ -128,6 +132,23 @@ func TestDSNFromEnv(t *testing.T) {
 			assert.Equal(t, tc.want, got)
 		})
 	}
+}
+
+func TestDatabaseLogsInTestEnvironment(t *testing.T) {
+	t.Parallel()
+	var out bytes.Buffer
+	l := newTestDBLogger(log.New(&out, "", 0))
+	query := func() (string, int64) { return "SELECT 1", 1 }
+	l.Trace(t.Context(), time.Now(), query, nil)
+	l.Trace(t.Context(), time.Now(), query, gorm.ErrRecordNotFound)
+	assert.Empty(t, out.String())
+
+	l.Trace(t.Context(), time.Now().Add(-time.Second), query, nil)
+	assert.Contains(t, out.String(), "SLOW SQL")
+	out.Reset()
+	l.Trace(t.Context(), time.Now(), query, errors.New("connection lost"))
+	assert.Contains(t, out.String(), "connection lost")
+	assert.Contains(t, out.String(), "SELECT 1")
 }
 
 func TestEstablishConnectionFailureKeepsCurrentConnection(t *testing.T) {

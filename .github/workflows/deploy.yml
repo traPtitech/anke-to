@@ -1,0 +1,59 @@
+name: Deploy
+
+# タグの push でも、manifest への認証は main 上のこの workflow だけが行う。
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  # 本番に反映する版を確認する。開発環境のタグは main に決まっているので、このジョブの起動を待たない。
+  plan:
+    if: >-
+      !(github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push", "repository_dispatch"]'), github.event.workflow_run.event)) &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+    steps:
+      # workflow_run の github.sha はデフォルトブランチのコミット。公開元のコードは実行しない。
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/scripts/deploy.mjs
+
+  update:
+    needs: plan
+    # plan が失敗したときは反映しない。省いたとき (skipped) は開発環境だけを更新する。
+    if: >-
+      !cancelled() &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.path == '.github/workflows/release.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      (needs.plan.result == 'success' && needs.plan.outputs.tag != '' ||
+        needs.plan.result == 'skipped' && github.event.workflow_run.head_branch == 'main' &&
+        contains(fromJSON('["push", "repository_dispatch"]'), github.event.workflow_run.event))
+    concurrency:
+      # plan の完了順はリリース順とは限らない。main と各安定版で待機枠を分ける。
+      group: deploy-anke-to-${{ needs.plan.outputs.tag || 'main' }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    # この SHA は trap-manifest-updater の OIDC ポリシーの job_workflow_ref と揃える。
+    uses: traPtitech/manifest/.github/workflows/update-images.yaml@2ca9d54dd4ae4093e9a027c4b3db99e0791861af
+    with:
+      tag: ${{ needs.plan.outputs.tag || 'main' }}

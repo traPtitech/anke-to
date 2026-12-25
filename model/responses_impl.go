@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"gopkg.in/guregu/null.v4"
+	"github.com/guregu/null/v6"
 	"gorm.io/gorm"
 )
 

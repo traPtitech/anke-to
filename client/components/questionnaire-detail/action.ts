@@ -1,4 +1,4 @@
-import { useStoreNewQuestionnaireForm } from '~/components/questionnaire-form/store';
+import { useNewQuestionnaireForm } from '~/components/questionnaire-form/store';
 
 import {
   closeQuestionnaire,
@@ -102,7 +102,7 @@ export const useQuestionnaireActions = () => {
   };
 
   const actionDuplicate = async (detail: QuestionnaireDetail) => {
-    const { duplicateFromQuestionnaire } = useStoreNewQuestionnaireForm();
+    const { duplicateFromQuestionnaire } = useNewQuestionnaireForm();
     duplicateFromQuestionnaire(detail, me.value?.name);
 
     await navigateTo('/questionnaires/new');

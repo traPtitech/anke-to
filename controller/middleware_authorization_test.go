@@ -5,7 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/model/mock_model"
@@ -51,7 +51,7 @@ func serveThrough(t *testing.T, mw func(*Middleware) echo.MiddlewareFunc, param 
 
 	called := false
 	var seenQuestionnaireID any
-	handler := func(c echo.Context) error {
+	handler := func(c *echo.Context) error {
 		called = true
 		seenQuestionnaireID = c.Get(questionnaireIDKey)
 		return c.NoContent(http.StatusOK)
@@ -256,7 +256,7 @@ func TestTrapRateLimitIsPerUser(t *testing.T) {
 	t.Parallel()
 	m := &Middleware{}
 	e := echo.New()
-	e.GET("/", func(c echo.Context) error { return c.NoContent(http.StatusOK) }, m.SetUserIDMiddleware, m.TrapRateLimitMiddlewareFunc())
+	e.GET("/", func(c *echo.Context) error { return c.NoContent(http.StatusOK) }, m.SetUserIDMiddleware, m.TrapRateLimitMiddlewareFunc())
 	request := func(user string) int {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
 		req.Header.Set("X-Forwarded-User", user)
@@ -283,7 +283,7 @@ func TestTrapRateLimitWithoutUserContextRejects(t *testing.T) {
 	m := &Middleware{}
 	e := echo.New()
 	called := false
-	e.GET("/", func(c echo.Context) error { called = true; return c.NoContent(http.StatusOK) }, m.TrapRateLimitMiddlewareFunc())
+	e.GET("/", func(c *echo.Context) error { called = true; return c.NoContent(http.StatusOK) }, m.TrapRateLimitMiddlewareFunc())
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 	assert.False(t, called)

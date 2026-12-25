@@ -6,11 +6,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"regexp"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/model"
 )
 
@@ -89,7 +88,7 @@ func (ic *idempotentCreation) lookup(ctx context.Context) (resourceID int, found
 		return 0, false, nil
 	}
 	if err != nil {
-		return 0, false, echo.NewHTTPError(http.StatusInternalServerError, fmt.Errorf("failed to get idempotency key: %w", err))
+		return 0, false, echo.NewHTTPError(http.StatusInternalServerError, "failed to get idempotency key").Wrap(err)
 	}
 	if row.RequestHash != ic.requestHash {
 		return 0, false, echo.NewHTTPError(http.StatusUnprocessableEntity, "Idempotency-Key is already used for a different request")

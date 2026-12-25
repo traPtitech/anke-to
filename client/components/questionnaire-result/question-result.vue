@@ -97,20 +97,20 @@ const hasResponses = computed(() => props.result.responses.length > 0);
   </section>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .question-result-card {
-  border: 1px solid var(--app-surface-200);
-  border-radius: 12px;
   padding: 16px;
   background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 12px;
 }
 
 .question-result-header {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
   gap: 12px;
+  align-items: flex-start;
+  justify-content: space-between;
   margin-bottom: 8px;
 }
 
@@ -128,65 +128,65 @@ const hasResponses = computed(() => props.result.responses.length > 0);
 
 .question-result-title {
   min-width: 0;
-  font-weight: bold;
   font-size: 18px;
+  font-weight: bold;
   overflow-wrap: anywhere;
 }
 
 .question-result-meta-chips {
-  margin-top: 6px;
   display: inline-flex;
-  gap: 6px;
   flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
 }
 
 .question-result-chip {
   display: inline-flex;
   align-items: center;
-  border-radius: 999px;
   padding: 2px 8px;
   font-size: 11px;
   font-weight: 700;
+  border-radius: 999px;
 }
 
 .question-result-chip.is-required {
-  background-color: color-mix(in srgb, var(--app-red-500) 16%, white);
   color: var(--app-red-800);
+  background-color: color-mix(in srgb, var(--app-red-500) 16%, white);
 }
 
 .question-result-chip.is-optional,
 .question-result-chip.is-type {
-  background-color: var(--app-surface-100);
   color: inherit;
+  background-color: var(--app-surface-100);
 }
 
 .question-result-summary {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 10px;
+  align-items: center;
   margin-left: auto;
 }
 
 .question-result-count {
-  white-space: nowrap;
   font-size: 12px;
   color: inherit;
+  white-space: nowrap;
 }
 
 .question-result-description {
   margin-bottom: 16px;
-  color: var(--app-surface-600);
   font-size: 14px;
+  color: var(--app-surface-600);
 }
 
 .question-result-empty {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
-  border: 1px dashed var(--app-surface-300);
-  border-radius: var(--app-radius-md);
+  align-items: center;
   padding: 10px 12px;
   color: inherit;
+  border: 1px dashed var(--app-surface-300);
+  border-radius: var(--app-radius-md);
 }
 </style>

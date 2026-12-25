@@ -11,10 +11,10 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/usecase"
-	"gopkg.in/guregu/null.v4"
 	"gorm.io/gorm"
 )
 
@@ -1220,38 +1220,38 @@ func getQuestionnairesTest(t *testing.T) {
 
 	assertion := assert.New(t)
 
-	sortFuncMap := map[string]func(questionnaires []QuestionnaireInfo) func(i, j int) bool{
-		"created_at": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+	sortFuncMap := map[usecase.QuestionnaireSort]func(questionnaires []QuestionnaireInfo) func(i, j int) bool{
+		usecase.QuestionnaireCreatedAtAsc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].CreatedAt.Before(questionnaires[j].CreatedAt) || (questionnaires[i].CreatedAt.Equal(questionnaires[j].CreatedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-created_at": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireCreatedAtDesc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].CreatedAt.After(questionnaires[j].CreatedAt) || (questionnaires[i].CreatedAt.Equal(questionnaires[j].CreatedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"title": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireTitleAsc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].Title < questionnaires[j].Title || (questionnaires[i].Title == questionnaires[j].Title && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-title": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireTitleDesc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].Title > questionnaires[j].Title || (questionnaires[i].Title == questionnaires[j].Title && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"modified_at": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireModifiedAtAsc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ModifiedAt.Before(questionnaires[j].ModifiedAt) || (questionnaires[i].ModifiedAt.Equal(questionnaires[j].ModifiedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-modified_at": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireModifiedAtDesc: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ModifiedAt.After(questionnaires[j].ModifiedAt) || (questionnaires[i].ModifiedAt.Equal(questionnaires[j].ModifiedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"": func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
+		usecase.QuestionnaireSortDefault: func(questionnaires []QuestionnaireInfo) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ID > questionnaires[j].ID
 			}
@@ -1260,7 +1260,7 @@ func getQuestionnairesTest(t *testing.T) {
 
 	type args struct {
 		userID                string
-		sort                  string
+		sort                  usecase.QuestionnaireSort
 		search                string
 		pageNum               int
 		onlyTargetingMe       bool
@@ -1284,7 +1284,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:no, page:1, onlytargetted",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1295,7 +1295,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:no, page:1, onlytargetted, onlyadministrated",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       true,
@@ -1306,7 +1306,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1317,7 +1317,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:no, page:1, onlytargetted",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       true,
@@ -1328,7 +1328,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:created_at, search:no, page:1, onlyadministrated",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "created_at",
+				sort:                  usecase.QuestionnaireCreatedAtAsc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1339,7 +1339,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:created_at, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "created_at",
+				sort:                  usecase.QuestionnaireCreatedAtAsc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1350,7 +1350,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:-created_at, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "-created_at",
+				sort:                  usecase.QuestionnaireCreatedAtDesc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1361,7 +1361,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:title, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "title",
+				sort:                  usecase.QuestionnaireTitleAsc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1372,7 +1372,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:-title, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "-title",
+				sort:                  usecase.QuestionnaireTitleDesc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1383,7 +1383,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:modified_at, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "modified_at",
+				sort:                  usecase.QuestionnaireModifiedAtAsc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1394,7 +1394,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:-modified_at, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "-modified_at",
+				sort:                  usecase.QuestionnaireModifiedAtDesc,
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1405,7 +1405,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:GetQuestionnaireTest$, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "GetQuestionnaireTest$",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1420,7 +1420,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:GetQuestionnaireTest$, page:1, onlyadministrated",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "GetQuestionnaireTest$",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1435,7 +1435,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:no, page:2",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               2,
 				onlyTargetingMe:       false,
@@ -1446,7 +1446,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "too large page",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               100000,
 				onlyTargetingMe:       false,
@@ -1461,7 +1461,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "count only ignores page",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "",
 				pageNum:               100000,
 				onlyTargetingMe:       false,
@@ -1473,7 +1473,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:no, search:notFoundQuestionnaire, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "",
+				sort:                  usecase.QuestionnaireSortDefault,
 				search:                "notFoundQuestionnaire",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1488,7 +1488,7 @@ func getQuestionnairesTest(t *testing.T) {
 			description: "userID:valid, sort:invalid, search:no, page:1",
 			args: args{
 				userID:                questionnairesTestUserID,
-				sort:                  "hogehoge",
+				sort:                  usecase.QuestionnaireSort(255),
 				search:                "",
 				pageNum:               1,
 				onlyTargetingMe:       false,
@@ -1877,38 +1877,38 @@ func getTargettedQuestionnairesTest(t *testing.T) {
 
 	assertion := assert.New(t)
 
-	sortFuncMap := map[string]func(questionnaires []TargettedQuestionnaire) func(i, j int) bool{
-		"created_at": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+	sortFuncMap := map[usecase.QuestionnaireSort]func(questionnaires []TargettedQuestionnaire) func(i, j int) bool{
+		usecase.QuestionnaireCreatedAtAsc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].CreatedAt.Before(questionnaires[j].CreatedAt) || (questionnaires[i].CreatedAt.Equal(questionnaires[j].CreatedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-created_at": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireCreatedAtDesc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].CreatedAt.After(questionnaires[j].CreatedAt) || (questionnaires[i].CreatedAt.Equal(questionnaires[j].CreatedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"title": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireTitleAsc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].Title < questionnaires[j].Title || (questionnaires[i].Title == questionnaires[j].Title && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-title": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireTitleDesc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].Title > questionnaires[j].Title || (questionnaires[i].Title == questionnaires[j].Title && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"modified_at": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireModifiedAtAsc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ModifiedAt.Before(questionnaires[j].ModifiedAt) || (questionnaires[i].ModifiedAt.Equal(questionnaires[j].ModifiedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"-modified_at": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireModifiedAtDesc: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ModifiedAt.After(questionnaires[j].ModifiedAt) || (questionnaires[i].ModifiedAt.Equal(questionnaires[j].ModifiedAt) && questionnaires[i].ID > questionnaires[j].ID)
 			}
 		},
-		"": func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
+		usecase.QuestionnaireSortDefault: func(questionnaires []TargettedQuestionnaire) func(i, j int) bool {
 			return func(i, j int) bool {
 				return questionnaires[i].ID > questionnaires[j].ID
 			}
@@ -1918,7 +1918,7 @@ func getTargettedQuestionnairesTest(t *testing.T) {
 	type args struct {
 		userID   string
 		answered string
-		sort     string
+		sort     usecase.QuestionnaireSort
 	}
 	type expect struct {
 		isErr bool
@@ -1954,42 +1954,42 @@ func getTargettedQuestionnairesTest(t *testing.T) {
 			description: "userID: valid, answered: no, sort: created_at",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "created_at",
+				sort:   usecase.QuestionnaireCreatedAtAsc,
 			},
 		},
 		{
 			description: "userID: valid, answered: no, sort: -created_at",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "-created_at",
+				sort:   usecase.QuestionnaireCreatedAtDesc,
 			},
 		},
 		{
 			description: "userID: valid, answered: no, sort: title",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "title",
+				sort:   usecase.QuestionnaireTitleAsc,
 			},
 		},
 		{
 			description: "userID: valid, answered: no, sort: -title",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "-title",
+				sort:   usecase.QuestionnaireTitleDesc,
 			},
 		},
 		{
 			description: "userID: valid, answered: no, sort: modified_at",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "modified_at",
+				sort:   usecase.QuestionnaireModifiedAtAsc,
 			},
 		},
 		{
 			description: "userID: valid, answered: no, sort: -modified_at",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "-modified_at",
+				sort:   usecase.QuestionnaireModifiedAtDesc,
 			},
 		},
 		{
@@ -2007,7 +2007,7 @@ func getTargettedQuestionnairesTest(t *testing.T) {
 			description: "userID: valid, answered: no, sort: invalid",
 			args: args{
 				userID: questionnairesTestUserID,
-				sort:   "invalidSort",
+				sort:   usecase.QuestionnaireSort(255),
 			},
 			expect: expect{
 				isErr: true,
@@ -2581,7 +2581,7 @@ func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, targetImpl.InsertTargets(ctx, questionnaireID, []string{targetUser}))
 
-	targeted, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", "")
+	targeted, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", usecase.QuestionnaireSortDefault)
 	require.NoError(t, err)
 	require.Len(t, targeted, 1)
 	assert.Equal(t, questionnaireID, targeted[0].ID)
@@ -2592,7 +2592,7 @@ func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
 
 	require.NoError(t, questionnaireImpl.DeleteQuestionnaire(ctx, questionnaireID))
 
-	targetedAfterDelete, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", "")
+	targetedAfterDelete, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, targetUser, "", usecase.QuestionnaireSortDefault)
 	require.NoError(t, err)
 	assert.Empty(t, targetedAfterDelete)
 
@@ -2603,7 +2603,7 @@ func TestSoftDeletedQuestionnairesExcludedFromRawQueries(t *testing.T) {
 	draftID, err := questionnaireImpl.InsertQuestionnaire(ctx, "unpublished targeted test", "desc", futureLimit, "public", false, false, false)
 	require.NoError(t, err)
 	require.NoError(t, targetImpl.InsertTargets(ctx, draftID, []string{draftTargetUser}))
-	targetedDrafts, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, draftTargetUser, "", "")
+	targetedDrafts, err := questionnaireImpl.GetTargettedQuestionnaires(ctx, draftTargetUser, "", usecase.QuestionnaireSortDefault)
 	require.NoError(t, err)
 	assert.Empty(t, targetedDrafts)
 

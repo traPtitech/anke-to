@@ -47,15 +47,16 @@ watch(
       {{ props.prefixAt ? '@' + props.username : props.username }}
     </span>
     <span v-if="props.count > 1" class="user-chip-count">({{ props.count }})</span>
+    <slot />
   </Chip>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .user-chip-avatar {
   width: 18px;
   height: 18px;
-  border-radius: 999px;
   background-color: var(--app-surface-300);
+  border-radius: 999px;
 }
 
 .user-chip-name {

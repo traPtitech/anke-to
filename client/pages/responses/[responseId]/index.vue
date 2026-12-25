@@ -38,7 +38,7 @@ usePageSeo({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .response-page-state {
   display: flex;
   flex-direction: column;

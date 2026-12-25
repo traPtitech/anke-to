@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/model"
 	"github.com/traPtitech/anke-to/openapi"
-	"gopkg.in/guregu/null.v4"
 )
 
 type repoFailure struct {
@@ -110,6 +110,41 @@ func changedAnswers(t *testing.T, questionnaireID int) openapi.EditResponseJSONR
 	require.NoError(t, err)
 	answers.Body[0].QuestionId = questions[0].ID
 	return openapi.EditResponseJSONRequestBody{Body: answers.Body, IsDraft: false}
+}
+
+// Another request submits the draft after the initial read but before the row lock.
+type staleRespondentRead struct {
+	model.IRespondent
+	draft model.RespondentDetail
+}
+
+func (r staleRespondentRead) GetRespondentDetail(context.Context, int) (model.RespondentDetail, error) {
+	return r.draft, nil
+}
+
+func TestEditResponseRechecksDraftAfterLock(t *testing.T) {
+	t.Parallel()
+	detail := createQuestionnaireFor(t, "staleAdmin", "staleUser", true)
+	answers := sampleAnswersFor(t, detail.QuestionnaireId, true)
+	draft, err := q.PostQuestionnaireResponse(newTestEchoContext(), detail.QuestionnaireId, answers, "staleUser")
+	require.NoError(t, err)
+	initial, err := IRespondent.GetRespondentDetail(t.Context(), draft.ResponseId)
+	require.NoError(t, err)
+	_, controller := newFaultyControllers(failOn(), &recordingWebhook{})
+	require.NoError(t, controller.EditResponse(newTestEchoContext(), draft.ResponseId, changedAnswers(t, detail.QuestionnaireId)))
+
+	controller.respondents = staleRespondentRead{IRespondent: controller.respondents, draft: initial}
+	edit := openapi.EditResponseJSONRequestBody{IsDraft: true, Body: answers.Body}
+	requireHTTPStatus(t, controller.EditResponse(newTestEchoContext(), draft.ResponseId, edit), http.StatusBadRequest)
+	edit.Revision = &initial.Revision
+	requireHTTPStatus(t, controller.EditResponse(newTestEchoContext(), draft.ResponseId, edit), http.StatusConflict)
+
+	stored, err := q.GetResponse(newTestEchoContext(), draft.ResponseId)
+	require.NoError(t, err)
+	assert.False(t, stored.IsDraft)
+	text, err := stored.Body[0].AsResponseBodyText()
+	require.NoError(t, err)
+	assert.Equal(t, "changed", text.Answer)
 }
 
 func TestEditResponseRepositoryFailureKeepsOriginalAnswers(t *testing.T) {

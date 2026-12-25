@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -41,7 +41,7 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 				{
 					"id":          userID,
 					"name":        "alice",
-					"displayName": "Alice",
+					"displayName": "ありす",
 					"iconFileId":  iconID,
 					"bot":         false,
 					"state":       1,
@@ -69,13 +69,14 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 			stampsHits.Add(1)
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{
-					"id":        stampID,
-					"name":      "thumbsup",
-					"creatorId": userID,
-					"createdAt": "2026-01-01T00:00:00Z",
-					"updatedAt": "2026-01-01T00:00:00Z",
-					"fileId":    stampFileID,
-					"isUnicode": false,
+					"id":           stampID,
+					"name":         "thumbsup",
+					"creatorId":    userID,
+					"createdAt":    "2026-01-01T00:00:00Z",
+					"updatedAt":    "2026-01-01T00:00:00Z",
+					"fileId":       stampFileID,
+					"isUnicode":    false,
+					"hasThumbnail": true,
 				},
 			})
 		case "/channels":
@@ -113,6 +114,11 @@ func TestTraqEndpointsCacheAndSingleflight(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/traq/users", nil)
 		require.NoError(t, h.GetTraqUsers(e.NewContext(req, rec)))
 		assert.Equal(t, http.StatusOK, rec.Code)
+		var users []openapi.TraqUser
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &users))
+		require.Len(t, users, 1)
+		require.NotNil(t, users[0].DisplayName)
+		assert.Equal(t, "ありす", *users[0].DisplayName)
 
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, "/api/traq/groups", nil)
@@ -237,7 +243,7 @@ func TestCurrentUserIsScopedToForwardedIdentity(t *testing.T) {
 			if tc.status == http.StatusOK {
 				var got openapi.TraqUser
 				require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &got))
-				assert.Equal(t, openapi.TraqUser{Id: tc.id, Name: tc.name, IconFileId: icon}, got)
+				assert.Equal(t, openapi.TraqUser{Id: tc.id, Name: tc.name, DisplayName: &tc.name, IconFileId: icon}, got)
 			}
 		})
 	}

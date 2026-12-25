@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/traPtitech/anke-to/controller"
@@ -16,6 +16,20 @@ import (
 	"github.com/traPtitech/anke-to/openapi"
 	"go.uber.org/mock/gomock"
 )
+
+func TestPublicResponseSortKeys(t *testing.T) {
+	t.Parallel()
+	e := echo.New()
+	configureBaseMiddlewares(e, "test")
+	e.GET("/api/questionnaires/:questionnaireID/responses", func(c *echo.Context) error {
+		return c.NoContent(http.StatusOK)
+	})
+	const path = "/api/questionnaires/1/responses?sort="
+	assert.Equal(t, http.StatusOK, serve(e, path+"-submitted_at", nil))
+	// 設問番号による並べ替えは内部処理に限る。
+	assert.Equal(t, http.StatusBadRequest, serve(e, path+"1", nil))
+	assert.Equal(t, http.StatusBadRequest, serve(e, path+"-1", nil))
+}
 
 func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 	t.Parallel()
@@ -34,12 +48,12 @@ func TestMiddlewareSwitcherMyRemindStatusRoutesRequireReadAuth(t *testing.T) {
 	for _, method := range []string{http.MethodGet, http.MethodPatch} {
 		called := false
 		if method == http.MethodGet {
-			e.GET("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+			e.GET("/api/questionnaires/:questionnaireID/myRemindStatus", func(c *echo.Context) error {
 				called = true
 				return c.NoContent(http.StatusOK)
 			})
 		} else {
-			e.PATCH("/api/questionnaires/:questionnaireID/myRemindStatus", func(c echo.Context) error {
+			e.PATCH("/api/questionnaires/:questionnaireID/myRemindStatus", func(c *echo.Context) error {
 				called = true
 				return c.NoContent(http.StatusNoContent)
 			})
@@ -100,7 +114,7 @@ func TestEveryAPIRouteDeclaresAuthorization(t *testing.T) {
 	e := echo.New()
 	openapi.RegisterHandlersWithBaseURL(e, &handler.Handler{}, "/api")
 	var registered []string
-	for _, r := range e.Routes() {
+	for _, r := range e.Router().Routes() {
 		if strings.HasPrefix(r.Path, "/api/") {
 			registered = append(registered, r.Method+" "+r.Path)
 		}

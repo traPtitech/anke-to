@@ -91,16 +91,16 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   </header>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .header {
-  anchor-name: --app-header;
   z-index: 100;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 16px 32px 12px;
-  border-bottom: 1px solid var(--app-surface-300);
+  anchor-name: --app-header;
   background-color: var(--app-surface-0);
+  border-bottom: 1px solid var(--app-surface-300);
 }
 
 .logo-link {
@@ -114,22 +114,22 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
 }
 
 .header-center {
-  flex: 1;
-  min-width: 0;
   display: flex;
+  flex: 1;
   justify-content: center;
+  min-width: 0;
 }
 
 .top-actions {
   display: flex;
+  gap: 10px;
   align-items: center;
   justify-content: flex-start;
-  gap: 10px;
 }
 
 .search-field {
-  max-width: 65%;
   flex: 1;
+  max-width: 65%;
 }
 
 .search-field-with-icon {
@@ -138,23 +138,23 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
 
 .search-icon {
   position: absolute;
-  left: 12px;
   top: 50%;
-  transform: translateY(-50%);
+  left: 12px;
+  z-index: 1;
   color: inherit;
   pointer-events: none;
-  z-index: 1;
+  transform: translateY(-50%);
 }
 
 .search-input {
   width: 100%;
   min-height: 40px;
   padding: 8px 12px 8px 42px;
+  font: inherit;
+  color: var(--app-text);
+  background: var(--app-surface-0);
   border: 1px solid var(--app-surface-300);
   border-radius: var(--app-radius-md);
-  background: var(--app-surface-0);
-  color: var(--app-text);
-  font: inherit;
   transition: border-color var(--app-transition-duration);
 }
 
@@ -189,21 +189,21 @@ const answeredFilterQuery = buildTabFilterQuery('answered');
   min-height: 40px;
   padding: 0;
   overflow: hidden;
-  border-radius: 999px;
   color: var(--app-text);
+  border-radius: 999px;
 }
 
 .header-action-user-icon {
+  display: block;
   width: 100%;
   height: 100%;
-  display: block;
   object-fit: cover;
 }
 
 @media screen and (max-width: 900px) {
   .header.hide-search-on-mobile .header-center {
-    flex-direction: column;
     display: none;
+    flex-direction: column;
   }
 
   .header-center {

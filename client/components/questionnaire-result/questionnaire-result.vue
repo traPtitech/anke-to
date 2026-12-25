@@ -83,30 +83,30 @@ const firstResponsePath = computed(() => {
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .questionnaire-result-container {
   display: flex;
   flex-direction: column;
   gap: 16px;
   width: 100%;
   max-width: 1080px;
-  margin: 0 auto;
   padding-bottom: 50vh;
+  margin: 0 auto;
 }
 
 .result-header {
   display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 
 .result-header-actions {
   display: flex;
-  align-items: center;
-  gap: 10px;
   flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
 }
 
 .result-info-section,
@@ -115,10 +115,10 @@ const firstResponsePath = computed(() => {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
-  border: 1px solid var(--app-surface-200);
-  border-radius: 12px;
   padding: 20px;
   background-color: var(--app-surface-0);
+  border: 1px solid var(--app-surface-200);
+  border-radius: 12px;
 }
 
 .result-info-section {
@@ -126,8 +126,8 @@ const firstResponsePath = computed(() => {
 }
 
 .result-info-section :deep(.ui-chip) {
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .result-info-section :deep(.user-chip-name) {
@@ -148,8 +148,8 @@ const firstResponsePath = computed(() => {
 .result-questions-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
   gap: 8px;
+  align-items: baseline;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--app-surface-200);
 }

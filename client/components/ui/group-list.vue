@@ -64,7 +64,7 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .group-list-wrapper {
   width: 100%;
 }
@@ -77,14 +77,14 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
 }
 
 .group-chip-more {
-  border: 1px dashed var(--app-surface-400);
-  border-radius: 999px;
-  background-color: var(--app-surface-0);
-  color: inherit;
   padding: 3px 10px;
   font-size: 12px;
   font-weight: 700;
+  color: inherit;
   cursor: pointer;
+  background-color: var(--app-surface-0);
+  border: 1px dashed var(--app-surface-400);
+  border-radius: 999px;
 }
 
 .group-chip-more:hover {
@@ -101,16 +101,16 @@ const hiddenGroupCount = computed(() => sortedGroups.value.length - visibleGroup
 
 .dialog-group-item {
   display: inline-flex;
-  align-items: center;
   gap: 8px;
-  border: 1px solid var(--app-surface-200);
-  border-radius: var(--app-radius-sm);
+  align-items: center;
   padding: 8px 10px;
   color: var(--app-text);
+  border: 1px solid var(--app-surface-200);
+  border-radius: var(--app-radius-sm);
 }
 
 .dialog-group-item-me {
-  border-color: var(--app-primary-300);
   background-color: var(--app-primary-50);
+  border-color: var(--app-primary-300);
 }
 </style>

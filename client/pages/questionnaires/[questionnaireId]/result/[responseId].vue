@@ -148,7 +148,7 @@ usePageSeo({
   </div>
 </template>
 
-<style lang="scss" scoped>
+<style scoped>
 .result-response-page-state {
   display: flex;
   flex-direction: column;
@@ -165,8 +165,8 @@ usePageSeo({
 
 /* UserChip は長い利用者名を 1 行で収めないため、回答者行の幅に収めて省略表示する */
 .result-response-page-content :deep(.response-detail-respondent-row .ui-chip) {
-  max-width: 100%;
   min-width: 0;
+  max-width: 100%;
 }
 
 .result-response-page-content :deep(.response-detail-respondent-row .user-chip-name) {
@@ -176,31 +176,31 @@ usePageSeo({
 }
 
 .result-response-navigation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   width: 100%;
   max-width: 800px;
   margin: 0 auto;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
 }
 
 .not-found {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 12px;
+  align-items: center;
 }
 
 @media screen and (max-width: 640px) {
   .result-response-navigation {
-    justify-content: center;
     flex-direction: column;
+    justify-content: center;
     width: 100%;
   }
 
   .result-response-navigation :deep(.base-paginator) {
-    width: 100%;
     justify-content: center;
+    width: 100%;
   }
 }
 </style>

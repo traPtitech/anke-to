@@ -32,7 +32,7 @@ const handleRetry = async () => {
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .edit-page-state {
   display: flex;
   flex-direction: column;

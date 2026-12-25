@@ -56,12 +56,12 @@ onMounted(revealSelected);
   </div>
 </template>
 
-<style scoped lang="scss">
+<style scoped>
 .chip-row {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
   gap: 8px;
+  align-items: center;
 }
 
 .chip-row.nowrap {
@@ -70,27 +70,27 @@ onMounted(revealSelected);
 }
 
 .chip-button {
-  appearance: none;
-  flex: 0 0 auto;
-  border: none;
-  border-radius: 16px;
-  background-color: var(--app-surface-100);
-  color: var(--app-text);
-  font-weight: 700;
-  line-height: 1;
-  cursor: pointer;
   display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
+  flex: 0 0 auto;
   flex: 1;
   gap: 4px;
+  align-items: center;
+  justify-content: center;
   padding: 10px 14px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--app-text);
+  white-space: nowrap;
+  appearance: none;
+  cursor: pointer;
+  background-color: var(--app-surface-100);
+  border: none;
+  border-radius: 16px;
 }
 
 .chip-button.active {
-  background-color: color-mix(in srgb, var(--app-primary-500) 15%, white);
   color: var(--app-primary-500);
+  background-color: color-mix(in srgb, var(--app-primary-500) 15%, white);
 }
 
 .chip-button:focus-visible {

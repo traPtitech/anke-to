@@ -1,18 +1,7 @@
 import { test, expect } from '../fixtures/test';
-import { uniqueTag, waitForWebhooksMatching } from '../helpers/api';
+import { SYSAD_GROUP_ID, uniqueTag, waitForWebhooksMatching } from '../helpers/api';
 import type { Locator, Page } from '@playwright/test';
-
-const selectMultiOption = async (page: Page, trigger: Locator, optionText: string) => {
-  await trigger.click();
-  const overlay = page.locator('.base-multiselect-overlay').last();
-  await expect(overlay).toBeVisible();
-  const filterInput = overlay.locator('input.base-multiselect-filter');
-  await filterInput.fill(optionText);
-  const option = overlay.locator('[role="option"]').filter({ hasText: new RegExp(`^\\s*${optionText}\\s*$`) }).first();
-  await option.click();
-  await page.keyboard.press('Escape');
-  await expect(overlay).toBeHidden();
-};
+import { selectMember } from '../helpers/select-member';
 
 const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: string) => {
   await trigger.click();
@@ -23,44 +12,147 @@ const selectSingleOption = async (page: Page, trigger: Locator, optionLabel: str
 };
 
 test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
+  test('all six question actions render their icons in the built app', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.goto('/questionnaires/new');
+    const toolbar = page.locator('.add-question-toolbar').first();
+    for (const name of ['1行テキスト', '長文テキスト', '数値', 'チェックボックス', 'ラジオボタン', '目盛り']) {
+      await expect(toolbar.getByRole('button', { name, exact: true }).locator('svg path').first()).toBeVisible();
+    }
+  });
+
+  test('searches by display name and group name, then selects by keyboard', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 375, height: 730 });
+    await page.goto('/questionnaires/new');
+    for (const [label, query, name] of [
+      ['対象者のユーザー', 'ﾎﾞﾌﾞ', 'bob'],
+      ['対象者のグループ', '@sys', 'SysAd'],
+    ] as const) {
+      const field = page.getByRole('combobox', { name: label });
+      await field.click();
+      await expect(field).toBeFocused();
+      if (label === '対象者のグループ') {
+        await field.fill(SYSAD_GROUP_ID);
+        await expect(page.getByText('該当する候補がありません', { exact: true })).toBeVisible();
+      }
+      await field.fill(query);
+      const option = page.getByRole('option', { name: name === 'bob' ? 'bob ボブ' : name, exact: true });
+      await expect(option).toBeVisible();
+      await expect(field).toHaveAttribute('aria-activedescendant', (await option.getAttribute('id'))!);
+      await field.press('Enter');
+      await expect(option).toHaveAttribute('aria-selected', 'true');
+      await expect(field).toBeInViewport({ ratio: 1 });
+      await expect(field).toBeFocused();
+      await field.press('Escape');
+      const chip = page.getByRole('button', { name: `@${name} の選択を外す`, exact: true });
+      await expect(chip).toBeVisible();
+      await expect(chip.getByText(`@${name}`, { exact: true })).toBeVisible();
+      const height = await chip.evaluate((el) => el.getBoundingClientRect().height);
+      expect(height).toBeGreaterThanOrEqual(24);
+      expect(height).toBeLessThan(32);
+      if (name === 'bob') await expect(chip.locator('img')).toHaveAttribute('src', /\/icon\/bob\?/);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+
+  test('keeps the input reachable when a long list wraps and tabs past the scrollable listbox', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.route('**/api/traq/users', async (route) => {
+      const users = Array.from({ length: 100 }, (_, i) => ({
+        id: `11111111-1111-4111-8111-${String(i).padStart(12, '0')}`,
+        icon_file_id: '99999999-9999-4999-8999-999999999101',
+        name: `user${String(i).padStart(2, '0')}`,
+        is_bot: false,
+      }));
+      await route.fulfill({ json: users });
+    });
+    await page.goto('/questionnaires/new');
+    const field = page.getByRole('combobox', { name: '対象者のユーザー' });
+    await field.fill('user00');
+    await expect(page.getByRole('option', { name: 'user00', exact: true })).toBeVisible();
+    await field.press('Enter');
+    await expect(page.getByRole('button', { name: '@user00 の選択を外す' })).toBeVisible();
+    await field.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await field.fill('');
+    const panel = page.getByRole('listbox', { name: '対象者のユーザー' });
+    await expect(panel.getByRole('option').first()).toHaveAttribute('aria-setsize', '100');
+    await field.press('ArrowUp');
+    const last = panel.getByRole('option', { name: 'user99' });
+    await expect(last).toBeInViewport({ ratio: 0.99 });
+    await expect(field).toHaveAttribute('aria-activedescendant', (await last.getAttribute('id'))!);
+    await field.press('Tab');
+    await expect(page.getByRole('button', { name: 'すべて選択' })).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(field).toBeInViewport({ ratio: 0.99 });
+    await expect(last).toHaveAttribute('aria-selected', 'true');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('combobox', { name: '対象者のグループ' })).toBeFocused();
+    await expect(panel).toBeHidden();
+  });
+
+  test('dragging reorders options and questions independently', async ({ asUser }) => {
+    const { page } = await asUser('alice');
+    await page.setViewportSize({ width: 1280, height: 1600 });
+    await page.goto('/questionnaires/new');
+    await page.getByRole('button', { name: '1行テキスト' }).click();
+    await page.getByRole('button', { name: 'ラジオボタン' }).click();
+    const cards = page.locator('.question-card');
+    const titles = cards.getByPlaceholder('質問 (必須)');
+    await titles.first().fill('名前');
+    await titles.last().fill('参加日');
+    await page.getByPlaceholder('選択肢を追加').fill('土曜');
+    await page.getByPlaceholder('選択肢を追加').fill('日曜');
+    await page.getByPlaceholder('選択肢 2').blur();
+
+    const choices = page.locator('.choice-group-row .drag-handle');
+    await choices.nth(1).dragTo(choices.first(), { steps: 12, targetPosition: { x: 12, y: 2 } });
+    await expect(page.getByPlaceholder('選択肢 1')).toHaveValue('日曜');
+    await expect(page.getByPlaceholder('選択肢 2')).toHaveValue('土曜');
+    await expect(titles.first()).toHaveValue('名前');
+
+    const questions = cards.locator('.question-side-buttons .drag-handle');
+    await questions.last().dragTo(questions.first(), { steps: 12, targetPosition: { x: 12, y: 2 } });
+    await expect(titles.first()).toHaveValue('参加日');
+    await expect(titles.last()).toHaveValue('名前');
+    await expect(cards.first().getByPlaceholder('選択肢 1')).toHaveValue('日曜');
+  });
+
   test('multi-select keeps pointer and keyboard navigation in sync', async ({ asUser }) => {
     const { page } = await asUser('alice');
     await page.goto('/questionnaires/new');
     const users = page.getByRole('combobox', { name: '対象者のユーザー' });
-    const trigger = page.locator('.base-multiselect-label').first();
-    const panel = page.locator('.base-multiselect-overlay');
-    await trigger.click();
+    const panel = page.getByRole('listbox', { name: '対象者のユーザー' });
+    await users.click();
     await expect(panel).toBeVisible();
-    await trigger.click();
+    await users.press('Escape');
     await expect(panel).toBeHidden();
+    await expect(users).toBeFocused();
 
     await users.press('ArrowDown');
-    await page.keyboard.press('Tab');
-    const selectAll = panel.getByRole('checkbox', { name: 'すべて選択' });
-    await expect(selectAll).toBeFocused();
-    await page.keyboard.press('Enter');
-    await expect(panel.locator('[aria-selected="true"]')).toHaveCount(0);
-    await page.keyboard.press('Space');
-    await expect(panel.getByRole('checkbox', { name: 'すべての選択を外す' })).toBeChecked();
-    await page.keyboard.press('Space');
-    await expect(selectAll).not.toBeChecked();
-    await page.keyboard.press('Shift+Tab');
     await expect(users).toBeFocused();
-    await expect(panel).toBeHidden();
-
-    await users.press('Enter');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await expect(panel.getByRole('searchbox')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(panel).toBeHidden();
+    await users.press('Tab');
+    const selectAll = page.getByRole('button', { name: 'すべて選択' });
+    await expect(selectAll).toBeFocused();
+    await selectAll.press('Enter');
+    await expect(panel.getByRole('option', { name: 'carol', exact: true })).toHaveAttribute('aria-selected', 'true');
+    const clearAll = page.getByRole('button', { name: 'すべての選択を外す' });
+    await clearAll.press('Space');
+    await expect(panel.locator('[aria-selected="true"]')).toHaveCount(0);
+    await selectAll.press('Shift+Tab');
+    await expect(users).toBeFocused();
+    await users.press('Escape');
+    await users.press('Tab');
     await expect(page.getByRole('combobox', { name: '対象者のグループ' })).toBeFocused();
 
-    await trigger.click();
+    await users.click();
     await panel.getByRole('option', { name: 'carol', exact: true }).click();
     await page.getByRole('button', { name: 'carol の選択を外す' }).click();
-    await expect(panel).toBeVisible();
+    await expect(users).toBeFocused();
     await expect(panel.getByRole('option', { name: 'carol', exact: true })).toHaveAttribute('aria-selected', 'false');
+    await page.getByPlaceholder('タイトル (必須)').click();
+    await expect(panel).toBeHidden();
   });
 
   test('narrow screens keep question fields and the calendar within reach', async ({ asUser }) => {
@@ -123,7 +215,6 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await expect(page.getByPlaceholder('タイトル (必須)')).toBeVisible();
 
     const adminSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^管理者$/ }) });
-    const targetSection = page.locator('.form-element').filter({ has: page.locator('.form-label', { hasText: /^対象者$/ }) });
     const resetButton = page.getByRole('button', { name: 'リセット' });
     const draftSaveButton = page.getByRole('button', { name: '一時保存' });
     const submitButton = page.getByRole('button', { name: '送信' });
@@ -148,8 +239,8 @@ test.describe('CUJ-01: Questionnaire Creation & Publication', () => {
     await titleInput.fill(title);
     await page.getByPlaceholder('説明').fill('**重要**: 当日は [traP](https://trap.jp) の部室に集合です\n- 持ち物: ノート PC');
 
-    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(1), 'SysAd');
-    await selectMultiOption(page, targetSection.locator('.base-multiselect').nth(0), 'carol');
+    await selectMember(page, '対象者のグループ', 'SysAd');
+    await selectMember(page, '対象者のユーザー', 'carol');
 
     const dueSwitch = page.getByRole('switch', { name: '設定する' });
     if (await dueSwitch.isChecked()) {

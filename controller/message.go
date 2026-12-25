@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/guregu/null/v6"
 	"github.com/traPtitech/anke-to/traq"
-	"gopkg.in/guregu/null.v4"
 )
 
 func createQuestionnaireMessage(questionnaireID int, title string, description string, administrators []string, resTimeLimit null.Time, targets []string) []string {
