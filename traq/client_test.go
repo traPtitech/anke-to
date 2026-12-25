@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -168,4 +169,98 @@ func TestCacheExpiryRecorderKeepsEarliestExpiry(t *testing.T) {
 	recordCacheExpiry(ctx, t0.Add(time.Hour))
 	recordCacheExpiry(ctx, time.Time{})
 	assert.Equal(t, t0, got)
+}
+
+func TestETagCacheTransport_DefaultTransport(t *testing.T) {
+	t.Parallel()
+	tr := newETagCacheTransport(nil, time.Minute)
+	assert.Same(t, http.DefaultTransport, tr.(*etagCacheTransport).base)
+}
+
+func TestETagCacheTransport_CacheEligibility(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		method, path string
+		cacheable    bool
+	}{
+		{"GET", "/users/", true},
+		{"GET", "/groups", true},
+		{"GET", "/stamps", true},
+		{"GET", "/channels", true},
+		{"GET", "/users/alice", false},
+		{"GET", "/groups/1/members", false},
+		{"POST", "/users", false},
+	} {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			var calls atomic.Int32
+			tr := newETagCacheTransport(roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+				calls.Add(1)
+				// ヘッダーがない応答も TTL 内は再利用できる。
+				return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody, Request: req}, nil
+			}), time.Minute)
+
+			for i := range 2 {
+				req := httptest.NewRequest(tc.method, "https://traq.example/api/v3"+tc.path, nil)
+				resp, err := tr.RoundTrip(req)
+				require.NoError(t, err)
+				resp.Body.Close()
+				if tc.cacheable {
+					require.NotNil(t, resp.Header)
+					assert.Empty(t, resp.Header.Get("X-Caller"), "each caller gets independent headers")
+					resp.Header.Set("X-Caller", "local")
+				}
+				if tc.cacheable && i == 1 {
+					assert.Equal(t, "hit", resp.Header.Get("X-AnkeTo-Cache"))
+					assert.Equal(t, int32(1), calls.Load())
+				} else {
+					assert.Empty(t, resp.Header.Get("X-AnkeTo-Cache"))
+					assert.Equal(t, int32(i+1), calls.Load())
+				}
+			}
+		})
+	}
+}
+
+func TestETagCacheTransport_ExpiredEntryOnNetworkFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const groups = `[{"name":"admins"}]`
+		offline := errors.New("upstream unavailable")
+		var calls atomic.Int32
+		tr := newETagCacheTransport(roundTripperFunc(func(req *http.Request) (*http.Response, error) {
+			switch calls.Add(1) {
+			case 1:
+				resp := okUsersResponse(req, `"v1"`)
+				resp.Body = io.NopCloser(strings.NewReader(groups))
+				return resp, nil
+			case 2:
+				assert.Equal(t, `"v1"`, req.Header.Get("If-None-Match"))
+				return nil, offline
+			default:
+				assert.Equal(t, `"v1"`, req.Header.Get("If-None-Match"))
+				return &http.Response{StatusCode: http.StatusNotModified, Body: http.NoBody}, nil
+			}
+		}), time.Minute)
+
+		get := func() (*http.Response, error) {
+			return tr.RoundTrip(httptest.NewRequest(http.MethodGet, "https://traq.example/api/v3/groups", nil))
+		}
+		first, err := get()
+		require.NoError(t, err)
+		first.Body.Close()
+		time.Sleep(time.Minute)
+
+		// 通信失敗時には期限切れのグループ情報を返さず、次のリクエストで再検証する。
+		resp, err := get()
+		require.ErrorIs(t, err, offline)
+		require.Nil(t, resp)
+
+		revalidated, err := get()
+		require.NoError(t, err)
+		defer revalidated.Body.Close()
+		assert.Equal(t, int32(3), calls.Load())
+		assert.Equal(t, http.StatusOK, revalidated.StatusCode)
+		body, err := io.ReadAll(revalidated.Body)
+		require.NoError(t, err)
+		assert.Equal(t, groups, string(body))
+	})
 }
