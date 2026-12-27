@@ -1,9 +1,9 @@
 version: 3
-# gha-security の公式テンプレートで指定されたタグなし SHA のみを許可する。
-# https://github.com/traPtitech/gha-security/blob/main/templates/workflows/security-checks.yaml
 rules:
   - ignore: true
     conditions:
+      # gha-security の公式テンプレートで指定されたタグなし SHA のみを許可する。
+      # https://github.com/traPtitech/gha-security/blob/main/templates/workflows/security-checks.yaml
       - expr: |
           ActionName == "traPtitech/gha-security/.github/workflows/pin-support.yaml" &&
           ActionVersion == "6bb89207cf517f2811cc0b4c4053a16aec47959b" &&
@@ -15,4 +15,10 @@ rules:
       - expr: |
           ActionName == "traPtitech/gha-security/.github/workflows/cooldown-check.yaml" &&
           ActionVersion == "4137fb75387547f926dd6ea3057f86c03c888c3c" &&
+          VersionComment == ""
+      # manifest はタグがないため、OIDC ポリシーと一致する SHA のみを許可する。
+      # main.yml でこの SHA が manifest の main に含まれることを検証する。
+      - expr: |
+          ActionName == "traPtitech/manifest/.github/workflows/update-images.yaml" &&
+          ActionVersion == "2ca9d54dd4ae4093e9a027c4b3db99e0791861af" &&
           VersionComment == ""
