@@ -33,7 +33,7 @@ func TestReminderLifecycle(t *testing.T) {
 	ctx := echo.New().NewContext(httptest.NewRequest("POST", "/", nil), httptest.NewRecorder())
 	webhook := &recordingWebhook{}
 	q := newTestQuestionnaireWithWebhook(webhook)
-	params := sampleQuestionnaire
+	params := newSampleQuestionnaire()
 	deadline := time.Now().AddDate(0, 0, 30).Truncate(time.Second)
 	params.ResponseDueDateTime = &deadline
 	params.IsPublished = true

@@ -24,6 +24,8 @@ type authCase struct {
 	// not run at all (misconfigured route), which must fail closed.
 	userID *string
 	id     string
+	method string
+	query  string
 	setup  func(m middlewareMocks)
 	status int
 	// questionnaireID is the value the next handler must see in the context.
@@ -59,9 +61,13 @@ func serveThrough(t *testing.T, mw func(*Middleware) echo.MiddlewareFunc, param 
 		middlewares = append([]echo.MiddlewareFunc{m.SetUserIDMiddleware}, middlewares...)
 	}
 	e := echo.New()
-	e.GET("/x/:"+param, handler, middlewares...)
+	method := tc.method
+	if method == "" {
+		method = http.MethodGet
+	}
+	e.Add(method, "/x/:"+param, handler, middlewares...)
 
-	req := httptest.NewRequest(http.MethodGet, "/x/"+tc.id, nil)
+	req := httptest.NewRequest(method, "/x/"+tc.id+tc.query, nil)
 	if tc.userID != nil {
 		req.Header.Set("X-Forwarded-User", *tc.userID)
 	}
