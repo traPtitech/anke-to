@@ -217,8 +217,6 @@ export const startE2EStack = async ({ frontend = 'static', port = 0, defaultUser
   // 複数のシグナルハンドラーから呼ばれても、全員が後片付けの完了を待てるようにする
   const stop = () => (stopping ??= stopAll());
   const stopAll = async () => {
-    process.removeListener('SIGINT', onBootSignal);
-    process.removeListener('SIGTERM', onBootSignal);
     goWatcher?.close();
     await rebuilding;
     await proxy?.close().catch(() => {});
@@ -227,19 +225,22 @@ export const startE2EStack = async ({ frontend = 'static', port = 0, defaultUser
     await fakeTraq?.close().catch(() => {});
     if (dockerContainerName) {
       try {
-        execFileSync('docker', ['rm', '-f', dockerContainerName], { stdio: 'ignore' });
+        execFileSync('docker', ['rm', '-fv', dockerContainerName], { stdio: 'ignore' });
       } catch {
         // 停止時に既にコンテナが消えている場合でも残りのクリーンアップを続行する
       }
       dockerContainerName = null;
     }
+    // 停止中に再びシグナルが届いても DB の破棄まで待てるよう、最後に外す
+    process.removeListener('SIGINT', onBootSignal);
+    process.removeListener('SIGTERM', onBootSignal);
   };
 
   const onBootSignal = () => {
     void stop().finally(() => process.exit(1));
   };
-  process.once('SIGINT', onBootSignal);
-  process.once('SIGTERM', onBootSignal);
+  process.on('SIGINT', onBootSignal);
+  process.on('SIGTERM', onBootSignal);
 
   try {
     const env = (key, fallback) => (useExternalDb && process.env[key]) || fallback;

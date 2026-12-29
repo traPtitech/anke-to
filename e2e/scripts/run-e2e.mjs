@@ -8,27 +8,25 @@ const e2eRoot = path.resolve(__dirname, '..');
 
 let stack;
 let playwrightChild = null;
-let cleaningUp = false;
+let cleaningUp = null;
+let interruptedCode = null;
 
-const cleanup = async () => {
-  if (cleaningUp) return;
-  cleaningUp = true;
+// シグナルと Playwright の終了が重なっても、全員が DB の破棄まで待ってから終了する
+const cleanup = () => (cleaningUp ??= cleanupAll());
+const cleanupAll = async () => {
   if (playwrightChild && playwrightChild.exitCode === null && playwrightChild.signalCode === null) {
     playwrightChild.kill('SIGTERM');
   }
-  if (stack) {
-    await stack.stop();
-  }
+  await stack?.stop();
 };
-
-process.on('SIGINT', async () => {
+const finish = async (code) => {
   await cleanup();
-  process.exit(130);
-});
-process.on('SIGTERM', async () => {
-  await cleanup();
-  process.exit(143);
-});
+  process.exit(interruptedCode ?? code);
+};
+const interrupt = (code) => {
+  interruptedCode ??= code;
+  void finish(code);
+};
 
 const assertLocal = (name) => {
   const value = process.env[name];
@@ -45,6 +43,10 @@ try {
     process.env.E2E_BASE_URL && process.env.E2E_FAKE_TRAQ_URL
       ? { baseUrl: process.env.E2E_BASE_URL, fakeTraqUrl: process.env.E2E_FAKE_TRAQ_URL, stop: async () => {} }
       : await startE2EStack();
+  // 起動中のシグナルは startE2EStack が後片付けする。先に登録すると、それを待たずに終了してしまう
+  process.on('SIGINT', () => interrupt(130));
+  process.on('SIGTERM', () => interrupt(143));
+
   const playwrightArgs = ['exec', 'playwright', 'test', ...process.argv.slice(2)];
 
   const exitCode = await new Promise((resolve, reject) => {
@@ -62,10 +64,8 @@ try {
     playwrightChild.on('exit', (code) => resolve(code ?? 1));
   });
 
-  await cleanup();
-  process.exit(exitCode);
+  await finish(exitCode);
 } catch (err) {
   console.error('[e2e] Runner error:', err);
-  await cleanup();
-  process.exit(1);
+  await finish(1);
 }
