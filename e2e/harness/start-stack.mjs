@@ -227,7 +227,7 @@ export const startE2EStack = async ({ frontend = 'static', port = 0, defaultUser
     await fakeTraq?.close().catch(() => {});
     if (dockerContainerName) {
       try {
-        execFileSync('docker', ['rm', '-f', dockerContainerName], { stdio: 'ignore' });
+        execFileSync('docker', ['rm', '-fv', dockerContainerName], { stdio: 'ignore' });
       } catch {
         // 停止時に既にコンテナが消えている場合でも残りのクリーンアップを続行する
       }
