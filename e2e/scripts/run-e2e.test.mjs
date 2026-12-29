@@ -12,6 +12,7 @@ const STACK_STUB = `
 import fs from 'node:fs';
 export const startE2EStack = async () => {
   const stop = async () => {
+    if (process.env.STUB_PHASE === 'cleanup') console.log('READY');
     await new Promise((r) => setTimeout(r, 300));
     fs.writeFileSync(process.env.STOPPED_MARKER, '');
   };
@@ -24,14 +25,20 @@ export const startE2EStack = async () => {
 };
 `;
 
-for (const phase of ['boot', 'playwright']) {
+const PNPM_STUB = `#!/bin/sh
+[ "$STUB_PHASE" = cleanup ] && exit 0
+echo READY
+exec sleep 30
+`;
+
+for (const phase of ['boot', 'playwright', 'cleanup']) {
   test(`${phase} 中に中断しても、スタックの停止を待ってから終了する`, async (t) => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'run-e2e-'));
     t.after(() => fs.rmSync(root, { recursive: true, force: true }));
     for (const dir of ['scripts', 'harness', 'bin']) fs.mkdirSync(path.join(root, dir));
     fs.copyFileSync(runner, path.join(root, 'scripts/run-e2e.mjs'));
     fs.writeFileSync(path.join(root, 'harness/start-stack.mjs'), STACK_STUB);
-    fs.writeFileSync(path.join(root, 'bin/pnpm'), '#!/bin/sh\necho READY\nexec sleep 30\n', { mode: 0o755 });
+    fs.writeFileSync(path.join(root, 'bin/pnpm'), PNPM_STUB, { mode: 0o755 });
 
     const marker = path.join(root, 'stopped');
     const env = { ...process.env, PATH: `${root}/bin:${process.env.PATH}`, STUB_PHASE: phase, STOPPED_MARKER: marker };

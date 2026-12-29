@@ -9,6 +9,7 @@ const e2eRoot = path.resolve(__dirname, '..');
 let stack;
 let playwrightChild = null;
 let cleaningUp = null;
+let interruptedCode = null;
 
 // シグナルと Playwright の終了が重なっても、全員が DB の破棄まで待ってから終了する
 const cleanup = () => (cleaningUp ??= cleanupAll());
@@ -17,6 +18,14 @@ const cleanupAll = async () => {
     playwrightChild.kill('SIGTERM');
   }
   await stack?.stop();
+};
+const finish = async (code) => {
+  await cleanup();
+  process.exit(interruptedCode ?? code);
+};
+const interrupt = (code) => {
+  interruptedCode ??= code;
+  void finish(code);
 };
 
 const assertLocal = (name) => {
@@ -35,8 +44,8 @@ try {
       ? { baseUrl: process.env.E2E_BASE_URL, fakeTraqUrl: process.env.E2E_FAKE_TRAQ_URL, stop: async () => {} }
       : await startE2EStack();
   // 起動中のシグナルは startE2EStack が後片付けする。先に登録すると、それを待たずに終了してしまう
-  process.on('SIGINT', () => void cleanup().finally(() => process.exit(130)));
-  process.on('SIGTERM', () => void cleanup().finally(() => process.exit(143)));
+  process.on('SIGINT', () => interrupt(130));
+  process.on('SIGTERM', () => interrupt(143));
 
   const playwrightArgs = ['exec', 'playwright', 'test', ...process.argv.slice(2)];
 
@@ -55,10 +64,8 @@ try {
     playwrightChild.on('exit', (code) => resolve(code ?? 1));
   });
 
-  await cleanup();
-  process.exit(exitCode);
+  await finish(exitCode);
 } catch (err) {
   console.error('[e2e] Runner error:', err);
-  await cleanup();
-  process.exit(1);
+  await finish(1);
 }
