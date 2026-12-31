@@ -2,7 +2,7 @@
 const imageBaseUrl = () => useRuntimeConfig().public.traqImageBaseUrl;
 
 export const getUserAvatarUrl = (username: string): string =>
-  `${imageBaseUrl()}/icon/${username}?width=48&height=48&format=webp`;
+  `${imageBaseUrl()}/icon/${encodeURIComponent(username)}?width=48&height=48&format=webp`;
 
 export const getStampImageUrl = (stampId: string): string =>
   `${imageBaseUrl()}/stamp/${stampId}?width=48&height=48&format=webp`;

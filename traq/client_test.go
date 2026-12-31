@@ -62,6 +62,10 @@ func TestAPIClientSurfacesUpstreamErrors(t *testing.T) {
 		"GetGroups":       func() error { _, err := client.GetGroups(ctx); return err },
 		"GetStamps":       func() error { _, err := client.GetStamps(ctx); return err },
 		"GetChannels":     func() error { _, err := client.GetChannels(ctx); return err },
+		"GetUser":         func() error { _, err := client.GetUser(ctx, id); return err },
+		"GetMessage":      func() error { _, err := client.GetMessage(ctx, id); return err },
+		"GetFileMeta":     func() error { _, err := client.GetFileMeta(ctx, id); return err },
+		"OpenThumbnail":   func() error { _, err := client.OpenFileThumbnail(ctx, id); return err }, //nolint:bodyclose // 失敗時は応答を返さない
 	} {
 		t.Run(name, func(t *testing.T) {
 			assert.ErrorContains(t, call(), "500")
@@ -263,4 +267,25 @@ func TestETagCacheTransport_ExpiredEntryOnNetworkFailure(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, groups, string(body))
 	})
+}
+
+func TestOpenFileThumbnail(t *testing.T) {
+	var got *http.Request
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r
+		_, _ = w.Write([]byte("image"))
+	}))
+	t.Setenv("TRAQ_BOT_TOKEN", "bot-token")
+	client := NewTraqAPIClientWithCacheTTL(srv.URL, time.Minute)
+
+	res, err := client.OpenFileThumbnail(context.Background(), "file-id")
+	require.NoError(t, err)
+	defer res.Body.Close()
+	assert.Equal(t, "/files/file-id/thumbnail?type=image", got.URL.String())
+	assert.Equal(t, "Bearer bot-token", got.Header.Get("Authorization"))
+
+	srv.Close()
+	_, err = client.OpenFileThumbnail(context.Background(), "file-id") //nolint:bodyclose // 失敗時は応答を返さない
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrNotFound, "通信の失敗を、存在しないことと取り違えない")
 }

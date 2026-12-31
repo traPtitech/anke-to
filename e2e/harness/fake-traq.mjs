@@ -133,6 +133,71 @@ export const FAKE_CHANNELS = {
   dm: [],
 };
 
+const PRIVATE_CHANNEL_ID = '33333333-3333-4333-8333-333333333399';
+
+const fakeMessage = (id, userId, content, overrides = {}) => ({
+  id,
+  userId,
+  channelId: '33333333-3333-4333-8333-333333333302',
+  content,
+  createdAt: '2026-01-02T03:04:00Z',
+  updatedAt: '2026-01-02T03:04:00Z',
+  pinned: false,
+  stamps: [],
+  threadId: null,
+  ...overrides,
+});
+
+// 引用の表示を試すためのメッセージ。最後のものは Bot には見えるが、公開チャンネルの投稿ではない
+export const FAKE_MESSAGES = [
+  fakeMessage(
+    '66666666-6666-4666-8666-666666666601',
+    '11111111-1111-4111-8111-111111111102',
+    [
+      '**集合場所**が決まりました :thumbsup:',
+      'https://q.trap.jp/files/77777777-7777-4777-8777-777777777701',
+      'https://q.trap.jp/files/77777777-7777-4777-8777-777777777702',
+      'https://q.trap.jp/messages/66666666-6666-4666-8666-666666666602',
+    ].join('\n'),
+    { updatedAt: '2026-01-02T04:00:00Z' },
+  ),
+  // 互いに引用し合う
+  fakeMessage(
+    '66666666-6666-4666-8666-666666666602',
+    '11111111-1111-4111-8111-111111111103',
+    '集合場所はどこですか？\nhttps://q.trap.jp/messages/66666666-6666-4666-8666-666666666601',
+  ),
+  fakeMessage('66666666-6666-4666-8666-666666666699', '11111111-1111-4111-8111-111111111101', '秘密の相談', {
+    channelId: PRIVATE_CHANNEL_ID,
+  }),
+];
+
+const fakeFile = (id, name, mime, thumbnails = []) => ({
+  id,
+  name,
+  mime,
+  size: 1024,
+  md5: 'd41d8cd98f00b204e9800998ecf8427e',
+  isAnimatedImage: false,
+  createdAt: '2026-01-02T03:04:00Z',
+  thumbnails,
+  thumbnail: null,
+  channelId: '33333333-3333-4333-8333-333333333302',
+  uploaderId: '11111111-1111-4111-8111-111111111102',
+});
+
+export const FAKE_FILES = [
+  fakeFile('77777777-7777-4777-8777-777777777701', '地図.png', 'image/png', [
+    { type: 'image', mime: 'image/png', width: 360, height: 180 },
+  ]),
+  fakeFile('77777777-7777-4777-8777-777777777702', 'しおり.pdf', 'application/pdf'),
+];
+
+const THUMBNAIL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=',
+  'base64',
+);
+
 const readBody = (req) =>
   new Promise((resolve, reject) => {
     const chunks = [];
@@ -318,6 +383,23 @@ export const startFakeTraq = async ({ port = 0, host = '127.0.0.1', webhookSecre
         return;
       }
       sendJson(res, 200, FAKE_CHANNELS, etag);
+      return;
+    }
+
+    const resource = req.method === 'GET' && pathname.match(/^\/(messages|files)\/([^/]+)(\/meta|\/thumbnail)?$/);
+    if (resource) {
+      const [, kind, id, detail] = resource;
+      const found = (kind === 'messages' ? FAKE_MESSAGES : FAKE_FILES).find((item) => item.id === id);
+      if (!found) {
+        sendJson(res, 404, { message: 'Not found' });
+        return;
+      }
+      if (detail === '/thumbnail') {
+        res.writeHead(200, { 'Content-Type': 'image/png' });
+        res.end(THUMBNAIL_PNG);
+        return;
+      }
+      sendJson(res, 200, found);
       return;
     }
 

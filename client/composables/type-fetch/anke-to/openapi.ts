@@ -223,6 +223,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/traq/messages/{messageID}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description traQの公開チャンネルに投稿されたメッセージを取得します。 */
+    get: operations['getTraqMessage'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/traq/files/{fileID}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description traQの公開チャンネルに投稿されたファイルの情報を取得します。 */
+    get: operations['getTraqFile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/traq/files/{fileID}/thumbnail': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description traQの公開チャンネルに投稿されたファイルのサムネイル画像を取得します。 */
+    get: operations['getTraqFileThumbnail'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -615,6 +666,34 @@ export interface components {
       /** Format: uuid */
       file_id: string;
     };
+    TraqMessage: {
+      /** Format: uuid */
+      id: string;
+      /** @description traQのMarkdownで書かれた本文 */
+      content: string;
+      author: components['schemas']['TraqUser'];
+      /** @description / から始まるチャンネルのパス */
+      channel_path: string;
+      /** Format: date-time */
+      created_at: string;
+      /**
+       * Format: date-time
+       * @description 編集されていなければ created_at と同じ
+       */
+      updated_at: string;
+    };
+    TraqFile: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+      mime: string;
+      thumbnail?: components['schemas']['TraqFileThumbnail'];
+    };
+    /** @description サムネイル画像の寸法。画像を表示できないファイルには無い */
+    TraqFileThumbnail: {
+      width: number;
+      height: number;
+    };
     TraqChannels: components['schemas']['TraqChannel'][];
     TraqChannel: {
       /** Format: uuid */
@@ -677,6 +756,10 @@ export interface components {
     idempotencyKeyInHeader: string;
     /** @description 回答ID */
     responseIDInPath: number;
+    /** @description traQのメッセージのUUID */
+    traqMessageIDInPath: string;
+    /** @description traQのファイルのUUID */
+    traqFileIDInPath: string;
   };
   requestBodies: never;
   headers: never;
@@ -1578,6 +1661,117 @@ export interface operations {
         };
       };
       /** @description チャンネル一覧を正常に取得できませんでした */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getTraqMessage: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description traQのメッセージのUUID */
+        messageID: components['parameters']['traqMessageIDInPath'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 正常に取得できました。 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TraqMessage'];
+        };
+      };
+      /** @description メッセージが存在しないか、公開チャンネルの投稿ではありません */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description メッセージを正常に取得できませんでした */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getTraqFile: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description traQのファイルのUUID */
+        fileID: components['parameters']['traqFileIDInPath'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 正常に取得できました。 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TraqFile'];
+        };
+      };
+      /** @description ファイルが存在しないか、公開チャンネルのファイルではありません */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description ファイルの情報を正常に取得できませんでした */
+      500: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+    };
+  };
+  getTraqFileThumbnail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description traQのファイルのUUID */
+        fileID: components['parameters']['traqFileIDInPath'];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description 正常に取得できました。 */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'image/*': string;
+        };
+      };
+      /** @description サムネイルが存在しないか、公開チャンネルのファイルではありません */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description サムネイルを正常に取得できませんでした */
       500: {
         headers: {
           [name: string]: unknown;

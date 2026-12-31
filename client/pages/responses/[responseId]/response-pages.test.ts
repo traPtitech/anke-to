@@ -12,7 +12,7 @@ mockNuxtImport('useRoute', () => () => ({ params, query: {}, path: '/', fullPath
 const markdownRenderer = {
   isReadyFor: () => false,
   initialize: async () => undefined,
-  renderToHtml: (content: string) => content,
+  render: (content: string) => ({ html: content, messageIds: [], fileIds: [] }),
 };
 
 // 回答 1 は自分の回答、回答 2 は他人 (匿名なら回答者が返らない) の回答

@@ -403,3 +403,23 @@ export const useChannels = (options: TraqResourceOptions = {}) =>
     },
     options,
   );
+
+export const useTraqMessage = (messageID: string) =>
+  useAsyncData(`/traq/messages/${messageID}`, async () => {
+    const res = await client.GET('/traq/messages/{messageID}', { params: { path: { messageID } } });
+    if (res.data === undefined) {
+      throw new Error('No data returned from the API');
+    }
+    return res.data;
+  });
+
+export const useTraqFile = (fileID: string) =>
+  useAsyncData(`/traq/files/${fileID}`, async () => {
+    const res = await client.GET('/traq/files/{fileID}', { params: { path: { fileID } } });
+    if (res.data === undefined) {
+      throw new Error('No data returned from the API');
+    }
+    return res.data;
+  });
+
+export const traqFileThumbnailUrl = (fileID: string) => `/api/traq/files/${encodeURIComponent(fileID)}/thumbnail`;

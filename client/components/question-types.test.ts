@@ -68,7 +68,7 @@ const resultViews = {
 const markdownRenderer = {
   isReadyFor: () => false,
   initialize: async () => undefined,
-  renderToHtml: (content: string) => content,
+  render: (content: string) => ({ html: content, messageIds: [], fileIds: [] }),
 };
 const global = { stubs: { Icon: true, MarkdownBlock: true }, provide: { markdownRenderer } };
 

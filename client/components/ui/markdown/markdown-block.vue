@@ -7,14 +7,26 @@ preloadMarkdownIt();
 
 <script lang="ts" setup>
 import { useMarkdownRenderer } from './composables';
+import QuotedFile from './quoted-file.vue';
+import QuotedMessage from './quoted-message.vue';
 
 const props = defineProps<{
   content: string;
+  /** 本文がリンクしている traQ のメッセージやファイルを展開せず、リンクのまま出す */
+  hideQuotes?: boolean;
+  /** 引用の中で使うとき、その引用が何段目か */
+  quoteDepth?: number;
 }>();
 
-const { initialize, isReadyFor, renderToHtml } = useMarkdownRenderer();
+const { initialize, isReadyFor, render } = useMarkdownRenderer();
 
 const ready = computed(() => isReadyFor(props.content));
+
+// 引用の引用までは展開する。互いに引用し合う投稿もあるので、必ずどこかで止める
+const maxQuoteDepth = 2;
+const depth = computed(() => props.quoteDepth ?? 0);
+const embed = computed(() => !props.hideQuotes && depth.value < maxQuoteDepth);
+const rendered = computed(() => (ready.value ? render(props.content, { embed: embed.value }) : undefined));
 // 描画前の代替表示も、Markdown の段落 (<p>) と同じ余白・行の折り返しにする。
 // 読み込みが本文の到着に間に合わなくても、描画後に質問欄がずれないようにする。
 const plainTextParagraphs = computed(() =>
@@ -61,8 +73,16 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="markdown-block">
-    <!-- eslint-disable-next-line vue/no-v-html -->
-    <div v-if="ready" v-html="renderToHtml(props.content)" />
+    <template v-if="rendered">
+      <!-- eslint-disable-next-line vue/no-v-html -->
+      <div v-if="rendered.html" v-html="rendered.html" />
+      <template v-if="embed">
+        <div v-if="rendered.fileIds.length > 0" class="markdown-files">
+          <QuotedFile v-for="id in rendered.fileIds" :key="id" :file-id="id" />
+        </div>
+        <QuotedMessage v-for="id in rendered.messageIds" :key="id" :message-id="id" :depth="depth + 1" />
+      </template>
+    </template>
     <div v-else-if="loadError" class="markdown-fallback" role="alert">
       <p>Markdown の表示に失敗しました。</p>
       <button type="button" class="markdown-retry" @click="void load()">再試行</button>
@@ -165,6 +185,14 @@ onBeforeUnmount(() => {
 
 .markdown-block :deep(mark) {
   background-color: #eee260;
+}
+
+.markdown-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: flex-start;
+  margin: 0.5em 0;
 }
 
 .markdown-fallback {

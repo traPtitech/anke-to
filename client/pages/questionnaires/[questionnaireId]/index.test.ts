@@ -12,7 +12,7 @@ const meResponse = { traq_id: '1', name: 'alice' };
 const markdownRenderer = {
   isReadyFor: () => false,
   initialize: async () => undefined,
-  renderToHtml: (content: string) => content,
+  render: (content: string) => ({ html: content, messageIds: [], fileIds: [] }),
 };
 
 let wrapper: VueWrapper | undefined;
