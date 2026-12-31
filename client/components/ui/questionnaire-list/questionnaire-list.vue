@@ -68,7 +68,7 @@ const toggleActionMenu = (event: MouseEvent, questionnaire: GatewayQuestionnaire
               </NuxtLink>
             </div>
 
-            <MarkdownBlock class="card-description" :content="questionnaire.description" />
+            <MarkdownBlock class="card-description" :content="questionnaire.description" hide-quotes />
           </div>
 
           <div class="card-side">

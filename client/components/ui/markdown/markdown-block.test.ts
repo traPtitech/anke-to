@@ -11,6 +11,8 @@ vi.mock('./composables', async (importOriginal) => {
 });
 
 import MarkdownBlock from './markdown-block.vue';
+import QuotedFile from './quoted-file.vue';
+import QuotedMessage from './quoted-message.vue';
 
 // Vitest 5 はテスト開始時にモックの呼び出し履歴を消す。import 時点の回数を記録する。
 const preloadsOnImport = preloadMarkdownIt.mock.calls.length;
@@ -21,7 +23,7 @@ const createRenderer = (options?: { initialized?: boolean; error?: Error }) => {
     ready,
     isReadyFor: vi.fn(() => ready.value),
     initialize: vi.fn(async () => options?.error),
-    renderToHtml: vi.fn((content: string) => `<strong>${content}</strong>`),
+    render: vi.fn((content: string, _options?: { embed?: boolean }) => ({ html: `<strong>${content}</strong>`, messageIds: ['message-id'], fileIds: ['file-id'] })),
   };
 };
 
@@ -31,6 +33,7 @@ const mountMarkdownBlock = (renderer: ReturnType<typeof createRenderer>) =>
       content: 'original markdown',
     },
     global: {
+      stubs: { QuotedMessage: true, QuotedFile: true },
       provide: {
         markdownRenderer: renderer,
       },
@@ -48,6 +51,30 @@ describe('MarkdownBlock', () => {
 
     await vi.waitFor(() => expect(renderer.initialize).toHaveBeenCalledWith('original markdown'));
     expect(wrapper.html()).toContain('<strong>original markdown</strong>');
+  });
+
+  it('expands linked traQ messages and files unless told not to', async () => {
+    const renderer = createRenderer({ initialized: true });
+    const wrapper = mountMarkdownBlock(renderer);
+    expect(wrapper.findAllComponents(QuotedMessage).map((q) => q.props())).toEqual([
+      { messageId: 'message-id', depth: 1 },
+    ]);
+    expect(wrapper.findAllComponents(QuotedFile).map((f) => f.props('fileId'))).toEqual(['file-id']);
+    expect(renderer.render).toHaveBeenLastCalledWith('original markdown', { embed: true });
+
+    await wrapper.setProps({ hideQuotes: true });
+    expect(wrapper.findComponent(QuotedMessage).exists()).toBe(false);
+    expect(wrapper.findComponent(QuotedFile).exists()).toBe(false);
+    // 展開しないときは、本文からリンクを除かせない
+    expect(renderer.render).toHaveBeenLastCalledWith('original markdown', { embed: false });
+  });
+
+  it('stops expanding at a quote inside a quote', async () => {
+    const wrapper = mountMarkdownBlock(createRenderer({ initialized: true }));
+    await wrapper.setProps({ quoteDepth: 1 });
+    expect(wrapper.findComponent(QuotedMessage).props('depth')).toBe(2);
+    await wrapper.setProps({ quoteDepth: 2 });
+    expect(wrapper.findComponent(QuotedMessage).exists()).toBe(false);
   });
 
   it('shows readable plain text while the renderer is deferred', () => {

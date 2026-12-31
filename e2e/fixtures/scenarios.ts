@@ -60,7 +60,7 @@ const seedScenarios = async (
     '春合宿 参加アンケート',
     {
       description:
-        '3月の春合宿の参加確認です。**締切までに**回答してください。\n\n- 日程: 3/20〜3/22\n- 場所: 伊豆の研修施設',
+        '3月の春合宿の参加確認です。**締切までに**回答してください。\n\n- 日程: 3/20〜3/22\n- 場所: 伊豆の研修施設\n\nhttps://q.trap.jp/messages/66666666-6666-4666-8666-666666666601',
       response_due_date_time: futureIso(24 * 14),
       response_viewable_by: 'respondents',
       target: { users: ['carol', 'dave', 'cp20'], groups: [SYSAD_GROUP_ID] },

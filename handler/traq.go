@@ -3,7 +3,9 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"strings"
 	"sync"
@@ -50,6 +52,10 @@ func (c *traqResponseCache) set(key string, body []byte, expiresAt time.Time) {
 		return
 	}
 	c.mu.Lock()
+	// メッセージやファイルのキーは増え続けるので、期限切れをここで捨てる
+	maps.DeleteFunc(c.entries, func(_ string, entry cachedTraqJSON) bool {
+		return !time.Now().Before(entry.expiresAt)
+	})
 	c.entries[key] = cachedTraqJSON{
 		body:      body,
 		expiresAt: expiresAt,
@@ -105,7 +111,9 @@ func (h Handler) serveCachedTraqJSON(ctx *echo.Context, key string, fetch func(c
 		return ctx.Request().Context().Err()
 	case res := <-ch:
 		if res.Err != nil {
-			ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get traq data", "key", key, "error", res.Err)
+			if !errors.Is(res.Err, traqAPI.ErrNotFound) {
+				ctx.Logger().ErrorContext(ctx.Request().Context(), "failed to get traq data", "key", key, "error", res.Err)
+			}
 			return res.Err
 		}
 		return ctx.JSONBlob(http.StatusOK, res.Val.([]byte))

@@ -108,7 +108,11 @@ func newMiddlewareSwitcher(mw *controller.Middleware) *MiddlewareSwitcher {
 	mws.AddRouteConfig("/api/responses/:responseID", http.MethodDelete, mw.RespondentAuthenticate)
 
 	mws.AddRouteConfig("/api/traq/channels", http.MethodGet)
+	// 公開チャンネルの投稿とファイルだけを返すので、全メンバーに見せてよい
+	mws.AddRouteConfig("/api/traq/files/:fileID", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/files/:fileID/thumbnail", http.MethodGet)
 	mws.AddRouteConfig("/api/traq/groups", http.MethodGet)
+	mws.AddRouteConfig("/api/traq/messages/:messageID", http.MethodGet)
 	mws.AddRouteConfig("/api/traq/stamps", http.MethodGet)
 	mws.AddRouteConfig("/api/traq/users", http.MethodGet)
 	mws.AddRouteConfig("/api/traq/users/me", http.MethodGet)

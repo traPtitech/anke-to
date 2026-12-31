@@ -3,10 +3,12 @@ package traq
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -77,6 +79,16 @@ func ParseCacheTTL() time.Duration {
 		return time.Duration(secs) * time.Second
 	}
 	return defaultCacheTTL
+}
+
+// ErrNotFound は、traQ に存在しないか Bot から見えないことを表す。
+var ErrNotFound = errors.New("not found in traQ")
+
+func notFoundOr(res *http.Response, err error) error {
+	if res != nil && (res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusForbidden) {
+		return errors.Join(ErrNotFound, err)
+	}
+	return err
 }
 
 type APIClient struct {
@@ -187,6 +199,56 @@ func (t *APIClient) GetChannels(ctx context.Context) (*traq.ChannelList, error) 
 		return nil, err
 	}
 	return v, nil
+}
+
+func (t *APIClient) GetUser(ctx context.Context, userUUID string) (*traq.UserDetail, error) {
+	v, _, err := t.client.UserAPI.GetUser(t.authContext(ctx), userUUID).Execute()
+	if err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (t *APIClient) GetMessage(ctx context.Context, messageID string) (*traq.Message, error) {
+	v, res, err := t.client.MessageAPI.GetMessage(t.authContext(ctx), messageID).Execute()
+	if err != nil {
+		return nil, notFoundOr(res, err)
+	}
+	return v, nil
+}
+
+func (t *APIClient) GetFileMeta(ctx context.Context, fileID string) (*traq.FileInfo, error) {
+	v, res, err := t.client.FileAPI.GetFileMeta(t.authContext(ctx), fileID).Execute()
+	if err != nil {
+		return nil, notFoundOr(res, err)
+	}
+	return v, nil
+}
+
+// OpenFileThumbnail はサムネイル画像の応答を返す。呼び出し元が Body を閉じる。
+// 生成されたクライアントは画像を一時ファイルに書き出すため、使わずに直接受け取る。
+func (t *APIClient) OpenFileThumbnail(ctx context.Context, fileID string) (*http.Response, error) {
+	cfg := t.client.GetConfig()
+	baseURL, err := cfg.ServerURLWithContext(ctx, "FileAPIService.GetThumbnailImage")
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, baseURL+"/files/"+url.PathEscape(fileID)+"/thumbnail?type=image", nil)
+	if err != nil {
+		return nil, err
+	}
+	if t.token != "" {
+		req.Header.Set("Authorization", "Bearer "+t.token)
+	}
+	res, err := cfg.HTTPClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, notFoundOr(res, fmt.Errorf("traq returned %s for a thumbnail", res.Status))
+	}
+	return res, nil
 }
 
 type cacheEntry struct {

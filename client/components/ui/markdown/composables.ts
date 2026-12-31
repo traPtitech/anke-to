@@ -2,6 +2,8 @@ import type { Store, traQMarkdownIt as TraQMarkdownIt } from '@traptitech/traq-m
 import { useChannels, useGroups, useMe, useStamps, useUsers } from '~/composables/type-fetch/anke-to/client';
 import { areLazyModulesReadyFor, loadLazyModulesFor, trackLazyModules } from './lazy-modules';
 
+export const traqOrigin = 'https://q.trap.jp';
+
 type MarkdownIt = InstanceType<typeof TraQMarkdownIt>;
 type MarkdownItModule = typeof import('@traptitech/traq-markdown-it');
 
@@ -45,6 +47,12 @@ type Stamp = {
   name: string;
   fileId: string;
 };
+
+export type RenderedMarkdown = { html: string; messageIds: string[]; fileIds: string[] };
+
+const blankTokenTypes = new Set(['paragraph_open', 'paragraph_close', 'inline', 'hardbreak']);
+const isBlankToken = (token: { type: string; children: unknown[] | null }) =>
+  blankTokenTypes.has(token.type) && !token.children?.length;
 
 const createMarkdownRenderer = () => {
   const { data: me, error: meError, execute: loadMe } = useMe({ immediate: false });
@@ -115,7 +123,7 @@ const createMarkdownRenderer = () => {
   const getMarkdownIt = () => {
     const module = loadedMarkdownItModule.value;
     if (!markdownIt.value && module) {
-      markdownIt.value = new module.traQMarkdownIt(store, undefined, 'https://q.trap.jp');
+      markdownIt.value = new module.traQMarkdownIt(store, undefined, traqOrigin);
     }
     return markdownIt.value;
   };
@@ -183,16 +191,35 @@ const createMarkdownRenderer = () => {
     }
   };
 
-  const renderToHtml = (content: string) => {
+  /**
+   * 本文の HTML と、本文がリンクしている traQ のメッセージ・ファイルの ID を返す。
+   * embed を指定すると、本文の下に展開する前提で、末尾にあるそれらのリンクを traQ と同じく HTML から除く。
+   */
+  const render = (content: string, { embed = false }: { embed?: boolean } = {}): RenderedMarkdown => {
     // 遅延モジュールの読み込み後に再描画させる
     trackLazyModules();
-    return getMarkdownIt()?.render(content).renderedText ?? '';
+    const traqMarkdownIt = getMarkdownIt();
+    if (!traqMarkdownIt) return { html: '', messageIds: [], fileIds: [] };
+
+    // traQMarkdownIt の render は末尾のリンクを必ず除くので、中の処理を個別に呼ぶ
+    const { md, embeddingExtractor } = traqMarkdownIt;
+    const env = {};
+    const tokens = md.parse(content, env);
+    const embeddings = embeddingExtractor.extract(tokens);
+    if (embed) embeddingExtractor.removeTailEmbeddings(tokens);
+    const idsOf = (type: 'message' | 'file') => embeddings.flatMap((e) => (e.type === type ? [e.id] : []));
+    return {
+      // リンクだけの本文は、除いた後に空の段落だけが残る
+      html: tokens.every(isBlankToken) ? '' : md.renderer.render(tokens, md.options, env),
+      messageIds: idsOf('message'),
+      fileIds: idsOf('file'),
+    };
   };
 
   return {
     initialize,
     isReadyFor,
-    renderToHtml,
+    render,
   };
 };
 

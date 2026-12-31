@@ -17,7 +17,7 @@ mockNuxtImport('navigateTo', () => navigate);
 const markdownRenderer = {
   isReadyFor: () => false,
   initialize: async () => undefined,
-  renderToHtml: (content: string) => content,
+  render: (content: string) => ({ html: content, messageIds: [], fileIds: [] }),
 };
 
 const responses = [

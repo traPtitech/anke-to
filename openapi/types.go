@@ -1107,6 +1107,22 @@ type TraqChannel struct {
 // TraqChannels defines model for TraqChannels.
 type TraqChannels = []TraqChannel
 
+// TraqFile defines model for TraqFile.
+type TraqFile struct {
+	Id   openapi_types.UUID `json:"id"`
+	Mime string             `json:"mime"`
+	Name string             `json:"name"`
+
+	// Thumbnail サムネイル画像の寸法。画像を表示できないファイルには無い
+	Thumbnail *TraqFileThumbnail `json:"thumbnail,omitempty"`
+}
+
+// TraqFileThumbnail サムネイル画像の寸法。画像を表示できないファイルには無い
+type TraqFileThumbnail struct {
+	Height int `json:"height"`
+	Width  int `json:"width"`
+}
+
 // TraqGroup defines model for TraqGroup.
 type TraqGroup struct {
 	Id      openapi_types.UUID   `json:"id"`
@@ -1121,6 +1137,22 @@ type TraqGroups = []TraqGroup
 //
 // Example: cp20
 type TraqId = string
+
+// TraqMessage defines model for TraqMessage.
+type TraqMessage struct {
+	Author TraqUser `json:"author"`
+
+	// ChannelPath / から始まるチャンネルのパス
+	ChannelPath string `json:"channel_path"`
+
+	// Content traQのMarkdownで書かれた本文
+	Content   string             `json:"content"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+
+	// UpdatedAt 編集されていなければ created_at と同じ
+	UpdatedAt time.Time `json:"updated_at"`
+}
 
 // TraqStamp defines model for TraqStamp.
 type TraqStamp struct {
@@ -1217,6 +1249,12 @@ type SearchInQuery = string
 
 // SortInQuery question、questionnaire用のソートの種類
 type SortInQuery = SortType
+
+// TraqFileIDInPath defines model for traqFileIDInPath.
+type TraqFileIDInPath = openapi_types.UUID
+
+// TraqMessageIDInPath defines model for traqMessageIDInPath.
+type TraqMessageIDInPath = openapi_types.UUID
 
 // GetQuestionnairesParams defines parameters for GetQuestionnaires.
 type GetQuestionnairesParams struct {

@@ -59,8 +59,17 @@ type ServerInterface interface {
 	// (GET /traq/channels)
 	GetTraqChannels(ctx *echo.Context) error
 
+	// (GET /traq/files/{fileID})
+	GetTraqFile(ctx *echo.Context, fileID TraqFileIDInPath) error
+
+	// (GET /traq/files/{fileID}/thumbnail)
+	GetTraqFileThumbnail(ctx *echo.Context, fileID TraqFileIDInPath) error
+
 	// (GET /traq/groups)
 	GetTraqGroups(ctx *echo.Context) error
+
+	// (GET /traq/messages/{messageID})
+	GetTraqMessage(ctx *echo.Context, messageID TraqMessageIDInPath) error
 
 	// (GET /traq/stamps)
 	GetTraqStamps(ctx *echo.Context) error
@@ -447,12 +456,60 @@ func (w *ServerInterfaceWrapper) GetTraqChannels(ctx *echo.Context) error {
 	return err
 }
 
+// GetTraqFile converts echo context to params.
+func (w *ServerInterfaceWrapper) GetTraqFile(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "fileID" -------------
+	var fileID TraqFileIDInPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fileID", ctx.Param("fileID"), &fileID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter fileID: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetTraqFile(ctx, fileID)
+	return err
+}
+
+// GetTraqFileThumbnail converts echo context to params.
+func (w *ServerInterfaceWrapper) GetTraqFileThumbnail(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "fileID" -------------
+	var fileID TraqFileIDInPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "fileID", ctx.Param("fileID"), &fileID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter fileID: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetTraqFileThumbnail(ctx, fileID)
+	return err
+}
+
 // GetTraqGroups converts echo context to params.
 func (w *ServerInterfaceWrapper) GetTraqGroups(ctx *echo.Context) error {
 	var err error
 
 	// Invoke the callback with all the unmarshaled arguments
 	err = w.Handler.GetTraqGroups(ctx)
+	return err
+}
+
+// GetTraqMessage converts echo context to params.
+func (w *ServerInterfaceWrapper) GetTraqMessage(ctx *echo.Context) error {
+	var err error
+	// ------------- Path parameter "messageID" -------------
+	var messageID TraqMessageIDInPath
+
+	err = runtime.BindStyledParameterWithOptions("simple", "messageID", ctx.Param("messageID"), &messageID, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: ctx.Request().URL.RawPath == ""})
+	if err != nil {
+		return echo.NewHTTPError(http.StatusBadRequest, fmt.Sprintf("Invalid format for parameter messageID: %s", err))
+	}
+
+	// Invoke the callback with all the unmarshaled arguments
+	err = w.Handler.GetTraqMessage(ctx, messageID)
 	return err
 }
 
@@ -549,5 +606,8 @@ func RegisterHandlersWithOptions(router EchoRouter, si ServerInterface, options 
 	router.GET(options.BaseURL+"/traq/groups", wrapper.GetTraqGroups, options.OperationMiddlewares["getTraqGroups"]...)
 	router.GET(options.BaseURL+"/traq/stamps", wrapper.GetTraqStamps, options.OperationMiddlewares["getTraqStamps"]...)
 	router.GET(options.BaseURL+"/traq/channels", wrapper.GetTraqChannels, options.OperationMiddlewares["getTraqChannels"]...)
+	router.GET(options.BaseURL+"/traq/messages/:messageID", wrapper.GetTraqMessage, options.OperationMiddlewares["getTraqMessage"]...)
+	router.GET(options.BaseURL+"/traq/files/:fileID", wrapper.GetTraqFile, options.OperationMiddlewares["getTraqFile"]...)
+	router.GET(options.BaseURL+"/traq/files/:fileID/thumbnail", wrapper.GetTraqFileThumbnail, options.OperationMiddlewares["getTraqFileThumbnail"]...)
 
 }

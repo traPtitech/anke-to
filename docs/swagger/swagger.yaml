@@ -437,6 +437,64 @@ paths: # TODO 変数の命名を確認する
                 $ref: "#/components/schemas/TraqChannels"
         "500":
           description: チャンネル一覧を正常に取得できませんでした
+  /traq/messages/{messageID}:
+    get:
+      operationId: getTraqMessage
+      tags:
+        - traq
+      description: traQの公開チャンネルに投稿されたメッセージを取得します。
+      parameters:
+        - $ref: "#/components/parameters/traqMessageIDInPath"
+      responses:
+        "200":
+          description: 正常に取得できました。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TraqMessage"
+        "404":
+          description: メッセージが存在しないか、公開チャンネルの投稿ではありません
+        "500":
+          description: メッセージを正常に取得できませんでした
+  /traq/files/{fileID}:
+    get:
+      operationId: getTraqFile
+      tags:
+        - traq
+      description: traQの公開チャンネルに投稿されたファイルの情報を取得します。
+      parameters:
+        - $ref: "#/components/parameters/traqFileIDInPath"
+      responses:
+        "200":
+          description: 正常に取得できました。
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TraqFile"
+        "404":
+          description: ファイルが存在しないか、公開チャンネルのファイルではありません
+        "500":
+          description: ファイルの情報を正常に取得できませんでした
+  /traq/files/{fileID}/thumbnail:
+    get:
+      operationId: getTraqFileThumbnail
+      tags:
+        - traq
+      description: traQの公開チャンネルに投稿されたファイルのサムネイル画像を取得します。
+      parameters:
+        - $ref: "#/components/parameters/traqFileIDInPath"
+      responses:
+        "200":
+          description: 正常に取得できました。
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: サムネイルが存在しないか、公開チャンネルのファイルではありません
+        "500":
+          description: サムネイルを正常に取得できませんでした
 components:
   parameters:
     sortInQuery:
@@ -575,6 +633,24 @@ components:
         回答ID
       schema:
         type: integer
+    traqMessageIDInPath:
+      name: messageID
+      in: path
+      required: true
+      description: |
+        traQのメッセージのUUID
+      schema:
+        type: string
+        format: uuid
+    traqFileIDInPath:
+      name: fileID
+      in: path
+      required: true
+      description: |
+        traQのファイルのUUID
+      schema:
+        type: string
+        format: uuid
   schemas: # TODO: description, exampleを確認する
     SortType:
       type: string
@@ -1342,6 +1418,61 @@ components:
         - id
         - name
         - file_id
+    TraqMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        content:
+          type: string
+          description: traQのMarkdownで書かれた本文
+        author:
+          $ref: "#/components/schemas/TraqUser"
+        channel_path:
+          type: string
+          description: "/ から始まるチャンネルのパス"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: 編集されていなければ created_at と同じ
+      required:
+        - id
+        - content
+        - author
+        - channel_path
+        - created_at
+        - updated_at
+    TraqFile:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        mime:
+          type: string
+        thumbnail:
+          $ref: "#/components/schemas/TraqFileThumbnail"
+      required:
+        - id
+        - name
+        - mime
+    TraqFileThumbnail:
+      type: object
+      description: サムネイル画像の寸法。画像を表示できないファイルには無い
+      properties:
+        width:
+          type: integer
+        height:
+          type: integer
+      required:
+        - width
+        - height
     TraqChannels:
       type: array
       items:
