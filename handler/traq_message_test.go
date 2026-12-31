@@ -23,6 +23,7 @@ type quoteUpstream struct {
 	contentType                string
 	thumbnails                 []any
 	fail                       map[string]int
+	channels                   any
 	hits                       atomic.Int32
 }
 
@@ -61,6 +62,10 @@ func (u *quoteUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte("image bytes"))
 		return
 	case "/channels":
+		if u.channels != nil {
+			body = u.channels
+			break
+		}
 		body = map[string]any{"public": []any{channel(root, "general", nil), channel(u.public.String(), "dev", root)}, "dm": []any{}}
 	case "/users/" + u.author.String():
 		body = map[string]any{"id": u.authorID, "name": "alice", "displayName": "Alice", "iconFileId": u.iconID, "bot": true, "state": 1, "updatedAt": at, "twitterId": "", "lastOnline": nil, "tags": []any{}, "groups": []any{}, "bio": "", "homeChannel": nil}
@@ -158,6 +163,10 @@ func TestTraqQuoteFailures(t *testing.T) {
 		{"forbidden message", "message", func(u *quoteUpstream) { u.fail["/messages/"+u.id.String()] = 403 }, 404},
 		{"message outage", "message", func(u *quoteUpstream) { u.fail["/messages/"+u.id.String()] = 503 }, 500},
 		{"channel outage", "message", func(u *quoteUpstream) { u.fail["/channels"] = 503 }, 500},
+		{"no channel list", "message", func(u *quoteUpstream) { u.channels = json.RawMessage("null") }, 404},
+		{"malformed channel", "message", func(u *quoteUpstream) {
+			u.channels = map[string]any{"public": []any{map[string]any{"id": "x", "parentId": nil, "name": "c", "archived": false, "force": false, "topic": "", "children": []string{}}}, "dm": []any{}}
+		}, 500},
 		{"author outage", "message", func(u *quoteUpstream) { u.fail["/users/"+u.author.String()] = 503 }, 500},
 		{"malformed author", "message", func(u *quoteUpstream) { u.authorID = "x" }, 500},
 		{"malformed icon", "message", func(u *quoteUpstream) { u.iconID = "x" }, 500},
