@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"sync"
+	"time"
 
 	"github.com/labstack/echo/v5"
 	"github.com/traPtitech/anke-to/openapi"
@@ -114,23 +116,41 @@ func (h Handler) publicFileMeta(ctx context.Context, fileID string) (*traq.FileI
 	return meta, nil
 }
 
+// publicChannels は公開チャンネルの ID からパスを引く表を保持する。
+// 一覧は数千件あり、画像1枚ごとに解析し直すと CPU の少ない環境で数秒かかる。
+type publicChannels struct {
+	mu        sync.Mutex
+	pathByID  map[string]string
+	expiresAt time.Time
+}
+
 // publicChannelPath は公開チャンネルのパスを返す。公開チャンネルでなければ traqAPI.ErrNotFound を返す。
 func (h Handler) publicChannelPath(ctx context.Context, channelID string) (string, error) {
-	list, err := h.TraqClient.GetChannels(ctx)
-	if err != nil {
-		return "", err
-	}
-	if list == nil {
-		return "", traqAPI.ErrNotFound
-	}
-	channels, err := mapTraqChannels(list.Public)
-	if err != nil {
-		return "", err
-	}
-	for _, channel := range channels {
-		if channel.Id.String() == channelID {
-			return *channel.Path, nil
+	cache := h.publicChannels
+	// 取得中もロックを持ち、同時に来たリクエストが同じ一覧を重ねて解析しないようにする
+	cache.mu.Lock()
+	defer cache.mu.Unlock()
+	if !time.Now().Before(cache.expiresAt) {
+		// 後続も結果を待っているので、最初の利用者が離れても取得を続ける
+		list, err := h.TraqClient.GetChannels(context.WithoutCancel(ctx))
+		if err != nil {
+			return "", err
 		}
+		if list == nil {
+			return "", traqAPI.ErrNotFound
+		}
+		channels, err := mapTraqChannels(list.Public)
+		if err != nil {
+			return "", err
+		}
+		cache.pathByID = make(map[string]string, len(channels))
+		for _, channel := range channels {
+			cache.pathByID[channel.Id.String()] = *channel.Path
+		}
+		cache.expiresAt = time.Now().Add(h.TraqClient.CacheTTL())
+	}
+	if path, ok := cache.pathByID[channelID]; ok {
+		return path, nil
 	}
 	return "", traqAPI.ErrNotFound
 }
