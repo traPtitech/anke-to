@@ -14,6 +14,7 @@ type Handler struct {
 	Middleware           *controller.Middleware
 	TraqClient           *traqAPI.APIClient
 	traqCache            *traqResponseCache
+	publicChannels       *publicChannels
 }
 
 func NewHandler(
@@ -35,5 +36,6 @@ func NewHandler(
 		Middleware:           middleware,
 		TraqClient:           traqClient,
 		traqCache:            newTraqResponseCache(),
+		publicChannels:       &publicChannels{},
 	}
 }

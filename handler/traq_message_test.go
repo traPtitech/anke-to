@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	traqAPI "github.com/traPtitech/anke-to/traq"
 )
 
 // quoteUpstream は、公開チャンネル general/dev と、Bot だけが見られるチャンネルを持つ traQ。
@@ -85,7 +87,7 @@ var quoteCalls = map[string]quoteCall{
 	"thumbnail": func(h Handler, c *echo.Context, id uuid.UUID) error { return h.GetTraqFileThumbnail(c, id) },
 }
 
-func quoteHandler(t *testing.T, u *quoteUpstream) Handler {
+func quoteHandler(t testing.TB, u *quoteUpstream) Handler {
 	t.Helper()
 	srv := httptest.NewServer(u)
 	t.Cleanup(srv.Close)
@@ -192,4 +194,23 @@ func TestTraqResponseCacheDropsExpiredEntries(t *testing.T) {
 	cache.set("new", []byte("{}"), time.Now().Add(time.Minute))
 	assert.NotContains(t, cache.entries, "old")
 	assert.Contains(t, cache.entries, "new")
+}
+
+func TestPublicChannelsAreReusedUntilTheyExpire(t *testing.T) {
+	t.Parallel()
+	u := newQuoteUpstream()
+	u.fail["/channels"] = http.StatusServiceUnavailable
+	h := quoteHandler(t, u)
+	h.publicChannels.pathByID = map[string]string{"known": "/general"}
+	h.publicChannels.expiresAt = time.Now().Add(time.Minute)
+
+	path, err := h.publicChannelPath(context.Background(), "known")
+	require.NoError(t, err, "期限内は一覧を取り直さない")
+	assert.Equal(t, "/general", path)
+
+	// 期限切れの一覧で公開と判断し続けない
+	h.publicChannels.expiresAt = time.Now()
+	_, err = h.publicChannelPath(context.Background(), "known")
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, traqAPI.ErrNotFound)
 }

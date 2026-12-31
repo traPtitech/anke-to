@@ -31,8 +31,9 @@ var traqListEndpoints = []traqEndpoint{
 
 func newTraqHandler(baseURL string, ttl time.Duration) Handler {
 	return Handler{
-		TraqClient: traqAPI.NewTraqAPIClientWithCacheTTL(baseURL, ttl),
-		traqCache:  newTraqResponseCache(),
+		TraqClient:     traqAPI.NewTraqAPIClientWithCacheTTL(baseURL, ttl),
+		traqCache:      newTraqResponseCache(),
+		publicChannels: &publicChannels{},
 	}
 }
 
